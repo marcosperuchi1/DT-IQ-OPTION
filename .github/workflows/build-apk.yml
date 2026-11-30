@@ -44,7 +44,7 @@ jobs:
           "$bt/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
           "$bt/aapt2" link -I "$jar" --manifest "$main/AndroidManifest.xml" -o "$work/resources.apk" "$work/resources.zip"
           mapfile -d '' sources < <(find "$main/java" -name '*.java' -print0 | sort -z)
-          javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar" -d "$work/classes" "${sources[@]}"
+          javac -encoding UTF-8 --release 8 -classpath "$jar" -d "$work/classes" "${sources[@]}"
           jar cf "$work/classes.jar" -C "$work/classes" .
           "$bt/d8" --lib "$jar" --min-api 26 --output "$work/dex" "$work/classes.jar"
           cp "$work/resources.apk" "$work/unsigned.apk"

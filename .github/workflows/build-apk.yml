@@ -43,6 +43,8 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.LabelsTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ReportId.java" "$project/tests/ReportIdTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ReportIdTest
+          javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/Labels.java" "$main/java/br/dt/iqdemo/Vision.java" "$project/tests/VisionTest.java"
+          java -cp "$work/tests" br.dt.iqdemo.VisionTest
           "$bt/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
           "$bt/aapt2" link -I "$jar" --manifest "$main/AndroidManifest.xml" -o "$work/resources.apk" "$work/resources.zip"
           mapfile -d '' sources < <(find "$main/java" -name '*.java' -print0 | sort -z)
@@ -55,7 +57,7 @@ jobs:
           # Chave descartavel de teste, criada no runner e nunca publicada.
           pw="$(openssl rand -hex 24)"
           keytool -genkeypair -keystore "$work/test.jks" -storepass "$pw" -keypass "$pw" -alias dt-test -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=DT Demo Test' -storetype JKS
-          apk="$GITHUB_WORKSPACE/dist/DT_IQ_OPTION_ANDROID_0_1_1_DIAGNOSTICO.apk"
+          apk="$GITHUB_WORKSPACE/dist/DT_IQ_OPTION_ANDROID_0_2_MARKET_VISION.apk"
           "$bt/apksigner" sign --ks "$work/test.jks" --ks-pass "pass:$pw" --key-pass "pass:$pw" --v4-signing-enabled false --out "$apk" "$work/aligned.apk"
           "$bt/apksigner" verify --verbose --print-certs "$apk"
           "$bt/zipalign" -c 4 "$apk"
@@ -64,14 +66,14 @@ jobs:
             echo 'APK inesperadamente possui permissao INTERNET.'; exit 1
           fi
           unzip -t "$apk"
-          (cd "$GITHUB_WORKSPACE/dist" && sha256sum DT_IQ_OPTION_ANDROID_0_1_1_DIAGNOSTICO.apk > SHA256SUMS.txt)
+          (cd "$GITHUB_WORKSPACE/dist" && sha256sum DT_IQ_OPTION_ANDROID_0_2_MARKET_VISION.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK verificado
         uses: actions/upload-artifact@v7.0.0
         with:
-          name: DT_IQ_OPTION_ANDROID_0_1_1_DIAGNOSTICO
+          name: DT_IQ_OPTION_ANDROID_0_2_MARKET_VISION
           path: |
-            dist/DT_IQ_OPTION_ANDROID_0_1_1_DIAGNOSTICO.apk
+            dist/DT_IQ_OPTION_ANDROID_0_2_MARKET_VISION.apk
             dist/SHA256SUMS.txt
             dist/permissoes.txt
           if-no-files-found: error

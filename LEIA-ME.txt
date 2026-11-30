@@ -1,0 +1,7 @@
+DT DEMO ANDROID 0.1 - DIAGNOSTICO, SOMENTE LEITURA
+Nao envia ordens, nao e um robo operacional e nao confirma a conta demo.
+Objetivo: descobrir quais controles da IQ Option sao expostos pelo Android.
+Pacotes permitidos: com.iqoption e com.iqoption.twa. Android minimo 8 (API 26).
+Sem permissao INTERNET, gestos, cliques ou capturas de tela. Observacao de ate 45 segundos, apos consentimento explicito, limitada aos dois pacotes. Exportacao local voluntaria de categorias de rotulos, IDs de recursos e estados. Sem texto bruto, valores de saldo, precos, senhas ou e-mails. Rotulo DEMO_MENCIONADA nao prova conta selecionada.
+O servico exige ativacao manual. Se o Android bloquear instalacao ou ativacao, nao contorne protecoes. Desabilite o servico ao terminar.
+Nao compilado nem testado em aparelho neste ambiente. Testes Java isolados: 16 aprovados; XML e verificacoes estaticas aprovados. O notebook utiliza o SDK oficial, exige aceite explicito da licenca e gera APK assinado localmente. Nao e certificado pela IQ Option. Qualquer integracao de ordens depende de permissao da plataforma e verificacao confiavel e independente de que as ordens so afetam a demo.

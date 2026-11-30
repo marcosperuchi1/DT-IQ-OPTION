@@ -27,8 +27,8 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(52),dp(22),dp(34));box.setBackgroundColor(Color.rgb(245,248,249));scroll.addView(box);
         box.addView(text("DT DEMO / ANDROID",12,teal,true));
         box.addView(text("Diagnóstico IQ Option",27,ink,true));
-        box.addView(text("Versão 0.1 • somente leitura • nenhuma ordem",14,muted,false));
-        box.addView(text("Este protótipo identifica controles disponíveis na interface da IQ Option. Não autentica a conta demo, não lê valores de saldo ou senhas e não realiza operações. Os rótulos são filtrados localmente; nenhum dado é enviado pela rede.",16,ink,false));
+        box.addView(text("Versão 0.1.1 • somente leitura • nenhuma ordem",14,muted,false));
+        box.addView(text("Este protótipo identifica controles disponíveis na interface da IQ Option. Não autentica a conta demo, não lê valores de saldo ou senhas e não realiza operações. Os rótulos são filtrados localmente; nenhum dado é enviado automaticamente pela rede. Você pode compartilhar o relatório por outro aplicativo.",16,ink,false));
         box.addView(text("1. Permissão voluntária",18,ink,true));
         box.addView(text("Nas configurações de acessibilidade, habilite apenas DT Demo se você concordar com a leitura temporária. Se o Android impedir, pare: não desative proteções do aparelho.",14,muted,false));
         button(box,"Abrir configurações de acessibilidade",false,v->{try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception e){toast("Configuração indisponível");}});
@@ -38,10 +38,11 @@ public final class MainActivity extends Activity {
         button(box,"Encerrar observação",false,v->{State.stop("Encerrado pelo usuário");refresh();});
         box.addView(text("3. Relatório local",18,ink,true));
         status=text("",14,teal,true);box.addView(status);
+        button(box,"Compartilhar relatório JSON",true,v->share());
         report=text("",12,ink,false);report.setTypeface(Typeface.MONOSPACE);report.setTextIsSelectable(true);box.addView(report);
         button(box,"Salvar relatório JSON",false,v->save());
         button(box,"Copiar relatório",false,v->{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("DT relatório",State.report()));toast("Relatório copiado");});
-        button(box,"Apagar relatório",false,v->{State.clear();refresh();});
+        button(box,"Apagar relatório",false,v->{State.clear();ReportProvider.clearFiles(this);refresh();});
         box.addView(text("Quando terminar, desabilite o serviço DT Demo nas configurações de acessibilidade. A confirmação da conta e a autorização da corretora são pré-requisitos para qualquer integração de ordens.",13,muted,false));
         setContentView(scroll);refresh();
     }
@@ -59,6 +60,21 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume(); if(State.active())State.stop("Observação encerrada ao voltar ao DT"); if(report!=null)refresh();}
     private void refresh(){status.setText((State.connected?"Serviço conectado":"Serviço desativado")+" • "+State.status);report.setText(State.report());}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    private void share(){
+        State.stop("Observação encerrada para compartilhar");refresh();
+        if(State.snapshots==0){toast("Realize o diagnóstico antes de compartilhar.");return;}
+        try{
+            android.net.Uri uri=ReportProvider.create(this,State.report());
+            Intent send=new Intent(Intent.ACTION_SEND);
+            send.setType("application/json");
+            send.putExtra(Intent.EXTRA_STREAM,uri);
+            send.setClipData(ClipData.newRawUri("DT_IQ_DIAGNOSTICO.json",uri));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser=Intent.createChooser(send,"Compartilhar relatório DT");
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(chooser);
+        }catch(Exception e){toast("Não foi possível compartilhar. Use Salvar relatório JSON.");}
+    }
     private void save(){State.stop("Observação encerrada para exportar");refresh(); pendingReport=State.report(); Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,"DT_IQ_DIAGNOSTICO.json");try{startActivityForResult(i,42);}catch(Exception e){toast("Salvamento indisponível; use copiar");}}
     @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==42&&result==RESULT_OK&&data!=null&&data.getData()!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new java.io.IOException();out.write(pendingReport.getBytes(StandardCharsets.UTF_8));toast("Relatório salvo");}catch(Exception e){toast("Falha ao salvar relatório");}}pendingReport="";}
 }

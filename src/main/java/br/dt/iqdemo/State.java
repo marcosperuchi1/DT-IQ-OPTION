@@ -29,7 +29,7 @@ final class State {
         active();
         JSONObject j=new JSONObject();
         try {
-            j.put("app", "DT Demo Android 0.1 - somente leitura");
+            j.put("app", "DT Demo Android 0.1.1 - somente leitura");
             j.put("pacote_alvo",target); j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status); j.put("servico_conectado",connected);
             j.put("capturas_validas",snapshots); j.put("capturas_sem_raiz_alvo",missing);

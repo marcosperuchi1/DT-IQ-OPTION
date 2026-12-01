@@ -23,6 +23,14 @@ final class ChartPixels {
         // User-selected local image, not a live window. No access to other applications.
         return l>=0&&t>=0&&r<=100&&b<=100&&r-l>=10&&b-t>=10;
     }
+    // Same conservative match terms as V0.8.1. Only predetermined categories are returned.
+    static Set<String> sensitiveResourceCategories(String name,boolean clickable){
+        String n=name.toLowerCase(Locale.ROOT);
+        String[][] terms={{"LOGIN","login","signin"},{"SENHA","password","passwd"},{"CREDENCIAL","credential","token"},{"CONTATO","email","phone"},{"PERFIL","profile"},{"CARTEIRA","wallet"},{"RETIRADA","withdraw"},{"DEPOSITO","deposit"},{"PAGAMENTO","payment"},{"VERIFICACAO","verification","kyc"},{"DADOS_PESSOAIS","personal"},{"DOCUMENTO","document"},{"CODIGO_OTP","otp"}};
+        Set<String> found=new TreeSet<>();
+        for(String[] group:terms)for(int i=1;i<group.length;i++)if(n.contains(group[i]))found.add(group[0]+(clickable?"_CLICAVEL":"_NAO_CLICAVEL"));
+        return found;
+    }
     static String sensitiveBlock(boolean password,boolean editable,boolean resource,boolean otherReal){
         if(password)return "CAMPO_SENHA";
         if(otherReal)return "INDICIO_REAL";

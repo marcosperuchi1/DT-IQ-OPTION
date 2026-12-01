@@ -22,6 +22,7 @@ public final class ObserveService extends AccessibilityService {
     private static final class Frame {
         int visited,visible,sensitive,demo,real,conflict,unknown;
         boolean password,truncated,otherReal,assetMenu,privateSurface,editableVisible,privateResource;
+        final Set<String> privateCategories=new TreeSet<>();
         final LinkedHashMap<String,JSONObject> inventory=new LinkedHashMap<>();
         final LinkedHashMap<String,JSONObject> candidates=new LinkedHashMap<>();
         final LinkedHashMap<String,JSONObject> values=new LinkedHashMap<>();
@@ -70,7 +71,7 @@ public final class ObserveService extends AccessibilityService {
         if(android.os.Build.VERSION.SDK_INT<34){LiveVision.failure(s,-1);return;}
         final int id=root.getWindowId();
         String blocked=captureBlock(s,root,f,account,id);
-        if(!blocked.isEmpty()){LiveVision.blocked(s,blocked);return;}
+        if(!blocked.isEmpty()){LiveVision.blocked(s,blocked);LiveVision.resourceDetails(s,f.privateCategories);return;}
         LiveVision.attempted(s);capturePending=true;
         try{
             takeScreenshotOfWindow(id,getMainExecutor(),new TakeScreenshotCallback(){
@@ -139,7 +140,10 @@ public final class ObserveService extends AccessibilityService {
             f.visible++;
             String id=Labels.safeId(n.getViewIdResourceName(),State.target);
             String role=Vision.role(id,State.target);
-            if(!id.isEmpty()&&id.substring(id.indexOf(":id/")+4).toLowerCase(Locale.ROOT).matches(".*(?:login|signin|password|passwd|credential|token|email|profile|wallet|withdraw|deposit|payment|verification|kyc|personal|document|phone|otp).*")){f.privateSurface=true;f.privateResource=true;}
+            if(!id.isEmpty()){
+                Set<String> categories=ChartPixels.sensitiveResourceCategories(id.substring(id.indexOf(":id/")+4),n.isClickable());
+                if(!categories.isEmpty()){f.privateSurface=true;f.privateResource=true;f.privateCategories.addAll(categories);}
+            }
             if("LISTA_ATIVOS".equals(role))f.assetMenu=true;
             String kind=Vision.classKind(n.getClassName());
             if(!Vision.OMIT.equals(role)){

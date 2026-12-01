@@ -59,6 +59,8 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.FxcmSampleTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ChartPixels.java" "$project/tests/ChartPixelsTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ChartPixelsTest
+          javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ChartPixels.java" "$main/java/br/dt/iqdemo/ChartCalibration.java" "$project/tests/ChartCalibrationTest.java"
+          java -cp "$work/tests" br.dt.iqdemo.ChartCalibrationTest
           "$bt/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
           "$bt/aapt2" link -I "$jar" --manifest "$main/AndroidManifest.xml" -o "$work/resources.apk" "$work/resources.zip"
           mapfile -d '' sources < <(find "$main/java" -name '*.java' -print0 | sort -z)

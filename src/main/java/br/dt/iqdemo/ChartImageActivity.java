@@ -23,6 +23,14 @@ public final class ChartImageActivity extends Activity {
     private ImageView original;
     private GeometryView geometry;
     private String report="";
+    private JSONObject geometryReport;
+    private ChartPixels.Result lastGeometry;
+    private ChartCalibration.Grid lastGrid;
+    private int sampleX0,sampleY0,sampleWidth,sampleHeight;
+    private final double[] marks={Double.NaN,Double.NaN,Double.NaN,Double.NaN};
+    private int pendingMark=-1;
+    private TextView anchorStatus,calibrationStatus;
+    private EditText upperPrice,lowerPrice,elapsedSeconds,candleSeconds;
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private TextView text(String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setPadding(0,dp(6),0,dp(6));return v;}
     private void button(LinearLayout p,String title,View.OnClickListener cb){Button b=new Button(this);b.setAllCaps(false);b.setText(title);b.setOnClickListener(cb);p.addView(b);}
@@ -30,10 +38,29 @@ public final class ChartImageActivity extends Activity {
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);State.stopIfActive("Observação encerrada antes do laboratório visual");
         ScrollView scroll=new ScrollView(this);LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(20),dp(42),dp(20),dp(30));scroll.addView(box);
-        box.addView(text("Laboratório visual • V0.8.1",24));
+        box.addView(text("Laboratório visual • V0.8.2",24));
         box.addView(text("Escolha um print que você obteve normalmente, já recortado para mostrar o gráfico sem saldo, conta, nome ou dados pessoais. Apenas processamento local. Se a captura original estiver bloqueada, respeite o bloqueio. Este laboratório não acessa a tela da corretora.",15));
         button(box,"Escolher print do gráfico",v->pick());
-        original=new ImageView(this);original.setAdjustViewBounds(true);original.setMaxHeight(dp(250));box.addView(original,new LinearLayout.LayoutParams(-1,-2));
+        box.addView(text("Calibração opcional: selecione um marcador e toque na linha correspondente do gráfico (não no texto).",14));
+        button(box,"1. Marcar linha superior de preço",v->mark(0));
+        button(box,"2. Marcar linha inferior de preço",v->mark(1));
+        button(box,"3. Marcar linha de horário à esquerda",v->mark(2));
+        button(box,"4. Marcar linha de horário à direita",v->mark(3));
+        anchorStatus=text("Nenhuma âncora marcada.",14);box.addView(anchorStatus);
+        original=new ImageView(this);original.setScaleType(ImageView.ScaleType.FIT_CENTER);original.setAdjustViewBounds(true);original.setMaxHeight(dp(320));box.addView(original,new LinearLayout.LayoutParams(-1,-2));
+        original.setContentDescription("Imagem do gráfico para selecionar âncoras de calibração. As âncoras também podem ser informadas em coordenadas pelo diálogo.");
+        original.setOnTouchListener((view,event)->{
+            if(pendingMark<0||image==null)return false;
+            if(event.getAction()==android.view.MotionEvent.ACTION_UP){
+                Matrix inverse=new Matrix();
+                if(!original.getImageMatrix().invert(inverse)){anchorStatus.setText("Imagem sem escala disponível.");return true;}
+                float[] xy={event.getX()-original.getPaddingLeft(),event.getY()-original.getPaddingTop()};inverse.mapPoints(xy);
+                if(xy[0]<0||xy[0]>=image.getWidth()||xy[1]<0||xy[1]>=image.getHeight()){anchorStatus.setText("Toque dentro da imagem.");return true;}
+                marks[pendingMark]=pendingMark<2?xy[1]:xy[0];pendingMark=-1;invalidateCalibration();showMarks();original.performClick();
+            }
+            return true;
+        });
+        button(box,"Informar âncoras em percentuais (alternativa)",v->manualAnchors());
         box.addView(text("Região de análise (% da imagem selecionada)",18));
         box.addView(text("Exclua indicadores laterais, eixos e botões. O preset horizontal reproduz o recorte percentual testado na amostra de referência; ajuste conforme sua imagem. Não é uma calibração de preços.",14));
         left=field(box,"Esquerda","3");top=field(box,"Superior","25");right=field(box,"Direita","63");bottom=field(box,"Inferior","85");
@@ -42,10 +69,79 @@ public final class ChartImageActivity extends Activity {
         button(box,"Reconhecer formas de candles",v->analyze());
         info=text("Nenhuma imagem analisada.",16);box.addView(info);
         box.addView(text("Reconstrução geométrica — sem preços",18));geometry=new GeometryView(this);box.addView(geometry,new LinearLayout.LayoutParams(-1,dp(220)));
+        box.addView(text("Calibração linear (estimativas, não cotações)",20));
+        box.addView(text("Informe os preços correspondentes às duas linhas marcadas. A linha superior precisa ter preço maior. Para o tempo, use a diferença em segundos entre as duas marcas horizontais do eixo de horário. Ex.: 22:30 e 23:00 = 1800 s. Informe o intervalo do candle mostrado na corretora, sem deduzir pelo vencimento. Nenhuma data absoluta será inferida.",14));
+        upperPrice=decimalField(box,"Preço da linha superior","");
+        lowerPrice=decimalField(box,"Preço da linha inferior","");
+        elapsedSeconds=field(box,"Diferença de tempo entre linhas (segundos)","");
+        candleSeconds=field(box,"Intervalo declarado do candle (segundos)","60");
+        button(box,"Calibrar preços e intervalo (estimativa)",v->calibrate());
+        calibrationStatus=text("Sem calibração de preços.",15);box.addView(calibrationStatus);
         button(box,"Compartilhar JSON visual local",v->share());
         button(box,"Apagar imagem e resultados",v->{if(!loading){clear();info.setText("Imagem e resultado removidos da memória do DT.");}});
         button(box,"Voltar",v->finish());
+        // Editing any calibration value invalidates the prior calibrated report.
+        android.text.TextWatcher watch=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){invalidateCalibration();}public void afterTextChanged(android.text.Editable e){}};
+        for(EditText e:new EditText[]{upperPrice,lowerPrice,elapsedSeconds,candleSeconds})e.addTextChangedListener(watch);
+        android.text.TextWatcher cropWatch=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){report="";geometryReport=null;lastGeometry=null;lastGrid=null;geometry.set(null);info.setText("Região alterada; reconheça novamente.");invalidateCalibration();}public void afterTextChanged(android.text.Editable e){}};
+        for(EditText e:new EditText[]{left,top,right,bottom})e.addTextChangedListener(cropWatch);
         setContentView(scroll);
+    }
+    private EditText decimalField(LinearLayout p,String label,String value){
+        EditText e=field(p,label,value);e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);return e;
+    }
+    private void showMarks(){
+        if(image==null){anchorStatus.setText("Nenhuma imagem.");return;}
+        String[] names={"Preço superior Y","Preço inferior Y","Horário esquerdo X","Horário direito X"};
+        StringBuilder b=new StringBuilder();
+        for(int i=0;i<4;i++)b.append(names[i]).append(": ").append(Double.isFinite(marks[i])?String.format(Locale.ROOT,"%.2f%%",100*marks[i]/(i<2?image.getHeight():image.getWidth())):"não marcado").append('\n');
+        anchorStatus.setText(b.toString());
+    }
+    private void mark(int index){
+        if(loading||image==null){anchorStatus.setText("Escolha primeiro um print.");return;}
+        pendingMark=index;anchorStatus.setText("Toque na linha "+new String[]{"superior de preço","inferior de preço","de horário à esquerda","de horário à direita"}[index]+" na imagem abaixo.");
+    }
+    private void manualAnchors(){
+        if(loading||image==null){anchorStatus.setText("Escolha primeiro um print.");return;}
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(18),dp(6),dp(18),dp(6));
+        String[] labels={"Linha superior de preço: Y (%)","Linha inferior de preço: Y (%)","Linha de horário esquerda: X (%)","Linha de horário direita: X (%)"};
+        EditText[] fields=new EditText[4];
+        for(int i=0;i<4;i++)fields[i]=decimalField(panel,labels[i],Double.isFinite(marks[i])?String.format(Locale.ROOT,"%.3f",100*marks[i]/(i<2?image.getHeight():image.getWidth())):"");
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Âncoras na imagem inteira (0 a 100%)").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{
+                double[] a=new double[4];
+                for(int i=0;i<4;i++){
+                    double n=Double.parseDouble(fields[i].getText().toString().trim().replace(',','.'));
+                    if(!Double.isFinite(n)||n<0||n>=100)throw new IllegalArgumentException();
+                    a[i]=n*(i<2?image.getHeight():image.getWidth())/100;
+                }
+                if(a[0]>=a[1]||a[2]>=a[3])throw new IllegalArgumentException();
+                System.arraycopy(a,0,marks,0,4);pendingMark=-1;invalidateCalibration();showMarks();dialog.dismiss();
+            }catch(Exception e){fields[0].setError("Confira ordem e percentuais menores que 100.");}
+        }));dialog.show();
+    }
+    private void invalidateCalibration(){
+        report=geometryReport==null?"":geometryReport.toString();
+        if(calibrationStatus!=null)calibrationStatus.setText("Sem calibração atual. Pressione Calibrar preços e intervalo.");
+    }
+    private void calibrate(){
+        if(loading)return;invalidateCalibration();
+        if(lastGeometry==null||lastGrid==null||!lastGrid.valid){calibrationStatus.setText("Reconheça um padrão e uma grade consistentes primeiro.");return;}
+        try{
+            for(double n:marks)if(!Double.isFinite(n))throw new IllegalArgumentException("Marque as quatro linhas.");
+            double high=Double.parseDouble(upperPrice.getText().toString().trim().replace(',','.')),low=Double.parseDouble(lowerPrice.getText().toString().trim().replace(',','.'));
+            int elapsed=Integer.parseInt(elapsedSeconds.getText().toString().trim()),period=Integer.parseInt(candleSeconds.getText().toString().trim());
+            ChartCalibration.PriceScale p=new ChartCalibration.PriceScale(marks[0],marks[1],high,low,(double)sampleHeight/lastGeometry.height);
+            ChartCalibration.TimeScale t=new ChartCalibration.TimeScale(lastGrid,marks[2],marks[3],elapsed,period,sampleWidth,lastGeometry.width);
+            if(!t.compatible){calibrationStatus.setText(String.format(Locale.ROOT,"Intervalo estimado %.2f s; declarado %d s. Incompatível. Confira as linhas e o intervalo.",t.secondsPerSlot,period));return;}
+            JSONObject j=new JSONObject(geometryReport.toString());
+            JSONObject c=CalibrationReport.estimate(lastGeometry,lastGrid,p,t,sampleY0,sampleHeight);
+            c.put("ancoras_x_px",new JSONArray(new double[]{marks[2],marks[3]}));c.put("diferenca_tempo_declarada_segundos",elapsed);
+            j.put("calibracao_experimental",c);report=j.toString(2);
+            calibrationStatus.setText(String.format(Locale.ROOT,"%d formas com preços estimados; %d posições ausentes. Intervalo estimado %.2f s (declarado %d s).\nResolução %.8g por pixel da imagem; piso indicativo de incerteza %.8g.\nNão são candles confirmados. Nenhuma série foi enviada ao scanner.",lastGeometry.bodies.size(),lastGrid.missing.length,t.secondsPerSlot,period,p.perPixel,p.minimumUncertainty));
+        }catch(Exception e){calibrationStatus.setText("Calibração rejeitada. Confira as quatro marcas, preços positivos em ordem e intervalo. As linhas de preço precisam abranger todas as formas. Não extrapolamos preços.");}
     }
     private void setCrop(int l,int t,int r,int b){if(loading)return;left.setText(""+l);top.setText(""+t);right.setText(""+r);bottom.setText(""+b);}
     private void pick(){
@@ -78,12 +174,13 @@ public final class ChartImageActivity extends Activity {
                 if(loaded==null){info.setText("Imagem inválida, incompatível ou acima de 8 MiB.");return;}
                 image=loaded;original.setImageBitmap(image);
                 if(image.getWidth()>image.getHeight())setCrop(3,25,63,85);else setCrop(6,25,80,65);
+                upperPrice.setText("");lowerPrice.setText("");elapsedSeconds.setText("");showMarks();
                 info.setText("Imagem carregada ("+image.getWidth()+" × "+image.getHeight()+"). Confira a região e pressione Reconhecer formas de candles.");
             });
         },"dt-local-chart-image").start();
     }
     private void analyze(){
-        if(loading)return;report="";geometry.set(null);
+        if(loading)return;report="";geometryReport=null;lastGeometry=null;lastGrid=null;geometry.set(null);invalidateCalibration();
         if(image==null){info.setText("Escolha primeiro um print do gráfico.");return;}
         int l,t,r,b;
         try{
@@ -101,7 +198,7 @@ public final class ChartImageActivity extends Activity {
                 for(int x=0;x<w;x++)p[y*w+x]=row[x*cw/w];
             }
             ChartPixels.Result result=ChartPixels.analyze(p,w,h);
-            JSONObject j=new JSONObject();j.put("app","DT 0.8.1 - Laboratório visual");j.put("origem","IMAGEM_LOCAL_SELECIONADA_NAO_VERIFICADA");
+            JSONObject j=new JSONObject();j.put("app","DT 0.8.2 - Laboratório visual");j.put("origem","IMAGEM_LOCAL_SELECIONADA_NAO_VERIFICADA");
             j.put("nota","Reconhecimento geométrico experimental. O ativo, o horário, a conta e a escala não foram verificados. Componentes podem ser indicadores ou controles. Não são preços OHLC. Não executa backtest ou ordens.");
             j.put("precos_confirmados",false);j.put("ohlc_confirmados",false);j.put("conta_demo_confirmada",false);j.put("ordens_enviadas",0);j.put("imagens_exportadas",0);
             j.put("largura_imagem_decodificada",width);j.put("altura_imagem_decodificada",height);j.put("regiao_percentual_ltrb",new JSONArray(new int[]{l,t,r,b}));
@@ -114,21 +211,23 @@ public final class ChartImageActivity extends Activity {
                 q.put("extremo_superior_y",LiveVision.norm(body.top,h));q.put("extremo_inferior_y",LiveVision.norm(body.bottom,h));
                 q.put("corpo_superior_y",LiveVision.norm(body.bodyTop,h));q.put("corpo_inferior_y",LiveVision.norm(body.bodyBottom,h));forms.put(q);
             }
-            j.put("formas_normalizadas_candidatas",forms);report=j.toString(2);geometry.set(result);
-            info.setText(result.reason+"\nFormas candidatas: "+result.green+" verdes, "+result.red+" vermelhas.\n"+(result.pattern?"Padrão geométrico encontrado. Confira visualmente a reconstrução.":"Padrão não aceito. Ajuste a região ou escolha um gráfico de velas.")+"\nNão são candles OHLC confirmados.");
+            j.put("formas_normalizadas_candidatas",forms);
+            ChartCalibration.Grid fitted=ChartCalibration.fit(result);j.put("grade_visual",CalibrationReport.grid(fitted));
+            geometryReport=j;lastGeometry=result;lastGrid=fitted;sampleX0=x0;sampleY0=y0;sampleWidth=cw;sampleHeight=ch;report=j.toString(2);geometry.set(result);
+            info.setText(result.reason+"\nFormas candidatas: "+result.green+" verdes, "+result.red+" vermelhas.\n"+(result.pattern?"Padrão geométrico encontrado. Confira visualmente a reconstrução.":"Padrão não aceito. Ajuste a região ou escolha um gráfico de velas.")+(fitted.valid?"\nGrade estimada: "+(fitted.slots[fitted.slots.length-1]+1)+" posições; "+fitted.missing.length+" ausentes.":"\nGrade não confirmada: "+fitted.reason)+"\nNão são candles OHLC confirmados.");
         }catch(RuntimeException|JSONException|OutOfMemoryError e){report="";geometry.set(null);info.setText("Não foi possível analisar esta região.");}
         finally{Arrays.fill(p,0);Arrays.fill(row,0);}
     }
     private void share(){
         if(loading||report.isEmpty()){info.setText("Gere o resultado antes de compartilhar.");return;}
         final String json=report;
-        new AlertDialog.Builder(this).setTitle("Compartilhar geometria").setMessage("O relatório contém somente formas geométricas candidatas, sem a imagem, sem preços ou dados de conta. Escolha o destinatário.")
+        new AlertDialog.Builder(this).setTitle("Compartilhar geometria").setMessage("O relatório contém formas candidatas e, se você calibrou, estimativas e âncoras de preço e tempo. Sem imagem ou dados de conta. Escolha o destinatário.")
             .setNegativeButton("Cancelar",null).setPositiveButton("Compartilhar",(d,z)->{
                 try{Uri u=ReportProvider.create(this,json);Intent i=new Intent(Intent.ACTION_SEND).setType("application/json");i.putExtra(Intent.EXTRA_STREAM,u);i.setClipData(ClipData.newRawUri("DT_IQ_DIAGNOSTICO.json",u));i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);Intent c=Intent.createChooser(i,"Compartilhar resultado visual");c.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(c);}
                 catch(Exception e){info.setText("Não foi possível compartilhar.");}
             }).show();
     }
-    private void clear(){report="";if(original!=null)original.setImageDrawable(null);if(image!=null){image.recycle();image=null;}if(geometry!=null)geometry.set(null);}
+    private void clear(){report="";geometryReport=null;lastGeometry=null;lastGrid=null;pendingMark=-1;Arrays.fill(marks,Double.NaN);if(anchorStatus!=null)anchorStatus.setText("Nenhuma âncora marcada.");if(calibrationStatus!=null)calibrationStatus.setText("Sem calibração de preços.");if(original!=null)original.setImageDrawable(null);if(image!=null){image.recycle();image=null;}if(geometry!=null)geometry.set(null);}
     @Override protected void onDestroy(){clear();super.onDestroy();}
     private static final class GeometryView extends View{
         private ChartPixels.Result data;private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);

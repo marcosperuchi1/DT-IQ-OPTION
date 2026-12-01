@@ -13,7 +13,7 @@ final class LiveVision {
         final long began;final String asset,mode;final int interval,left,top,right,bottom;
         final String started=Instant.now().toString();
         final JSONArray samples=new JSONArray();
-        final TreeMap<String,Integer> blockReasons=new TreeMap<>();
+        final TreeMap<String,Integer> blockReasons=new TreeMap<>(),resourceCategories=new TreeMap<>();
         int attempts,received,accepted,discarded,blocked,secureErrors,errors;
         long lastAttempt=-1;
         String last="AGUARDANDO_JANELA";
@@ -36,6 +36,7 @@ final class LiveVision {
     }
     static void attempted(Session s){s.attempts++;s.lastAttempt=SystemClock.elapsedRealtime();s.last="CAPTURA_SOLICITADA";}
     static void blocked(Session s,String reason){s.blocked++;s.last=reason;s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
+    static void resourceDetails(Session s,Set<String> categories){for(String c:categories)s.resourceCategories.put(c,s.resourceCategories.getOrDefault(c,0)+1);}
     static void discarded(Session s,String reason){s.discarded++;s.last=reason;}
     static void failure(Session s,int error){
         s.errors++;if(error==6)s.secureErrors++;
@@ -52,6 +53,7 @@ final class LiveVision {
         j.put("resultado",r.reason);j.put("padrao_geometrico_candidato",r.pattern);
         j.put("componentes_coloridos",r.components);j.put("corpos_verdes_candidatos",r.green);j.put("corpos_vermelhos_candidatos",r.red);
         j.put("largura_amostra_px",r.width);j.put("altura_amostra_px",r.height);
+        j.put("grade_visual",CalibrationReport.grid(ChartCalibration.fit(r)));
         if(r.pattern){
             s.accepted++;
             JSONArray bodies=new JSONArray();
@@ -83,6 +85,8 @@ final class LiveVision {
             j.put("solicitacoes_captura",s.attempts);j.put("quadros_analisados",s.received);j.put("quadros_com_padrao_candidato",s.accepted);
             j.put("quadros_descartados",s.discarded);j.put("bloqueios_pre_captura",s.blocked);j.put("erros_android",s.errors);j.put("janelas_protegidas",s.secureErrors);j.put("ultimo_estado",s.last);
             j.put("bloqueios_por_motivo",new JSONObject(s.blockReasons));
+            j.put("categorias_recursos_em_quadros_bloqueados",new JSONObject(s.resourceCategories));
+            j.put("nota_categorias","Contagem de quadros bloqueados por categoria fixa do nome do recurso e clicabilidade; não exporta ID, texto, valor, posição ou identidade. Clicável não comprova segurança. Nenhum bloqueio é liberado.");
             j.put("amostras",s.samples);a.put(j);
         }
         result.put("sessoes",a);return result;

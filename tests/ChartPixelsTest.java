@@ -40,6 +40,11 @@ public final class ChartPixelsTest {
         ok(ChartPixels.sensitiveBlock(true,false,false,false).equals("CAMPO_SENHA"));
         ok(ChartPixels.sensitiveBlock(false,false,false,true).equals("INDICIO_REAL"));
         ok(ChartPixels.sensitiveBlock(false,false,false,false).isEmpty());
+        ok(ChartPixels.sensitiveResourceCategories("buttonDeposit",true).contains("DEPOSITO_CLICAVEL"));
+        ok(ChartPixels.sensitiveResourceCategories("profileEmail",false).size()==2);
+        ok(ChartPixels.sensitiveResourceCategories("assetTitle",false).isEmpty());
+        ok(ChartPixels.sensitiveResourceCategories("buttonOTP",true).contains("CODIGO_OTP_CLICAVEL"));
+        ok(ChartPixels.sensitiveResourceCategories("token",false).contains("CREDENCIAL_NAO_CLICAVEL"));
         System.out.println(n+" visual geometry checks passed");
     }
 }

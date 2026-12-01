@@ -13,7 +13,7 @@ final class ProgressNotice {
     private final Context context;
     private final NotificationManager nm;
     private long observed=0;
-    private int lastSecond=-1;
+    private int lastSecond=-1,lastPhase=-1;
     ProgressNotice(Context c){
         context=c;nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
         if(nm!=null){
@@ -37,14 +37,15 @@ final class ProgressNotice {
         if(remaining>0){
             if(observed!=State.began){observed=State.began;lastSecond=-1;if(nm!=null)nm.cancel(DONE);}
             int seconds=(int)((remaining+999)/1000);
-            if(!permitted()||seconds==lastSecond)return;
-            lastSecond=seconds;
+            int phase=State.chartProbe==null?0:State.chartProbe.readyAt<0?1:2;
+            if(!permitted()||seconds==lastSecond&&phase==lastPhase)return;
+            lastSecond=seconds;lastPhase=phase;
             try{
                 nm.notify(RUN,base(QUIET).setCategory(Notification.CATEGORY_PROGRESS).setContentTitle("DT - Restam "+seconds+" segundos")
                     .setContentText((State.chartProbe==null?"Somente leitura":"Teste de um clique de navegação")+" • "+State.snapshots+" leituras")
-                    .setSubText(State.chartProbe==null?"Diagnóstico de 45 s":"Seletor de gráfico • até 15 s")
+                    .setSubText(State.chartProbe==null?"Diagnóstico de 45 s":State.chartProbe.readyAt<0?"Carregamento • até 30 s":"Seletor de gráfico • até 15 s")
                     .setWhen(System.currentTimeMillis()+remaining).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
-                    .setProgress(State.chartProbe==null?45:15,(State.chartProbe==null?45:15)-seconds,false).setOngoing(true).setOnlyAlertOnce(true).build());
+                    .setProgress(State.chartProbe==null?45:State.chartProbe.readyAt<0?30:15,Math.max(0,(State.chartProbe==null?45:State.chartProbe.readyAt<0?30:15)-seconds),false).setOngoing(true).setOnlyAlertOnce(true).build());
             }catch(RuntimeException ignored){}
         }else if(observed!=0){
             observed=0;lastSecond=-1;if(nm!=null)nm.cancel(RUN);

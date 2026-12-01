@@ -30,7 +30,7 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(52),dp(22),dp(34));box.setBackgroundColor(Color.rgb(245,248,249));scroll.addView(box);
         box.addView(text("DT DEMO / ANDROID",12,teal,true));
         box.addView(text("Market Vision",27,ink,true));
-        box.addView(text("Versão 0.9.2 • teste de clique na IQ Option • nenhuma ordem na corretora",14,muted,false));
+        box.addView(text("Versão 0.9.3 • teste de clique na IQ Option • nenhuma ordem na corretora",14,muted,false));
         button(box,"Testar 1 clique na IQ Option (seletor de gráfico)",true,v->startChartProbe());
         button(box,"Diário DEMO IQ Option - saldo e estudo de Gale",true,v->{State.stopIfActive("Diário DEMO");startActivity(new Intent(this,DemoJournalActivity.class));});
         button(box,"Auto Trader DEMO LOCAL - M1 (5, 10 ou 15 min)",true,v->{State.stopIfActive("Laboratório de execução local");startActivity(new Intent(this,ShortDemoActivity.class));});
@@ -129,14 +129,14 @@ public final class MainActivity extends Activity {
     private void startChartProbe(){
         if(!State.connected){toast("Habilite o serviço DT voluntariamente nas configurações de acessibilidade.");return;}
         new AlertDialog.Builder(this).setTitle("Autorizar um clique de navegação")
-            .setMessage("Abra antes a IQ Option principal, escolha a conta de prática, gráfico visível e feche menus. O DT abrirá o aplicativo e, por até 15 segundos, tentará uma única vez acionar o seletor de tipo de gráfico identificado. Nenhuma ordem, mudança de saldo, depósito, clique em compra/venda, imagem ou gesto. Não toque durante o teste. Se o contexto não for reconhecido, não haverá clique. Volte ao DT para compartilhar o relatório.")
+            .setMessage("Abra antes a IQ Option principal, escolha a conta de prática, gráfico visível e feche menus. O DT abrirá o aplicativo, aguardará o carregamento por até 30 segundos e, após reconhecer o contexto de gráfico de prática, terá até 15 segundos para tentar uma única vez acionar o seletor de tipo de gráfico identificado. Limite total: 45 segundos; não há clique durante carregamento. Nenhuma ordem, mudança de saldo, depósito, clique em compra/venda, imagem ou gesto. Não toque durante o teste. Se o contexto não for reconhecido, não haverá clique. Volte ao DT para compartilhar o relatório.")
             .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar 1 clique",(d,w)->{
                 Intent i=getPackageManager().getLaunchIntentForPackage(ChartClickProbe.PKG);
                 if(i==null){toast("Aplicativo principal com.iqoption não encontrado.");return;}
                 try{
                     State.stopIfActive("Novo teste de navegação");stopService(new Intent(this,WindowProjectionService.class));
-                    State.start(ChartClickProbe.PKG,"Não informada");State.chartProbe=new ChartClickProbe(android.os.SystemClock.elapsedRealtime());
-                    State.until=State.began+ChartClickProbe.MAX_MS;refresh();startActivity(i);
+                    State.start(ChartClickProbe.PKG,"Não informada");State.chartProbe=new ChartClickProbe(State.began);
+                    State.until=State.chartProbe.deadline();refresh();startActivity(i);
                 }catch(Exception e){State.stop("Não foi possível abrir IQ Option");refresh();}
             }).show();
     }
@@ -153,7 +153,7 @@ public final class MainActivity extends Activity {
         }).setNegativeButton("Cancelar",null).show();
     }
     @Override protected void onResume(){super.onResume(); if(State.active())State.stop("Observação encerrada ao voltar ao DT"); if(report!=null)refresh();}
-    private void refresh(){long ms=State.elapsedMs();int limit=State.chartProbe==null?45:15;elapsed.setText(String.format(java.util.Locale.ROOT,"00:%02d decorridos / 00:%02d",Math.min(limit,ms/1000),limit));progress.setMax(limit);progress.setProgress((int)Math.min(limit,ms/1000));status.setText((State.connected?"Serviço conectado":"Serviço desativado")+" • "+State.status);report.setText(State.summary()+"\n\n"+State.report());}
+    private void refresh(){long ms=State.elapsedMs();int limit=45;elapsed.setText(String.format(java.util.Locale.ROOT,"00:%02d decorridos / 00:%02d",Math.min(limit,ms/1000),limit));progress.setMax(limit);progress.setProgress((int)Math.min(limit,ms/1000));status.setText((State.connected?"Serviço conectado":"Serviço desativado")+" • "+State.status);report.setText(State.summary()+"\n\n"+State.report());}
     private android.os.CountDownTimer demoTimer;
     private void testTimer(){
         if(State.active())return;

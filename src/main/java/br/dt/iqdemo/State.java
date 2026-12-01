@@ -34,7 +34,7 @@ final class State {
         inventory.clear();found.clear();samples=new JSONArray();valueCounts.clear();
     }
     static synchronized boolean active(){
-        if(until>0&&SystemClock.elapsedRealtime()>=until){ended=until;until=0;status="Janela de observação encerrada";if(chartProbe!=null)chartProbe.finish(chartProbe.requests==0?"TEMPO_SEM_CANDIDATO":"TEMPO_SEM_CONFIRMACAO_MENU");}
+        if(until>0&&SystemClock.elapsedRealtime()>=until){ended=until;until=0;status="Janela de observação encerrada";if(chartProbe!=null){chartProbe.finish(chartProbe.expiryReason());status=chartProbe.result;}}
         return connected&&until>0;
     }
     static synchronized void stop(String why){if(until>0)ended=Math.min(until,SystemClock.elapsedRealtime());until=0;status=why;if(chartProbe!=null&&!chartProbe.done)chartProbe.finish("ENCERRADO_SEM_CONFIRMACAO");}
@@ -104,13 +104,13 @@ final class State {
                 +"\nIndicação de prática: "+demoFrames+" | indefinidas: "+unknownFrames
                 +"\nCampos de mercado reconhecidos: "+valueCounts.size()
                 +"\nValidação de modalidade: "+lastSelection+" | ativo: "+(lastAsset.isEmpty()?"indefinido":lastAsset)
-                +"\nConta demo confirmada: NÃO | Ordens: 0"+(chartProbe==null?"":"\nTeste seletor: "+chartProbe.result+" • pedidos Android "+chartProbe.dispatches+" • aceito "+chartProbe.accepted+" • menu observado "+chartProbe.menuSeen)+LiveVision.summary();
+                +"\nConta demo confirmada: NÃO | Ordens: 0"+(chartProbe==null?"":"\nCarregamento: "+chartProbe.loadingFrames+" leituras reconhecidas\nTeste seletor: "+chartProbe.result+" • pedidos Android "+chartProbe.dispatches+" • aceito "+chartProbe.accepted+" • menu observado "+chartProbe.menuSeen)+LiveVision.summary();
     }
     static synchronized String report(){
         active();
         JSONObject j=new JSONObject();
         try{
-            j.put("app","DT Demo Android 0.9.2 - Market Vision e teste de navegação");
+            j.put("app","DT Demo Android 0.9.3 - Market Vision e teste de navegação");
             j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status);j.put("servico_conectado",connected);
             j.put("modalidade_declarada_usuario",modality);
@@ -134,7 +134,7 @@ final class State {
             a.put("nota","Heurística de rótulo visível, não autenticação. Nenhuma autorização de ordens.");
             j.put("evidencia_tipo_conta",a);
             j.put("nota","Diagnóstico estrutural sem saldo, credenciais ou texto bruto. Somente leitura exceto teste explícito de clique único no seletor de gráfico. O teste visual voluntário processa pixels de uma região em memória; não salva ou exporta imagens. Formas normalizadas não são preços.");
-            if(chartProbe!=null){JSONObject q=new JSONObject();q.put("alvo","SELETOR_TIPO_GRAFICO");q.put("consentimento_teste",true);q.put("limite_ms",ChartClickProbe.MAX_MS);q.put("estado",chartProbe.result);q.put("leituras_pratica",chartProbe.observations);q.put("leituras_estaveis_antes_clique",chartProbe.stable);q.put("tentativas_preparadas",chartProbe.requests);q.put("solicitacoes_clique",chartProbe.dispatches);q.put("android_aceitou",chartProbe.accepted);q.put("menu_grafico_observado_apos_clique",chartProbe.menuSeen);q.put("ordens_enviadas",0);q.put("nota","Clique de navegação único, sem coordenadas ou ações financeiras. Aceitação Android não comprova que o menu abriu; menu observado é evidência estrutural, não confirmação de ordem ou conta.");j.put("teste_clique_externo",q);}
+            if(chartProbe!=null){JSONObject q=new JSONObject();q.put("alvo","SELETOR_TIPO_GRAFICO");q.put("consentimento_teste",true);q.put("limite_ms",ChartClickProbe.MAX_MS);q.put("limite_carregamento_ms",ChartClickProbe.LOAD_MS);q.put("limite_teste_grafico_ms",ChartClickProbe.TEST_MS);q.put("quadros_carregamento_reconhecido",chartProbe.loadingFrames);q.put("contexto_grafico_reconhecido",chartProbe.readyAt>=0);q.put("inicio_teste_grafico_ms_desde_inicio",chartProbe.readyAt<0?JSONObject.NULL:chartProbe.readyAt-chartProbe.start);q.put("diagnostico_motivos",new JSONObject(chartProbe.diagnostics));q.put("estado",chartProbe.result);q.put("leituras_pratica",chartProbe.observations);q.put("leituras_estaveis_antes_clique",chartProbe.stable);q.put("tentativas_preparadas",chartProbe.requests);q.put("solicitacoes_clique",chartProbe.dispatches);q.put("android_aceitou",chartProbe.accepted);q.put("menu_grafico_observado_apos_clique",chartProbe.menuSeen);q.put("ordens_enviadas",0);q.put("nota","Clique de navegação único, sem coordenadas ou ações financeiras. Aceitação Android não comprova que o menu abriu; menu observado é evidência estrutural, não confirmação de ordem ou conta.");j.put("teste_clique_externo",q);}
             j.put("diagnostico_visual",LiveVision.report());
             j.put("inventario_excedentes",discardedInventory);j.put("amostras_ou_campos_excedentes",discardedSamples);
             JSONArray c=new JSONArray();for(JSONObject n:found.values())c.put(n);j.put("controles_candidatos",c);

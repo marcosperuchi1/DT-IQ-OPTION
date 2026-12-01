@@ -14,11 +14,32 @@ public final class ChartClickProbeTest {
         p=armed();p.actionResult(false);ok(p.done&&!p.accepted&&!p.menuSeen&&p.requests==1);ok(ready(p,2000)==2);
         p=armed();p.actionResult(true);ok(ready(p,6800)==2);ok(p.done&&!p.menuSeen&&p.accepted);
         p=new ChartClickProbe(0);ok(p.step(100,7,true,true,false,true,true,true,true)==2);ok(p.requests==0);
-        p=new ChartClickProbe(0);ok(p.step(100,7,true,false,false,true,true,false,false)==0);ok(p.requests==0);ok(ready(p,15000)==2);
+        p=new ChartClickProbe(0);ok(p.step(100,7,true,false,false,true,true,false,false)==0);ok(p.requests==0);ok(ready(p,30000)==2);
         p=new ChartClickProbe(0);ok(ready(p,100)==0);ok(p.step(900,7,true,true,true,true,true,false,false)==2);ok(p.requests==0);
         p=new ChartClickProbe(0);ok(ready(p,100)==0);ok(p.step(900,8,true,true,false,true,true,false,false)==2);ok(p.requests==0);
         p=new ChartClickProbe(0);ok(ready(p,100)==0);ok(p.step(900,7,false,false,false,false,false,false,false)==2);ok(p.requests==0);
         p=new ChartClickProbe(0);for(int i=0;i<10;i++)ok(p.step(i*750,7,true,true,false,true,false,false,false)==0);ok(p.requests==0);
+        // Startup from the two observed loading markers. No action while loading.
+        ok(ChartClickProbe.knownLoading(true,true,5,true,false));
+        ok(!ChartClickProbe.knownLoading(false,true,5,true,false));
+        ok(!ChartClickProbe.knownLoading(true,false,5,true,false));
+        ok(!ChartClickProbe.knownLoading(true,true,13,true,false));
+        ok(!ChartClickProbe.knownLoading(true,true,5,false,false));
+        ok(!ChartClickProbe.knownLoading(true,true,5,true,true));
+        p=new ChartClickProbe(0);
+        ok(p.deadline()==30000);
+        for(int t=0;t<29000;t+=750){ok(p.waitLoading(t)==0);ok(p.requests==0&&p.readyAt<0);}
+        ok(ready(p,29000)==0);ok(p.readyAt==29000&&p.deadline()==44000);
+        ok(ready(p,29750)==0);ok(ready(p,30500)==1);p.actionResult(true);
+        ok(p.step(31250,7,true,true,false,true,true,true,true)==2);
+        ok(p.menuSeen&&p.requests==1&&p.loadingFrames==39);
+        p=new ChartClickProbe(0);ok(p.waitLoading(100)==0);ok(p.waitLoading(30000)==2);ok(p.requests==0&&p.result.equals("TEMPO_CARREGAMENTO_SEM_CONTEXTO_PRATICA"));
+        p=new ChartClickProbe(0);ok(p.waitLoading(100)==0);ok(p.step(900,7,true,false,true,false,false,false,false)==2);ok(p.requests==0);
+        p=new ChartClickProbe(0);ok(ready(p,100)==0);ok(p.waitLoading(900)==2);ok(p.requests==0);
+        p=new ChartClickProbe(0);ok(p.step(100,7,true,true,false,true,false,false,false)==0);ok(p.readyAt==100&&p.deadline()==15100);
+        ok(p.step(200,8,true,true,false,true,false,false,false)==2);ok(p.requests==0);
+        p=new ChartClickProbe(0);ok(p.waitLoading(100)==0);ok(ready(p,1000)==0);ok(p.deadline()==16000);ok(ready(p,16000)==2);ok(p.requests==0);
+        p=new ChartClickProbe(0);ok(p.waitLoading(29999)==0);ok(p.step(30000,7,true,true,false,true,true,false,false)==2);ok(p.requests==0);
         System.out.println(n+" chart click probe checks passed");
     }
 }

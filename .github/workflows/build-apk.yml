@@ -73,7 +73,7 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.ChartClickProbeTest
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/RecentM1.java" "$project/tests/RecentM1Test.java"
           java -cp "$work/tests" br.dt.iqdemo.RecentM1Test
-          # Enforce the action boundary: only the local simulator and fixed chart-navigation probe.
+          # Enforce the action boundary: only the local simulator has an action path.
           python3 - <<'PY'
           from pathlib import Path
           root=Path("src/main/java")
@@ -81,7 +81,7 @@ jobs:
               s=p.read_text()
               assert "dispatchGesture(" not in s and "performGlobalAction(" not in s, p
               if ".performAction(" in s:
-                  assert p.name == "ObserveService.java" and s.count(".performAction(")==2 and s.count("b.performAction(AccessibilityNodeInfo.ACTION_CLICK)")==2, p
+                  assert p.name == "ObserveService.java" and s.count(".performAction(")==1 and s.count("b.performAction(AccessibilityNodeInfo.ACTION_CLICK)")==1 and 'final String pkg="br.dt.iqdemo";' in s, p
           PY
           "$bt/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
           mkdir -p "$work/generated"
@@ -225,4 +225,4 @@ jobs:
             oldcode="$(jq -r .versionCode "$old/version.json")"
             [[ "$oldcode" =~ ^[0-9]+$ && "$code" -gt "$oldcode" ]]
           fi
-          gh release create "$tag" DT_IQ_OPTION.apk SHA256SUMS.txt SIGNER_SHA256.txt version.json permissoes.txt --target "$GITHUB_SHA" --title "DT Market Vision $version" --notes "Diagnostico da IQ Option e teste de um clique de navegacao; laboratorio DEMO local com cliques internos. Nenhuma ordem na corretora. Instalacao pelo Android com confirmacao. Mantenha Play Protect ativo." --latest
+          gh release create "$tag" DT_IQ_OPTION.apk SHA256SUMS.txt SIGNER_SHA256.txt version.json permissoes.txt --target "$GITHUB_SHA" --title "DT Market Vision $version" --notes "Pesquisa M1 publica e diagnostico IQ Option somente leitura; laboratorio DEMO local com cliques internos. Nenhuma ordem na corretora. Instalacao pelo Android com confirmacao. Mantenha Play Protect ativo." --latest

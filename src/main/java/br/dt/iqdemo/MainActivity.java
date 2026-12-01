@@ -32,7 +32,7 @@ public final class MainActivity extends Activity {
         box.addView(text("Market Vision",27,ink,true));
         box.addView(text("Versão 0.9.5 • pesquisa M1 recente e diagnóstico • nenhuma ordem na corretora",14,muted,false));
         button(box,"Pesquisa M1 recente - 8 estratégias e G0/G1/G2",true,v->{State.stopIfActive("Pesquisa M1");startActivity(new Intent(this,RecentM1Activity.class));});
-        button(box,"Testar 1 clique na IQ Option (seletor de gráfico)",true,v->startChartProbe());
+        button(box,"Diagnóstico de controles IQ Option - somente leitura",false,v->startChartProbe());
         button(box,"Diário DEMO IQ Option - saldo e estudo de Gale",true,v->{State.stopIfActive("Diário DEMO");startActivity(new Intent(this,DemoJournalActivity.class));});
         button(box,"Auto Trader DEMO LOCAL - M1 (5, 10 ou 15 min)",true,v->{State.stopIfActive("Laboratório de execução local");startActivity(new Intent(this,ShortDemoActivity.class));});
         button(box,"Compartilhar janela IQ Option - 45 s",true,v->{State.stopIfActive("Nova autorização de janela");startActivity(new Intent(this,ProjectionActivity.class));});
@@ -129,9 +129,9 @@ public final class MainActivity extends Activity {
     }
     private void startChartProbe(){
         if(!State.connected){toast("Habilite o serviço DT voluntariamente nas configurações de acessibilidade.");return;}
-        new AlertDialog.Builder(this).setTitle("Autorizar um clique de navegação")
-            .setMessage("Abra antes a IQ Option principal, escolha a conta de prática, gráfico visível e feche menus. O DT abrirá o aplicativo, aguardará o carregamento por até 30 segundos e, após reconhecer o contexto de gráfico de prática, terá até 15 segundos para tentar uma única vez acionar o seletor de tipo de gráfico identificado. Limite total: 45 segundos; não há clique durante carregamento. Nenhuma ordem, mudança de saldo, depósito, clique em compra/venda, imagem ou gesto. Não toque durante o teste. Se o contexto não for reconhecido, não haverá clique. Volte ao DT para compartilhar o relatório.")
-            .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar 1 clique",(d,w)->{
+        new AlertDialog.Builder(this).setTitle("Autorizar diagnóstico estrutural")
+            .setMessage("Abra antes a IQ Option principal na conta de prática. O DT fará somente leitura estrutural de até 45 segundos, incluindo carregamento. Nenhum clique, imagem, saldo ou ordem. Recursos omitidos permanecem protegidos; o diagnóstico para diante de contexto restrito. Volte ao DT para compartilhar o relatório.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar leitura",(d,w)->{
                 Intent i=getPackageManager().getLaunchIntentForPackage(ChartClickProbe.PKG);
                 if(i==null){toast("Aplicativo principal com.iqoption não encontrado.");return;}
                 try{

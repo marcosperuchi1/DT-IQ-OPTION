@@ -104,13 +104,13 @@ final class State {
                 +"\nIndicação de prática: "+demoFrames+" | indefinidas: "+unknownFrames
                 +"\nCampos de mercado reconhecidos: "+valueCounts.size()
                 +"\nValidação de modalidade: "+lastSelection+" | ativo: "+(lastAsset.isEmpty()?"indefinido":lastAsset)
-                +"\nConta demo confirmada: NÃO | Ordens: 0"+(chartProbe==null?"":"\nCarregamento: "+chartProbe.loadingFrames+" leituras reconhecidas\nTeste seletor: "+chartProbe.result+" • pedidos Android "+chartProbe.dispatches+" • aceito "+chartProbe.accepted+" • menu observado "+chartProbe.menuSeen)+LiveVision.summary();
+                +"\nConta demo confirmada: NÃO | Ordens: 0"+(chartProbe==null?"":"\nCarregamento: "+chartProbe.loadingFrames+" leituras reconhecidas\nDiagnóstico: "+chartProbe.result+" • cliques externos 0")+LiveVision.summary();
     }
     static synchronized String report(){
         active();
         JSONObject j=new JSONObject();
         try{
-            j.put("app","DT Demo Android 0.9.4 - Market Vision e teste de navegação");
+            j.put("app","DT Demo Android 0.9.5 - Market Vision somente leitura");
             j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status);j.put("servico_conectado",connected);
             j.put("modalidade_declarada_usuario",modality);
@@ -133,8 +133,17 @@ final class State {
             a.put("ambigua",ambiguousFrames);a.put("nao_identificada",unknownFrames);
             a.put("nota","Heurística de rótulo visível, não autenticação. Nenhuma autorização de ordens.");
             j.put("evidencia_tipo_conta",a);
-            j.put("nota","Diagnóstico estrutural sem saldo, credenciais ou texto bruto. Somente leitura exceto teste explícito de clique único no seletor de gráfico. O teste visual voluntário processa pixels de uma região em memória; não salva ou exporta imagens. Formas normalizadas não são preços.");
-            if(chartProbe!=null){JSONObject q=new JSONObject();q.put("alvo","SELETOR_TIPO_GRAFICO");q.put("consentimento_teste",true);q.put("limite_ms",ChartClickProbe.MAX_MS);q.put("limite_carregamento_ms",ChartClickProbe.LOAD_MS);q.put("limite_teste_grafico_ms",ChartClickProbe.TEST_MS);q.put("quadros_carregamento_reconhecido",chartProbe.loadingFrames);q.put("contexto_grafico_reconhecido",chartProbe.readyAt>=0);q.put("inicio_teste_grafico_ms_desde_inicio",chartProbe.readyAt<0?JSONObject.NULL:chartProbe.readyAt-chartProbe.start);q.put("diagnostico_motivos",new JSONObject(chartProbe.diagnostics));q.put("bloqueios_por_categoria_em_leituras",new JSONObject(chartProbe.blockerFrames));JSONObject controls=new JSONObject();controls.put("max_seletores_grafico_visiveis",chartProbe.maxSelectorNodes);controls.put("max_seletores_com_acao_compativel",chartProbe.maxSelectorActionNodes);controls.put("max_rotulos_compra",chartProbe.maxUpLabels);controls.put("max_rotulos_venda",chartProbe.maxDownLabels);controls.put("max_nos_compra_com_acao_direta",chartProbe.maxUpActionNodes);controls.put("max_nos_venda_com_acao_direta",chartProbe.maxDownActionNodes);controls.put("max_conteineres_cabecalho_conta_candidatos",chartProbe.maxPassiveAccountContainers);controls.put("nota","Contagens máximas por leitura, não identificação de botões únicos nem prova de execução. Rótulos podem pertencer a elementos filhos. Nenhum controle financeiro acionado. Contêineres candidatos não são autenticação.");q.put("diagnostico_controles",controls);q.put("estado",chartProbe.result);q.put("leituras_pratica",chartProbe.observations);q.put("leituras_estaveis_antes_clique",chartProbe.stable);q.put("tentativas_preparadas",chartProbe.requests);q.put("solicitacoes_clique",chartProbe.dispatches);q.put("android_aceitou",chartProbe.accepted);q.put("menu_grafico_observado_apos_clique",chartProbe.menuSeen);q.put("ordens_enviadas",0);q.put("nota","Clique de navegação único, sem coordenadas ou ações financeiras. Aceitação Android não comprova que o menu abriu; menu observado é evidência estrutural, não confirmação de ordem ou conta.");j.put("teste_clique_externo",q);}
+            j.put("nota","Diagnóstico estrutural somente leitura, sem saldo, credenciais, texto bruto ou cliques externos. O teste visual voluntário processa pixels de uma região em memória; não salva ou exporta imagens. Formas normalizadas não são preços.");
+            if(chartProbe!=null){
+                JSONObject q=new JSONObject();q.put("modo","SOMENTE_LEITURA");q.put("consentimento_teste",true);q.put("limite_ms",ChartClickProbe.MAX_MS);q.put("estado",chartProbe.result);
+                q.put("quadros_carregamento_reconhecido",chartProbe.loadingFrames);q.put("leituras_pratica_sem_restricao",chartProbe.observations);q.put("leituras_estaveis",chartProbe.stable);
+                q.put("diagnostico_motivos",new JSONObject(chartProbe.diagnostics));q.put("bloqueios_por_categoria_em_leituras",new JSONObject(chartProbe.blockerFrames));
+                JSONObject controls=new JSONObject();controls.put("max_seletores_grafico_visiveis",chartProbe.maxSelectorNodes);controls.put("max_seletores_com_acao_compativel",chartProbe.maxSelectorActionNodes);
+                controls.put("max_rotulos_compra",chartProbe.maxUpLabels);controls.put("max_rotulos_venda",chartProbe.maxDownLabels);controls.put("max_nos_compra_com_acao_direta",chartProbe.maxUpActionNodes);controls.put("max_nos_venda_com_acao_direta",chartProbe.maxDownActionNodes);
+                q.put("diagnostico_controles",controls);q.put("menu_visivel",chartProbe.menuSeen);q.put("solicitacoes_clique",0);q.put("ordens_enviadas",0);
+                q.put("nota","Somente contagens e categorias fixas. Elementos omitidos permanecem omitidos. Contagens não provam identidade de controles, execução, autenticação ou conta prática. Nenhuma ação externa.");
+                j.put("diagnostico_navegacao",q);
+            }
             j.put("diagnostico_visual",LiveVision.report());
             j.put("inventario_excedentes",discardedInventory);j.put("amostras_ou_campos_excedentes",discardedSamples);
             JSONArray c=new JSONArray();for(JSONObject n:found.values())c.put(n);j.put("controles_candidatos",c);

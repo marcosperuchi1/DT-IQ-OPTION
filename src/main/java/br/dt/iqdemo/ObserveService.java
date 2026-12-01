@@ -20,7 +20,7 @@ public final class ObserveService extends AccessibilityService {
     @Override public boolean onUnbind(android.content.Intent i){State.stopIfActive("Serviço desconectado");State.connected=false;if(instance==this)instance=null;if(notices!=null)notices.tick();h.removeCallbacks(pulse);return super.onUnbind(i);}
     @Override public void onDestroy(){State.stopIfActive("Serviço encerrado");State.connected=false;if(instance==this)instance=null;if(notices!=null)notices.tick();h.removeCallbacks(pulse);super.onDestroy();}
     // Local trading simulator action path. IDs and package are constants belonging to DT.
-    // No generic action, coordinate gesture, text entry or broker trading click is exposed.
+    // The only action path is in DT's own app. No external click is exposed.
     static boolean clickLocalDemo(int direction){
         ObserveService service=instance;
         if(service==null||!ShortDemoActivity.expectedLocalClick(direction)||State.active())return false;
@@ -48,10 +48,10 @@ public final class ObserveService extends AccessibilityService {
         boolean chart,up,down,privateOther,accountBounds=true,accountSeen,balanceSeen,projectionMenu;
         final android.graphics.Rect rootBounds=new android.graphics.Rect();
         boolean password,truncated,otherReal,assetMenu,privateSurface,editableVisible,privateResource,probeUnsafe,chartMenuTitle;
-        int chartSelectors,selectorActions,accountNodes,balanceNodes,upLabels,downLabels,upActions,downActions,passiveAccountContainers;
-        int probeBlockEvents,rootWindow=-1;
+        int chartSelectors,selectorActions,upLabels,downLabels,upActions,downActions;
+        int rootWindow=-1;
         final Set<String> probeBlocks=new TreeSet<>();
-        void probeBlock(String reason){probeUnsafe=true;probeBlockEvents++;probeBlocks.add(reason);}
+        void probeBlock(String reason){probeUnsafe=true;probeBlocks.add(reason);}
         boolean loadingBrand,loadingProgress,foreignVisible,fundsMentioned;
         final Set<String> privateCategories=new TreeSet<>();
         final LinkedHashMap<String,JSONObject> inventory=new LinkedHashMap<>();
@@ -76,72 +76,35 @@ public final class ObserveService extends AccessibilityService {
         }catch(RuntimeException|JSONException e){State.stop("Leitura interrompida por erro de compatibilidade");}
         finally{if(root!=null)root.recycle();}
     }
-    // One known nonfinancial selector only. No trading control and no coordinate fallback.
-    private static boolean chartSelector(AccessibilityNodeInfo root,AccessibilityNodeInfo n){
-        return ChartClickProbe.exactControl(str(n.getPackageName()),n.getViewIdResourceName(),root.getWindowId(),n.getWindowId(),
-            n.isVisibleToUser(),n.isEnabled(),n.isClickable(),n.isSelected(),n.isEditable(),n.isPassword(),n.isCheckable(),
-            n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK));
-    }
-    // Navigation-specific decision. Image capture still uses the original privateOther gate.
-    private static boolean navigationUnsafe(Frame f){
-        return ChartClickProbe.navigationBlocked(f.password||f.truncated||f.editableVisible||f.otherReal||f.probeUnsafe||f.assetMenu||f.foreignVisible||f.fundsMentioned,f.accountNodes,f.balanceNodes,f.passiveAccountContainers);
-    }
+    // Passive structural inventory. No external action path exists.
     private static void recordProbe(ChartClickProbe p,Frame f){
         if(f.password)f.probeBlocks.add("CAMPO_SENHA");
         if(f.truncated)f.probeBlocks.add("ARVORE_INCOMPLETA");
         if(f.editableVisible)f.probeBlocks.add("EDITAVEL_VISIVEL");
         if(f.otherReal)f.probeBlocks.add("INDICIO_REAL_FORA_ROTULO");
         if(f.assetMenu)f.probeBlocks.add("LISTA_ATIVOS_ABERTA");
-        if(f.passiveAccountContainers>0&&(f.accountNodes!=1||f.balanceNodes!=1))f.probeBlocks.add("CABECALHO_CONTA_DUPLICADO_OU_INCOMPLETO");
-        p.recordStructure(f.chartSelectors,f.selectorActions,f.upLabels,f.downLabels,f.upActions,f.downActions,f.passiveAccountContainers,f.probeBlocks);
+        p.recordStructure(f.chartSelectors,f.selectorActions,f.upLabels,f.downLabels,f.upActions,f.downActions,f.probeBlocks);
     }
     private void probeChart(AccessibilityNodeInfo root,Frame f,String account){
         ChartClickProbe p=State.chartProbe;
         if(p==null||p.done||!State.active())return;
-        List<AccessibilityNodeInfo> nodes=Collections.emptyList();
-        try{
-            boolean target=ChartClickProbe.PKG.equals(State.target)&&ChartClickProbe.PKG.equals(str(root.getPackageName()))&&root.isVisibleToUser();
-            boolean unsafe=navigationUnsafe(f)||Vision.REAL.equals(account)||Vision.CONFLICT.equals(account);
-            boolean context=f.chart&&f.up&&f.down&&f.accountSeen&&f.balanceSeen;
-            boolean noMarket=!f.accountSeen&&!f.balanceSeen&&!f.chart&&!f.up&&!f.down&&!f.assetMenu&&!f.projectionMenu&&f.chartSelectors==0&&!f.chartMenuTitle&&Vision.UNKNOWN.equals(account)&&f.demo==0&&f.real==0&&f.conflict==0;
-            boolean hardUnsafe=f.password||f.truncated||f.editableVisible||f.otherReal||f.foreignVisible||f.fundsMentioned||!f.privateCategories.isEmpty();
-            if(target&&ChartClickProbe.knownLoading(f.loadingBrand,f.loadingProgress,f.visible,noMarket,hardUnsafe)){
-                if(p.waitLoading(android.os.SystemClock.elapsedRealtime())==ChartClickProbe.END)State.stop(p.result);
-                else State.status="Aguardando carregamento da IQ Option (sem cliques)";
-                return;
-            }
-            recordProbe(p,f);
-            if(unsafe)p.note("RECURSO_OU_CONTEXTO_SENSIVEL");
-            if(f.editableVisible)p.note("EDITAVEL_VISIVEL");
-            if(f.truncated)p.note("ARVORE_INCOMPLETA");
-            if(f.assetMenu)p.note("LISTA_ATIVOS_ABERTA");
-            if(f.projectionMenu||f.chartMenuTitle)p.note("MENU_GRAFICO_VISIVEL");
-            if(!f.chart)p.note("GRAFICO_AUSENTE");
-            if(!f.up||!f.down)p.note("CONTROLES_DIRECAO_INCOMPLETOS");
-            if(!f.accountSeen||!f.balanceSeen)p.note("ROTULOS_CONTA_INCOMPLETOS");
-            if(target&&!unsafe&&p.requests==0)nodes=root.findAccessibilityNodeInfosByViewId(ChartClickProbe.BUTTON);
-            boolean single=f.chartSelectors==1&&nodes!=null&&nodes.size()==1&&chartSelector(root,nodes.get(0));
-            int decision=p.step(android.os.SystemClock.elapsedRealtime(),root.getWindowId(),target,Vision.DEMO.equals(account),unsafe,context,single,f.projectionMenu,f.chartMenuTitle);
-            if(!p.done){State.until=p.deadline();State.status=p.readyAt<0?"Aguardando gráfico de prática (sem cliques)":"Teste seletor: "+p.result;}
-            if(decision==ChartClickProbe.CLICK){
-                AccessibilityNodeInfo b=nodes.get(0);
-                // Recheck active window and privacy/context just before the sole click.
-                AccessibilityNodeInfo fresh=getRootInActiveWindow();
-                boolean ok=false;
-                try{
-                    if(fresh!=null&&fresh.getWindowId()==root.getWindowId()&&fresh.isVisibleToUser()&&ChartClickProbe.PKG.equals(str(fresh.getPackageName()))&&State.active()){
-                        Frame now=new Frame();now.rootWindow=fresh.getWindowId();fresh.getBoundsInScreen(now.rootBounds);walk(fresh,0,now);
-                        String freshAccount=Vision.combineAccount(now.demo,now.real,now.conflict,now.unknown,now.otherReal);
-                        if(Vision.DEMO.equals(freshAccount)&&!navigationUnsafe(now)&&!now.projectionMenu&&!now.chartMenuTitle&&now.chart&&now.up&&now.down&&now.accountSeen&&now.balanceSeen&&now.chartSelectors==1&&b.refresh()&&chartSelector(fresh,b)&&State.active()){
-                            p.dispatches++;ok=b.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                        }else{recordProbe(p,now);p.note("CONTEXTO_FINAL_INCOMPATIVEL");}
-                    }
-                }finally{if(fresh!=null)fresh.recycle();}
-                if(p.dispatches==0)p.finish("VALIDACAO_FINAL_REJEITADA");else p.actionResult(ok);
-            }
-            if(p.done)State.stop(p.result);
-        }catch(RuntimeException|JSONException e){p.finish("ERRO_TESTE_CONTROLE");State.stop(p.result);}
-        finally{if(nodes!=null)for(AccessibilityNodeInfo n:nodes)n.recycle();}
+        boolean target=ChartClickProbe.PKG.equals(State.target)&&ChartClickProbe.PKG.equals(str(root.getPackageName()))&&root.isVisibleToUser();
+        boolean context=f.chart&&f.up&&f.down&&f.accountSeen&&f.balanceSeen;
+        boolean noMarket=!f.accountSeen&&!f.balanceSeen&&!f.chart&&!f.up&&!f.down&&!f.assetMenu&&!f.projectionMenu&&f.chartSelectors==0&&!f.chartMenuTitle&&Vision.UNKNOWN.equals(account)&&f.demo==0&&f.real==0&&f.conflict==0;
+        boolean hardUnsafe=f.password||f.truncated||f.editableVisible||f.otherReal||f.foreignVisible||f.fundsMentioned||!f.privateCategories.isEmpty();
+        if(target&&ChartClickProbe.knownLoading(f.loadingBrand,f.loadingProgress,f.visible,noMarket,hardUnsafe)){
+            if(p.waitLoading(android.os.SystemClock.elapsedRealtime())==ChartClickProbe.END)State.stop(p.result);
+            else State.status="Aguardando carregamento (somente leitura)";
+            return;
+        }
+        recordProbe(p,f);
+        boolean unsafe=hardUnsafe||f.probeUnsafe||f.assetMenu||Vision.REAL.equals(account)||Vision.CONFLICT.equals(account);
+        if(!f.chart)p.note("GRAFICO_AUSENTE");
+        if(!f.up||!f.down)p.note("ROTULOS_DIRECAO_INCOMPLETOS");
+        if(!f.accountSeen||!f.balanceSeen)p.note("ROTULOS_CONTA_INCOMPLETOS");
+        int decision=p.step(android.os.SystemClock.elapsedRealtime(),root.getWindowId(),target,Vision.DEMO.equals(account),unsafe,context,f.chartSelectors==1&&f.selectorActions==1,f.projectionMenu,f.chartMenuTitle);
+        if(decision==ChartClickProbe.END)State.stop(p.result);
+        else{State.until=p.deadline();State.status="Diagnóstico somente leitura: "+p.result;}
     }
     private String captureBlock(LiveVision.Session s,AccessibilityNodeInfo root,Frame f,String account,int windowId){
         boolean target=root!=null&&root.getWindowId()==windowId&&windowId>=0&&root.isVisibleToUser()&&State.target.equals(str(root.getPackageName()))&&Labels.allowed(State.target);
@@ -312,8 +275,6 @@ public final class ObserveService extends AccessibilityService {
         if(!State.target.equals(str(n.getPackageName()))){if(n.isVisibleToUser()){f.privateOther=true;f.probeBlock("NO_VISIVEL_OUTRO_PACOTE");f.foreignVisible=true;}return;}
         if(n.isPassword()){f.sensitive++;f.password=true;return;}
         if(n.isEditable()){f.sensitive++;if(n.isVisibleToUser()){f.privateSurface=true;f.editableVisible=true;}return;}
-        boolean accountWrapper=false;
-        int accountBefore=f.accountNodes,balanceBefore=f.balanceNodes,selectorBefore=f.chartSelectors,upBefore=f.upLabels,downBefore=f.downLabels,blockBefore=f.probeBlockEvents;
         if(n.isVisibleToUser()){
             f.visible++;
             String id=Labels.safeId(n.getViewIdResourceName(),State.target);
@@ -325,7 +286,7 @@ public final class ObserveService extends AccessibilityService {
             if(!id.isEmpty()){
                 Set<String> categories=ChartPixels.sensitiveResourceCategories(id.substring(id.indexOf(":id/")+4),n.isClickable());
                 if(!categories.isEmpty()){
-                    if(!(categories.size()==1&&categories.contains("DEPOSITO_CLICAVEL")))for(String category:categories)f.probeBlock("CATEGORIA_"+category);
+                    if(State.chartProbe!=null||!(categories.size()==1&&categories.contains("DEPOSITO_CLICAVEL")))for(String category:categories)f.probeBlock("CATEGORIA_"+category);
                     f.privateSurface=true;f.privateResource=true;f.privateCategories.addAll(categories);
                     if(categories.size()==1&&categories.contains("DEPOSITO_CLICAVEL")){
                         f.depositNodes++;
@@ -340,9 +301,8 @@ public final class ObserveService extends AccessibilityService {
                     }else f.privateOther=true;
                 }else if(Vision.OMIT.equals(role)){
                     f.privateOther=true;
-                    // Keep resource and contents omitted from all reports. Verify the wrapper after walking its descendants.
-                    accountWrapper=State.chartProbe!=null&&ChartClickProbe.accountContainerId(id)&&ChartClickProbe.accountContainerClass(str(n.getClassName()))&&n.getChildCount()>0&&n.getWindowId()==f.rootWindow&&!n.isSelected()&&!n.isCheckable()&&!n.isLongClickable()&&android.text.TextUtils.isEmpty(n.getText())&&android.text.TextUtils.isEmpty(n.getContentDescription());
-                    if(!accountWrapper)f.probeBlock(ChartClickProbe.accountContainerId(id)?"CONTEINER_CONTA_NAO_CLASSIFICADO":"RECURSO_OMITIDO_NAO_CLASSIFICADO");
+                    f.probeBlock("RECURSO_OMITIDO_NAO_CLASSIFICADO");
+                    if(State.chartProbe!=null)f.probeBlock(ChartClickProbe.omissionFamily(id));
                 }
             }
             if("LISTA_ATIVOS".equals(role))f.assetMenu=true;
@@ -351,7 +311,7 @@ public final class ObserveService extends AccessibilityService {
             if(id.equals(State.target+":id/chartTypeTitle")||id.equals(State.target+":id/timerIntervalList")||id.equals(State.target+":id/timerIntervalListWhite")||id.equals(State.target+":id/buttonChartType")&&n.isSelected())f.projectionMenu=true;
             if("GRAFICO".equals(role))f.chart=true;
             if(Vision.ACCOUNT.equals(role)||Vision.BALANCE.equals(role)){
-                if(Vision.ACCOUNT.equals(role)){f.accountSeen=true;f.accountNodes++;}else{f.balanceSeen=true;f.balanceNodes++;}
+                if(Vision.ACCOUNT.equals(role))f.accountSeen=true;else f.balanceSeen=true;
                 LiveVision.Session s=LiveVision.active();
                 if(s!=null){
                     android.graphics.Rect b=new android.graphics.Rect();n.getBoundsInScreen(b);android.graphics.Rect w=f.rootBounds;
@@ -409,10 +369,6 @@ public final class ObserveService extends AccessibilityService {
             if(f.visited>=600){f.truncated=true;break;}
             AccessibilityNodeInfo child=n.getChild(k);if(child==null)continue;
             try{walk(child,depth+1,f);}finally{child.recycle();}
-        }
-        if(accountWrapper){
-            boolean safe=ChartClickProbe.passiveAccountContainer(true,true,n.getWindowId()==f.rootWindow,true,n.getChildCount()>0,f.accountNodes-accountBefore,f.balanceNodes-balanceBefore,f.chartSelectors==selectorBefore,f.upLabels==upBefore&&f.downLabels==downBefore,f.probeBlockEvents==blockBefore&&!f.password&&!f.editableVisible&&!f.truncated&&!f.otherReal);
-            if(safe)f.passiveAccountContainers++;else f.probeBlock("CONTEINER_CONTA_DESCENDENTES_INCOMPATIVEIS");
         }
     }
 }

@@ -1,88 +1,70 @@
 package br.dt.iqdemo;
 
-// One explicitly authorized, nonfinancial navigation action, never a trading action.
+import java.util.*;
+
+// Historical class name retained for compatibility; since 0.9.5 this is read-only.
 final class ChartClickProbe {
-    static final String PKG="com.iqoption", BUTTON=PKG+":id/buttonChartType", TITLE=PKG+":id/chartTypeTitle";
-    static final int WAIT=0,CLICK=1,END=2;
-    static final long LOAD_MS=30000,TEST_MS=15000,MAX_MS=LOAD_MS+TEST_MS,ACK_MS=5000;
+    static final String PKG="com.iqoption",BUTTON=PKG+":id/buttonChartType",TITLE=PKG+":id/chartTypeTitle";
+    static final int WAIT=0,END=2;
+    static final long LOAD_MS=30000,TEST_MS=15000,MAX_MS=LOAD_MS+TEST_MS;
     final long start;
-    long requestedAt=-1,readyAt=-1;
-    int loadingFrames;
-    int maxSelectorNodes,maxSelectorActionNodes,maxUpLabels,maxDownLabels,maxUpActionNodes,maxDownActionNodes,maxPassiveAccountContainers;
-    final java.util.TreeMap<String,Integer> blockerFrames=new java.util.TreeMap<>();
-    void recordStructure(int selectors,int selectorActions,int up,int down,int upActions,int downActions,int accountContainers,java.util.Set<String> blockers){
-        maxSelectorNodes=Math.max(maxSelectorNodes,selectors);
-        maxSelectorActionNodes=Math.max(maxSelectorActionNodes,selectorActions);
+    long readyAt=-1;
+    int loadingFrames,observations,stable,window=-1;
+    int maxSelectorNodes,maxSelectorActionNodes,maxUpLabels,maxDownLabels,maxUpActionNodes,maxDownActionNodes;
+    boolean menuSeen,done;
+    String result="AGUARDANDO_JANELA_DE_PRATICA";
+    final TreeMap<String,Integer> diagnostics=new TreeMap<>(),blockerFrames=new TreeMap<>();
+    ChartClickProbe(long now){start=now;}
+    void note(String reason){diagnostics.put(reason,diagnostics.getOrDefault(reason,0)+1);}
+    void recordStructure(int selectors,int selectorActions,int up,int down,int upActions,int downActions,Set<String> blockers){
+        maxSelectorNodes=Math.max(maxSelectorNodes,selectors);maxSelectorActionNodes=Math.max(maxSelectorActionNodes,selectorActions);
         maxUpLabels=Math.max(maxUpLabels,up);maxDownLabels=Math.max(maxDownLabels,down);
         maxUpActionNodes=Math.max(maxUpActionNodes,upActions);maxDownActionNodes=Math.max(maxDownActionNodes,downActions);
-        maxPassiveAccountContainers=Math.max(maxPassiveAccountContainers,accountContainers);
         for(String reason:blockers)blockerFrames.put(reason,blockerFrames.getOrDefault(reason,0)+1);
     }
-    // This rule is confined to nonfinancial chart navigation. No balance read or image capture.
-    static boolean accountContainerId(String id){
-        if(id==null||!id.startsWith(PKG+":id/"))return false;
-        String n=id.substring((PKG+":id/").length()).replace("_","").toLowerCase(java.util.Locale.ROOT);
-        return n.matches("(?:account|balance)(?:container|layout|view|panel|wrapper|root|block|section|holder|content|group|info|area|header|selector|switcher)");
+    // Only a fixed category of an already omitted resource, never export the ID or read its text.
+    static String omissionFamily(String id){
+        if(id==null||!id.startsWith(PKG+":id/"))return "OMITIDO_OUTRA_FAMILIA";
+        String n=id.substring((PKG+":id/").length()).toLowerCase(Locale.ROOT).replace("_","");
+        if(n.matches(".*(?:login|signin|logout|password|passwd|senha|credential|token|secret|sessionid|pin|otp|splash).*"))return "OMITIDO_AUTENTICACAO_OU_INICIALIZACAO";
+        if(n.matches(".*(?:email|phone|mobile|cpf|profile|user|address|customer|personal|birth|document|verification|kyc).*"))return "OMITIDO_DADOS_PESSOAIS";
+        if(n.matches(".*(?:wallet|deposit|withdraw|payment|fund|bank).*"))return "OMITIDO_RECURSO_FINANCEIRO";
+        if(n.matches(".*(?:balance|account).*"))return "OMITIDO_CONTA_OU_SALDO";
+        return "OMITIDO_OUTRA_FAMILIA";
     }
-    static boolean accountContainerClass(String cls){
-        return java.util.Arrays.asList("android.widget.LinearLayout","android.widget.FrameLayout","android.widget.RelativeLayout","android.view.ViewGroup","androidx.constraintlayout.widget.ConstraintLayout").contains(cls);
-    }
-    static boolean passiveAccountContainer(boolean idOK,boolean classOK,boolean ownWindow,boolean plain,boolean hasChildren,int accountDesc,int balanceDesc,boolean noSelector,boolean noTradeLabels,boolean noExtraBlock){
-        return idOK&&classOK&&ownWindow&&plain&&hasChildren&&accountDesc==1&&balanceDesc==1&&noSelector&&noTradeLabels&&noExtraBlock;
-    }
-    static boolean navigationBlocked(boolean hardUnsafe,int accountLabels,int balanceNodes,int passiveContainers){
-        return hardUnsafe||passiveContainers>0&&(accountLabels!=1||balanceNodes!=1);
+    // Compatibility classification only, not an action authorization.
+    static boolean exactControl(String pkg,String id,int rootWindow,int nodeWindow,boolean visible,boolean enabled,boolean clickable,boolean selected,boolean editable,boolean password,boolean checkable,boolean hasClick){
+        return PKG.equals(pkg)&&BUTTON.equals(id)&&rootWindow>=0&&rootWindow==nodeWindow&&visible&&enabled&&clickable&&!selected&&!editable&&!password&&!checkable&&hasClick;
     }
     static boolean labelAction(boolean visible,boolean enabled,boolean clickable,boolean hasClick,boolean editable,boolean password,boolean up,boolean down){
         return visible&&enabled&&clickable&&hasClick&&!editable&&!password&&(up!=down);
     }
-    final java.util.TreeMap<String,Integer> diagnostics=new java.util.TreeMap<>();
-    void note(String reason){diagnostics.put(reason,diagnostics.getOrDefault(reason,0)+1);}
-    long deadline(){return readyAt<0?start+LOAD_MS:Math.min(start+MAX_MS,readyAt+TEST_MS);}
-    String expiryReason(){return readyAt<0?"TEMPO_CARREGAMENTO_SEM_CONTEXTO_PRATICA":requests==0?"TEMPO_SEM_CANDIDATO":"TEMPO_SEM_CONFIRMACAO_MENU";}
-    boolean expired(long now){return now<start||now>=deadline();}
-    int stable,window=-1,observations,requests,dispatches;
-    boolean accepted,menuSeen,done;
-    String result="AGUARDANDO_JANELA_DE_PRATICA";
-    ChartClickProbe(long now){start=now;}
-    static boolean exactControl(String pkg,String id,int rootWindow,int nodeWindow,boolean visible,boolean enabled,boolean clickable,boolean selected,boolean editable,boolean password,boolean checkable,boolean hasClick){
-        return PKG.equals(pkg)&&BUTTON.equals(id)&&rootWindow>=0&&rootWindow==nodeWindow&&visible&&enabled&&clickable&&!selected&&!editable&&!password&&!checkable&&hasClick;
-    }
-    int finish(String why){if(!done){done=true;result=why;}return END;}
-    // Explicitly recognized loading is only a reason to WAIT. Never a click eligibility exception.
     static boolean knownLoading(boolean brand,boolean progress,int visible,boolean noMarket,boolean hardUnsafe){
         return brand&&progress&&visible>0&&visible<=12&&noMarket&&!hardUnsafe;
     }
+    long deadline(){return readyAt<0?start+LOAD_MS:Math.min(start+MAX_MS,readyAt+TEST_MS);}
+    String expiryReason(){return readyAt<0?"TEMPO_CARREGAMENTO_SEM_CONTEXTO_PRATICA":"DIAGNOSTICO_ENCERRADO_POR_TEMPO";}
+    boolean expired(long now){return now<start||now>=deadline();}
+    int finish(String why){if(!done){done=true;result=why;}return END;}
     int waitLoading(long now){
-        if(done)return END;
-        if(expired(now))return finish(expiryReason());
-        if(readyAt>=0||requests>0||stable>0)return finish("CARREGAMENTO_APOS_CONTEXTO_PRATICA");
+        if(done)return END;if(expired(now))return finish(expiryReason());
+        if(readyAt>=0)return finish("CARREGAMENTO_APOS_CONTEXTO_PRATICA");
         loadingFrames++;note("TELA_CARREGAMENTO_RECONHECIDA");result="AGUARDANDO_CARREGAMENTO";return WAIT;
     }
     int step(long now,int win,boolean target,boolean practice,boolean unsafe,boolean chartContext,boolean selector,boolean menuOpen,boolean chartTitle){
-        if(done)return END;
-        if(expired(now))return finish(expiryReason());
-        if(unsafe){note("CONTEXTO_INCOMPATIVEL");return finish("CONTEXTO_INCOMPATIVEL");}
+        if(done)return END;if(expired(now))return finish(expiryReason());
+        if(unsafe){note("CONTEXTO_RESTRITO");return finish("DIAGNOSTICO_COM_RESTRICAO");}
         if(!target||win<0||!practice){
             note(!target||win<0?"JANELA_ALVO_AUSENTE":"PRATICA_NAO_IDENTIFICADA");
-            if(readyAt>=0||requests>0||stable>0)return finish("JANELA_OU_PRATICA_ALTERADA");
+            if(readyAt>=0)return finish("JANELA_OU_PRATICA_ALTERADA");
             result="AGUARDANDO_JANELA_DE_PRATICA";return WAIT;
         }
-        observations++;
-        if(window!=-1&&window!=win)return finish("JANELA_ALTERADA");
-        if(requests>0){
-            if(!accepted)return finish("CLIQUE_ANDROID_REJEITADO");
-            if(chartTitle){menuSeen=true;return finish("MENU_GRAFICO_OBSERVADO_APOS_CLIQUE");}
-            if(now-requestedAt>=ACK_MS)return finish("CLIQUE_ACEITO_SEM_CONFIRMACAO_MENU");
-            result="AGUARDANDO_MENU_GRAFICO";return WAIT;
-        }
-        if(menuOpen||chartTitle)return finish("MENU_JA_ABERTO_ANTES_DO_CLIQUE");
-        if(!chartContext){note("CONTEXTO_GRAFICO_INCOMPLETO");stable=0;result="AGUARDANDO_GRAFICO";return WAIT;}
-        if(readyAt<0){readyAt=now;window=win;note("INICIO_TESTE_GRAFICO");}
-        if(!selector){note("SELETOR_AUSENTE_OU_INCOMPATIVEL");stable=0;result="AGUARDANDO_CONTROLE_UNICO";return WAIT;}
-        window=win;stable++;
-        if(stable<3){result="VALIDANDO_CONTROLE_EM_3_LEITURAS";return WAIT;}
-        requests=1;requestedAt=now;result="CLIQUE_SOLICITADO";return CLICK;
+        observations++;if(window!=-1&&window!=win)return finish("JANELA_ALTERADA");
+        if(menuOpen||chartTitle){menuSeen=true;return finish("MENU_VISIVEL_SOMENTE_LEITURA");}
+        if(!chartContext){note("CONTEXTO_GRAFICO_INCOMPLETO");stable=0;return WAIT;}
+        if(readyAt<0){readyAt=now;window=win;}
+        if(!selector){note("SELETOR_AUSENTE_OU_INCOMPATIVEL");stable=0;return WAIT;}
+        stable++;result="SELETOR_CANDIDATO_SOMENTE_LEITURA";
+        return stable>=3?finish("DIAGNOSTICO_ESTRUTURAL_CONCLUIDO"):WAIT;
     }
-    void actionResult(boolean ok){if(done||requests!=1)return;accepted=ok;if(!ok)finish("CLIQUE_ANDROID_REJEITADO");}
 }

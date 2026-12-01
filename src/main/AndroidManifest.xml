@@ -23,7 +23,7 @@
         <activity android:name=".LabActivity" android:exported="false"/>
         <provider android:name=".ReportProvider" android:authorities="br.dt.iqdemo.reports"
             android:exported="false" android:grantUriPermissions="true"/>
-        <service android:name=".ObserveService" android:label="DT Demo - leitura e teste de navegação" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+        <service android:name=".ObserveService" android:label="DT Demo - leitura IQ Option e cliques locais" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/observer"/>
         </service>

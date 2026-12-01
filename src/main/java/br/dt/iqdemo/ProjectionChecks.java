@@ -10,9 +10,10 @@ final class ProjectionChecks {
     // No surface, including the technical sink, is allowed in a blocked context.
     static OutputStep outputStep(boolean contextOk,boolean resized,boolean visible,boolean sizeMatches,boolean technicalAttached,long elapsed){
         if(!contextOk)return OutputStep.BLOCKED;
+        if(technicalAttached&&elapsed>=TECHNICAL_LIMIT_MS)return OutputStep.TIMEOUT;
         if(resized&&visible)return sizeMatches?OutputStep.READY:OutputStep.SIZE_MISMATCH;
         if(!technicalAttached)return OutputStep.CONNECT_TECHNICAL;
-        return elapsed>=TECHNICAL_LIMIT_MS?OutputStep.TIMEOUT:OutputStep.WAIT_TECHNICAL;
+        return OutputStep.WAIT_TECHNICAL;
     }
     static long sessionLimitForIndex(int index){return index==0?15000L:index==1?45000L:index==2?180000L:0L;}
     static boolean validSessionLimit(long ms){return ms==15000L||ms==45000L||ms==180000L;}

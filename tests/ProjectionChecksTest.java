@@ -13,6 +13,7 @@ public final class ProjectionChecksTest{
         ok(ProjectionChecks.outputStep(true,true,true,false,true,200)==ProjectionChecks.OutputStep.SIZE_MISMATCH);
         ok(ProjectionChecks.outputStep(true,true,true,true,true,200)==ProjectionChecks.OutputStep.READY);
         ok(ProjectionChecks.outputStep(true,true,true,true,false,0)==ProjectionChecks.OutputStep.READY);
+        ok(ProjectionChecks.outputStep(true,true,true,true,true,4000)==ProjectionChecks.OutputStep.TIMEOUT);
         ok(ProjectionChecks.TECHNICAL_LIMIT_MS==4000L);
         ok(ProjectionChecks.sessionLimitForIndex(0)==15000L);ok(ProjectionChecks.sessionLimitForIndex(1)==45000L);ok(ProjectionChecks.sessionLimitForIndex(2)==180000L);
         ok(ProjectionChecks.validSessionLimit(15000L));ok(ProjectionChecks.validSessionLimit(45000L));ok(ProjectionChecks.validSessionLimit(180000L));

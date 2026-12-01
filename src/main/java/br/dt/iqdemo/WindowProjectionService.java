@@ -24,6 +24,11 @@ public final class WindowProjectionService extends Service {
     private LiveVision.Session session;
     private SurfaceTexture technicalTexture;private Surface technicalSurface;
     private long technicalSince;
+    private final Runnable technicalDeadline=()->{
+        if(!ending&&technicalTexture!=null){
+            closeTechnical("CALLBACKS_INCOMPLETOS");end("TEMPO_LIMITE_CALLBACKS_ANDROID");
+        }
+    };
     private final VirtualDisplay.Callback displayCallback=new VirtualDisplay.Callback(){
         @Override public void onPaused(){if(!ending&&session!=null)session.displayPaused++;}
         @Override public void onResumed(){if(!ending&&session!=null)session.displayResumed++;}
@@ -163,6 +168,7 @@ public final class WindowProjectionService extends Service {
             display.resize(gate.width,gate.height,density);
             display.setSurface(technicalSurface);
             session.technicalAttached=true;
+            h.postDelayed(technicalDeadline,Math.max(0L,ProjectionChecks.TECHNICAL_LIMIT_MS-(SystemClock.elapsedRealtime()-technicalSince)));
         }catch(RuntimeException|OutOfMemoryError e){
             session.technicalError=ProbeTiming.errorCategory(e);
             closeTechnical("FALHA_SUPERFICIE_TECNICA");
@@ -170,6 +176,7 @@ public final class WindowProjectionService extends Service {
         }
     }
     private void closeTechnical(String reason){
+        h.removeCallbacks(technicalDeadline);
         if(technicalTexture==null&&technicalSurface==null){
             if(session!=null&&session.technicalStarts>0&&"AGUARDANDO_CALLBACKS".equals(session.technicalEnd))session.technicalEnd=reason;
             return;

@@ -1,0 +1,160 @@
+package br.dt.iqdemo;
+import android.app.*;
+import android.content.*;
+import android.content.pm.ServiceInfo;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.Image;
+import android.media.ImageReader;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
+import android.os.*;
+import android.view.WindowManager;
+import java.util.Arrays;
+
+public final class WindowProjectionService extends Service {
+    private static final String CHANNEL="dt_window_projection_084",STOP="br.dt.iqdemo.STOP_PROJECTION";
+    private static final int NOTICE=384;
+    private final Handler h=new Handler(Looper.getMainLooper());
+    private MediaProjection projection;private VirtualDisplay display;private ImageReader reader;
+    private LiveVision.Session session;
+    private boolean ending,visible,resizeSeen;
+    private int contentW,contentH,density;
+    private long pendingSince,begin;
+    private int pendingWindow=-1;
+    private final Runnable pulse=new Runnable(){public void run(){tick();if(!ending)h.postDelayed(this,500);}};
+    private final MediaProjection.Callback callback=new MediaProjection.Callback(){
+        @Override public void onStop(){end("COMPARTILHAMENTO_ENCERRADO_PELO_ANDROID");}
+        @Override public void onCapturedContentResize(int w,int height){
+            if(ending)return;
+            if(!ProjectionChecks.dimensions(w,height)){end("DIMENSOES_COMPARTILHADAS_INVALIDAS");return;}
+            if(resizeSeen&&(w!=contentW||height!=contentH)&&session!=null&&session.attempts>0){end("DIMENSOES_ALTERADAS");return;}
+            contentW=w;contentH=height;resizeSeen=true;if(session!=null)session.projectionResize=true;
+        }
+        @Override public void onCapturedContentVisibilityChanged(boolean shown){
+            visible=shown;if(session!=null&&shown)session.projectionVisible=true;
+            if(!shown&&session!=null&&session.attempts>0)end("JANELA_COMPARTILHADA_NAO_VISIVEL");
+        }
+    };
+    @Override public IBinder onBind(Intent i){return null;}
+    private Notification notification(){
+        Intent stop=new Intent(this,WindowProjectionService.class).setAction(STOP);
+        PendingIntent off=PendingIntent.getService(this,384,stop,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        Intent open=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent view=PendingIntent.getActivity(this,385,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_info_details)
+            .setContentTitle("DT: janela compartilhada por até 45 s").setContentText("Somente diagnóstico local, sem áudio ou ordens")
+            .setContentIntent(view).addAction(new Notification.Action.Builder(null,"Encerrar",off).build()).setOngoing(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_SERVICE).build();
+    }
+    @Override public int onStartCommand(Intent i,int flags,int id){
+        if(i==null){end("SEM_AUTORIZACAO");return START_NOT_STICKY;}
+        if(STOP.equals(i.getAction())){end("ENCERRADO_PELO_USUARIO");return START_NOT_STICKY;}
+        if(session!=null||projection!=null){end("SESSAO_DUPLICADA");return START_NOT_STICKY;}
+        String pkg=i.getStringExtra("pkg"),asset=i.getStringExtra("asset"),mode=i.getStringExtra("mode");
+        int period=i.getIntExtra("period",0);int[] crop=i.getIntArrayExtra("crop");
+        Intent token=i.getParcelableExtra("permission",Intent.class);
+        int result=i.getIntExtra("resultCode",Activity.RESULT_CANCELED);
+        if(Build.VERSION.SDK_INT<37||!Labels.allowed(pkg)||asset==null||Vision.value("ATIVO",asset).isEmpty()||mode==null||Vision.value("MODALIDADE",mode).isEmpty()||period<1||period>3600||crop==null||crop.length!=4||!ChartPixels.validCrop(crop[0],crop[1],crop[2],crop[3])||result!=Activity.RESULT_OK||token==null||!State.connected||!LiveVision.room()){
+            end("PARAMETROS_OU_AUTORIZACAO_INVALIDOS");return START_NOT_STICKY;
+        }
+        try{
+            NotificationManager nm=getSystemService(NotificationManager.class);
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL,"DT - Compartilhamento de janela",NotificationManager.IMPORTANCE_LOW));
+            if(!nm.areNotificationsEnabled()||nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)throw new IllegalStateException();
+            startForeground(NOTICE,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            State.stopIfActive("Nova sessão de janela autorizada");State.start(pkg,mode);
+            LiveVision.beginProjection(asset,mode,period,crop[0],crop[1],crop[2],crop[3]);session=LiveVision.active();
+            begin=SystemClock.elapsedRealtime();
+            session.projectionConsent=true;
+            projection=getSystemService(MediaProjectionManager.class).getMediaProjection(result,token);
+            if(projection==null)throw new IllegalStateException();
+            projection.registerCallback(callback,h);
+            density=getResources().getDisplayMetrics().densityDpi;
+            Rect bounds=getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+            // A display without an output surface does not give DT access to frames.
+            int w=bounds.width(),height=bounds.height();
+            if(!ProjectionChecks.dimensions(w,height))throw new IllegalStateException();
+            display=projection.createVirtualDisplay("DT-local-window",w,height,density,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,null,null,h);
+            if(display==null)throw new IllegalStateException();
+            session.projectionStarted=true;h.post(pulse);
+        }catch(RuntimeException|LinkageError e){end("FALHA_INICIO_PROJECAO_ANDROID");}
+        return START_NOT_STICKY;
+    }
+    private void tick(){
+        if(ending||session==null)return;
+        if(SystemClock.elapsedRealtime()-begin>=45000||LiveVision.active()!=session){end("SESSAO_ENCERRADA");return;}
+        if(session.attempts>=LiveVision.MAX_ATTEMPTS&&reader==null){end("LIMITE_DE_QUADROS");return;}
+        ObserveService.ProjectionGate gate=ObserveService.checkProjection(session);
+        if(!gate.ok){
+            if(gate.fatal||session.attempts>0){end(gate.reason);return;}
+            LiveVision.blocked(session,gate.reason);return;
+        }
+        if(!resizeSeen||!visible){
+            if(session.attempts>0){end("JANELA_NAO_DISPONIVEL");return;}
+            LiveVision.blocked(session,!resizeSeen?"AGUARDANDO_DIMENSOES_ANDROID":"AGUARDANDO_VISIBILIDADE_ANDROID");return;
+        }
+        if(!ProjectionChecks.match(contentW,contentH,gate.width,gate.height)){
+            if(session.attempts>0){end("DIMENSOES_NAO_CORRESPONDEM");return;}
+            LiveVision.blocked(session,"DIMENSOES_NAO_CORRESPONDEM");return;
+        }
+        if(reader!=null){
+            if(SystemClock.elapsedRealtime()-pendingSince>2000)end("QUADRO_NAO_RECEBIDO");
+            return;
+        }
+        if(!LiveVision.due(session))return;
+        try{
+            display.resize(contentW,contentH,density);
+            reader=ImageReader.newInstance(contentW,contentH,PixelFormat.RGBA_8888,2);
+            reader.setOnImageAvailableListener(this::receive,h);
+            pendingWindow=gate.window;pendingSince=SystemClock.elapsedRealtime();
+            LiveVision.attempted(session);display.setSurface(reader.getSurface());
+        }catch(RuntimeException|OutOfMemoryError e){end("FALHA_SUPERFICIE_LOCAL");}
+    }
+    private void receive(ImageReader source){
+        if(ending||source!=reader)return;
+        String stop=null;Image frame=null;int[] pixels=null;
+        try{
+            frame=source.acquireLatestImage();
+            if(frame==null)return;
+            ObserveService.ProjectionGate gate=ObserveService.checkProjection(session);
+            if(LiveVision.active()!=session||!gate.ok||!visible||!resizeSeen||pendingWindow!=gate.window||!ProjectionChecks.match(frame.getWidth(),frame.getHeight(),gate.width,gate.height)||frame.getWidth()!=contentW||frame.getHeight()!=contentH){
+                stop="QUADRO_DESCARTADO_CONTEXTO_ALTERADO";
+            }else if(frame.getPlanes().length!=1||!frame.getCropRect().equals(new Rect(0,0,contentW,contentH))){
+                stop="FORMATO_QUADRO_INCOMPATIVEL";
+            }else{
+                Image.Plane plane=frame.getPlanes()[0];
+                ProjectionChecks.Sample sample=ProjectionChecks.sample(plane.getBuffer(),contentW,contentH,plane.getRowStride(),plane.getPixelStride(),session.left,session.top,session.right,session.bottom);pixels=sample.pixels;
+                if(sample.dark){stop="QUADRO_ESCURECIDO_OU_INDISPONIVEL";}
+                else{
+                    ChartPixels.Result geometry=ChartPixels.analyze(pixels,sample.width,sample.height);
+                    LiveVision.record(session,geometry,Vision.DEMO,"ROTULO_UNICO_COMPATIVEL_NAO_VERIFICADO",java.time.Instant.now().toString());
+                    if(!geometry.pattern)stop="SEM_PADRAO_GEOMETRICO";
+                }
+            }
+        }catch(Exception|OutOfMemoryError e){stop="ERRO_PROCESSAMENTO_QUADRO";}
+        finally{
+            if(pixels!=null)Arrays.fill(pixels,0);
+            if(frame!=null){frame.close();detach();}
+        }
+        if(stop!=null){if(session!=null)LiveVision.discarded(session,stop);end(stop);}
+    }
+    private void detach(){
+        if(display!=null)try{display.setSurface(null);}catch(RuntimeException ignored){}
+        ImageReader old=reader;reader=null;
+        if(old!=null){old.setOnImageAvailableListener(null,null);old.close();}
+        pendingWindow=-1;
+    }
+    private void end(String reason){
+        if(ending)return;ending=true;h.removeCallbacks(pulse);
+        if(session!=null){session.projectionEnd=reason;if(LiveVision.active()==session)State.stop(reason);}
+        detach();
+        VirtualDisplay d=display;display=null;if(d!=null)d.release();
+        MediaProjection p=projection;projection=null;
+        if(p!=null){try{p.unregisterCallback(callback);}catch(RuntimeException ignored){}try{p.stop();}catch(RuntimeException ignored){}}
+        stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
+    }
+    @Override public void onDestroy(){end("SERVICO_ENCERRADO");super.onDestroy();}
+}

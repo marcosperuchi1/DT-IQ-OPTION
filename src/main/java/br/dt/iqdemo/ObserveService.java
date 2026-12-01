@@ -33,7 +33,7 @@ public final class ObserveService extends AccessibilityService {
             if(root==null||!pkg.equals(str(root.getPackageName()))||!root.isVisibleToUser()||root.getWindowId()<0)return false;
             markers=root.findAccessibilityNodeInfosByViewId(pkg+":id/dt_local_demo_marker");
             buttons=root.findAccessibilityNodeInfosByViewId(id);
-            boolean marker=markers!=null&&markers.size()==1&&pkg.equals(str(markers.get(0).getPackageName()))&&markers.get(0).getWindowId()==root.getWindowId();
+            boolean marker=markers!=null&&markers.size()==1&&pkg.equals(str(markers.get(0).getPackageName()))&&markers.get(0).getWindowId()==root.getWindowId()&&markers.get(0).isVisibleToUser();
             boolean unique=buttons!=null&&buttons.size()==1;if(!unique)return false;
             AccessibilityNodeInfo b=buttons.get(0);
             boolean valid=pkg.equals(str(b.getPackageName()))&&id.equals(b.getViewIdResourceName())&&b.getWindowId()==root.getWindowId()&&b.isVisibleToUser()&&b.isEnabled()&&b.isClickable()&&!b.isEditable()&&!b.isPassword()&&"android.widget.Button".equals(str(b.getClassName()))&&b.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);

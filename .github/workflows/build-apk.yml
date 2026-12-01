@@ -78,8 +78,9 @@ jobs:
                   assert p.name == "ObserveService.java" and s.count(".performAction(")==1 and "b.performAction(AccessibilityNodeInfo.ACTION_CLICK)" in s, p
           PY
           "$bt/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
-          "$bt/aapt2" link -I "$jar" --manifest "$main/AndroidManifest.xml" -o "$work/resources.apk" "$work/resources.zip"
-          mapfile -d '' sources < <(find "$main/java" -name '*.java' -print0 | sort -z)
+          mkdir -p "$work/generated"
+          "$bt/aapt2" link -I "$jar" --manifest "$main/AndroidManifest.xml" --java "$work/generated" -o "$work/resources.apk" "$work/resources.zip"
+          mapfile -d '' sources < <(find "$main/java" "$work/generated" -name '*.java' -print0 | sort -z)
           javac -encoding UTF-8 --release 8 -classpath "$jar" -d "$work/classes" "${sources[@]}"
           jar cf "$work/classes.jar" -C "$work/classes" .
           "$bt/d8" --lib "$jar" --min-api 26 --output "$work/dex" "$work/classes.jar"

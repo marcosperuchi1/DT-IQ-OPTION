@@ -40,7 +40,7 @@ public final class ShortDemoActivity extends Activity {
         super.onCreate(saved);State.stopIfActive("Encerrado para laboratório de execução local");stopService(new Intent(this,WindowProjectionService.class));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         ScrollView scroll=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(20),dp(48),dp(20),dp(28));scroll.addView(p);
-        banner=label(p,"DT 0.9 • DEMO LOCAL • SEM CORRETORA",21);banner.setId(R.id.dt_local_demo_marker);
+        banner=label(p,"DT 0.9 • DEMO LOCAL • SEM CORRETORA",21);
         text(p,"Sessões curtas em M1. Replay offline, não são cotações ao vivo. Compra e venda são cliques Android nos controles abaixo, nunca na IQ Option. Saldo virtual independente de US$ 10.000 por estratégia. Este modelo direcional de um minuto usa payout e custos hipotéticos, não replica Forex ou Digital da corretora.",15);
         data=spinner(p,"Fonte dos candles",new String[]{"FXCM 2020 (amostra histórica verificada)","Dados artificiais (teste técnico)"},0);
         market=spinner(p,"Ativo histórico",FxcmSample.ASSETS,0);
@@ -56,7 +56,7 @@ public final class ShortDemoActivity extends Activity {
         stop=button(p,"Encerrar imediatamente",v->halt("ENCERRADO_PELO_USUARIO"));stop.setEnabled(false);
         clock=label(p,"Sessão não iniciada",17);stats=label(p,"Saldo virtual inicial: US$ 10.000,00",22);
         chart=new Chart();p.addView(chart,new LinearLayout.LayoutParams(-1,dp(200)));
-        text(p,"Controles locais de execução simulada (não toque durante a sessão)",14);
+        TextView marker=label(p,"DEMO LOCAL DT • controles automáticos",14);marker.setId(R.id.dt_local_demo_marker);marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);p.addView(actions);
         buy=new Button(this);buy.setText("COMPRA DEMO LOCAL");buy.setAllCaps(false);buy.setId(R.id.dt_local_demo_buy);buy.setOnClickListener(v->clicked(1));buy.setOnTouchListener((v,e)->true);actions.addView(buy,new LinearLayout.LayoutParams(0,dp(62),1));
         sell=new Button(this);sell.setText("VENDA DEMO LOCAL");sell.setAllCaps(false);sell.setId(R.id.dt_local_demo_sell);sell.setOnClickListener(v->clicked(-1));sell.setOnTouchListener((v,e)->true);actions.addView(sell,new LinearLayout.LayoutParams(0,dp(62),1));
@@ -115,7 +115,9 @@ public final class ShortDemoActivity extends Activity {
         // Allow the layout/accessibility tree to settle before resolving the node.
         h.postDelayed(()->{if(running){h.post(countdown);if(mechanical)mechanicalNext();else next();}},500);
     }
-    private void scrollToControls(){buy.getParent().requestChildFocus(buy,buy);buy.requestRectangleOnScreen(new Rect(0,0,buy.getWidth(),buy.getHeight()),true);}
+    private void scrollToControls(){
+        buy.requestRectangleOnScreen(new Rect(0,-dp(56),Math.max(1,buy.getWidth()),Math.max(1,buy.getHeight())),true);
+    }
     private void controls(boolean ready){
         for(View v:new View[]{data,market,duration,strategy,speed,segment,consent,start,mechanicalButton,importZip})v.setEnabled(ready);
         stop.setEnabled(!ready);share.setEnabled(ready&&!result.isEmpty());

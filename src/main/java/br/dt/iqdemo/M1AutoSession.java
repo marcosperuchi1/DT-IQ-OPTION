@@ -46,10 +46,24 @@ final class M1AutoSession {
         int attempts,saved,empty,errors,interrupted;
         long candles,signals,noSignal,gaps;
         final long[] ops=new long[3],blocks=new long[3];
-        void accept(M1Ledger.Change c){
+        final Cohort prior=new Cohort(),during=new Cohort();
+        static final class Cohort {
+            long candles,signals,noSignal;
+            final long[] ops=new long[3],blocks=new long[3],net=new long[3];
+            void add(int[] row){
+                candles++;int n=0;for(int i=2;i<10;i++)if(row[i]!=0)n++;
+                signals+=n;if(n==0)noSignal++;
+                for(int g=0;g<3;g++){ops[g]+=row[10+g];blocks[g]+=row[13+g];net[g]+=row[16+g];}
+            }
+        }
+        void accept(M1Ledger.Change c,long sessionStartUtc){
             if(c.count==0){empty++;return;}
             saved++;candles+=c.count;signals+=c.signals;noSignal+=c.noSignal;gaps+=c.gap;
             for(int g=0;g<3;g++){ops[g]+=c.ops[g];blocks[g]+=c.blocks[g];}
+            for(int i=0;i<c.evidence.length;i++){
+                long time=c.start+i*INTERVAL;
+                (time<sessionStartUtc?prior:during).add(c.evidence[i]);
+            }
         }
     }
 }

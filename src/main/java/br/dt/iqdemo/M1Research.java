@@ -3,7 +3,7 @@ package br.dt.iqdemo;
 /** Chronological shadow research, not a trade engine. Selects using earlier resolved outcomes only. */
 final class M1Research {
     static final String VERSION="walk-forward-v1";
-    static final int MIN_SIGNALS=50;
+    static final int MIN_SIGNALS=50, RECENT_LIMIT=100;
     static final double BREAK_EVEN=2500.0/(2500+1955);
     static final class Stats {
         long win,loss,tie;
@@ -21,12 +21,32 @@ final class M1Research {
             return (p+z2/(2*n)-z*Math.sqrt(p*(1-p)/n+z2/(4*n*n)))/(1+z2/n);
         }
         boolean eligible(){return n()>=MIN_SIGNALS&&net()>0&&score()>BREAK_EVEN;}
+        String reason(){
+            if(n()<MIN_SIGNALS)return "amostra_insuficiente";
+            if(net()<=0)return "resultado_nao_positivo";
+            if(score()<=BREAK_EVEN)return "score_abaixo_equilibrio";
+            return "elegivel_heuristica";
+        }
     }
     final Stats[] rules=new Stats[8];
+    final StringBuilder[] recent=new StringBuilder[8];
     final Stats picked=new Stats();
     final long[] selections=new long[8];
     long first,end,candles,noSignal,noEligible;
-    M1Research(){for(int i=0;i<rules.length;i++)rules[i]=new Stats();}
+    M1Research(){for(int i=0;i<rules.length;i++){rules[i]=new Stats();recent[i]=new StringBuilder();}}
+    Stats recentStats(int rule){
+        Stats stats=new Stats();StringBuilder seq=recent[rule];
+        for(int i=0;i<seq.length();i++){
+            char ch=seq.charAt(i);
+            if(ch=='W')stats.add(1);else if(ch=='L')stats.add(-1);else if(ch=='T')stats.add(0);
+            else throw new IllegalArgumentException("Resultado recente inválido");
+        }
+        return stats;
+    }
+    void addRecent(int rule,int outcome){
+        StringBuilder seq=recent[rule];seq.append(outcome>0?'W':outcome<0?'L':'T');
+        if(seq.length()>RECENT_LIMIT)seq.deleteCharAt(0);
+    }
     int choose(int[] directions){
         int best=-1;double score=-1;
         for(int s=0;s<8;s++){
@@ -46,7 +66,9 @@ final class M1Research {
         if(!any)noSignal++;
         else if(chosen<0)noEligible++;
         else{selections[chosen]++;picked.add(directions[chosen]*actual);}
-        for(int s=0;s<8;s++)if(directions[s]!=0)rules[s].add(directions[s]*actual);
+        for(int s=0;s<8;s++)if(directions[s]!=0){
+            int outcome=directions[s]*actual;rules[s].add(outcome);addRecent(s,outcome);
+        }
         candles++;end=time+60000;
         return chosen;
     }
@@ -62,6 +84,9 @@ final class M1Research {
             Stats a=rules[s];
             if(a.win<0||a.loss<0||a.tie<0||a.n()>candles||selections[s]<0||selections[s]>a.n())
                 throw new IllegalArgumentException("Regra adaptativa inválida");
+            Stats recentResult=recentStats(s);
+            if(recentResult.n()>RECENT_LIMIT||recentResult.win>a.win||recentResult.loss>a.loss||recentResult.tie>a.tie)
+                throw new IllegalArgumentException("Janela recente incompatível");
             sum+=selections[s];
         }
         if(sum!=picked.n())throw new IllegalArgumentException("Contagem adaptativa inválida");

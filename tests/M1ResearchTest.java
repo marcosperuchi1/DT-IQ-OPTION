@@ -19,7 +19,12 @@ public final class M1ResearchTest{
         M1Research low=new M1Research();
         for(int i=0;i<100;i++)low.observe(start+i*60000L,d,i%2==0?1:-1);
         ok(!low.rules[0].eligible()&&low.picked.n()==0);
-        low.validate(100,start+100*60000L);
+        ok(low.recentStats(0).n()==100&&low.recentStats(0).win==50&&low.recentStats(0).loss==50);
+        low.observe(start+100*60000L,d,-1);
+        ok(low.recentStats(0).n()==100&&low.recentStats(0).win==49&&low.recentStats(0).loss==51);
+        ok(low.rules[0].n()==101);
+        ok(low.rules[0].reason().equals("resultado_nao_positivo"));
+        low.validate(101,start+101*60000L);
         M1Research migrated=new M1Research();migrated.validate(240,start);
         System.out.println("M1 research: cold start, prior-only selection, abstention, duplicate rejection and accounting passed");
     }

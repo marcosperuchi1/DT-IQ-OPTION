@@ -1,0 +1,10 @@
+DT 0.10.0 — Pesquisa adaptativa auditável
+
+- Mantém o mesmo pacote, assinatura, arquivo privado e schema de carteiras. Não reinicia nem desbloqueia carteiras.
+- Mantém a regra acumulada walk-forward-v1 sem alteração de seus critérios de seleção. Acrescenta motivo explícito de inelegibilidade e score nominal.
+- Janela descritiva paralela dos últimos até 100 sinais por regra, coletada a partir da atualização. Não confundir com 100 minutos. Sem importação retroativa; não decide operações.
+- Cada novo lote guarda trilha compacta de resultados, sinais, seleção retrospectiva e variações por modelo, dentro da retenção de até 100 lotes. Lotes antigos ficam intactos e não ganham trilha retroativa.
+- Sessões automáticas separam candles abertos antes do início da coleta dos abertos durante a sessão, com sinais, contagens e variações somadas por modelo. Ambas as coortes são replay.
+- Lacunas históricas continuam registradas, não preenchidas. Recuperação paginada em ordem cronológica ainda não implementada.
+- Sem otimização automática de parâmetros, validação prospectiva ou ordens. Mantém o limite de risco e o botão de atualização.
+- Instalar sobre a versão anterior, sem desinstalar.

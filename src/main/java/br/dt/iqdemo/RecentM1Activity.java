@@ -45,7 +45,7 @@ public final class RecentM1Activity extends Activity{
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         ScrollView sc=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(20),dp(48),dp(20),dp(28));sc.addView(p);
-        text(p,"DT 0.9.9",28);
+        text(p,"DT 0.10.0",28);
         updates=button(p,"Baixar versão mais recente (navegador)",v->openRelease());
         text(p,"Pesquisa M1 • carteira virtual",18);
         text(p,"Simulação histórica local. Sem conexão à corretora, cliques externos ou ordens. Fonte: candles públicos Binance Spot.",14);
@@ -90,7 +90,7 @@ public final class RecentM1Activity extends Activity{
         if(worker!=null||auto!=null)return;
         final String base="https://github.com/marcosperuchi1/DT-IQ-OPTION/releases/latest";
         new AlertDialog.Builder(this).setTitle("Atualizações do DT")
-            .setMessage("Versão instalada: 0.9.9. O navegador abrirá a distribuição oficial no GitHub. Confira a versão publicada e instale sobre o DT existente, sem desinstalá-lo, para preservar os históricos. O Android solicitará confirmação da instalação.")
+            .setMessage("Versão instalada: 0.10.0. O navegador abrirá a distribuição oficial no GitHub. Confira a versão publicada e instale sobre o DT existente, sem desinstalá-lo, para preservar os históricos. O Android solicitará confirmação da instalação.")
             .setPositiveButton("Baixar APK",(d,w)->openReleaseUrl(base+"/download/DT_IQ_OPTION.apk"))
             .setNeutralButton("Ver versões",(d,w)->openReleaseUrl(base))
             .setNegativeButton("Cancelar",null).show();
@@ -152,13 +152,19 @@ public final class RecentM1Activity extends Activity{
         StringBuilder b=new StringBuilder("\nPESQUISA ADAPTATIVA EXPERIMENTAL\n");
         b.append(r.candles).append(" candles inéditos desde a atualização; ").append(r.picked.n())
             .append(" seleções históricas sem execução.\n");
-        b.append("Aquecimento: mínimo de 50 sinais por regra. Escolha retrospectiva usa somente resultados anteriores. Sem alteração das carteiras, nem ordens.\n");
+        b.append("Aquecimento: mínimo de 50 sinais por regra, resultado positivo e score nominal acima de 56,12%. A janela recente é apenas descritiva. Escolha retrospectiva usa resultados anteriores. Sem alteração das carteiras, nem ordens.\n");
         for(int s=0;s<8;s++){
             M1Research.Stats t=r.rules[s];
             b.append("\n").append(ShortDemo.NAMES[s]).append(": ").append(t.n()).append(" sinais | ")
                 .append(t.win).append("V/").append(t.loss).append("D/").append(t.tie).append("E")
                 .append(" | ").append(t.eligible()?"heurística elegível":t.n()<M1Research.MIN_SIGNALS?"coletando amostra":"heurística não atingida")
                 .append(" | seleções: ").append(r.selections[s]);
+            M1Research.Stats recent=r.recentStats(s);
+            b.append("\n  Desde 0.10.0, últimos até 100 sinais: ").append(recent.n()).append(" | ")
+                .append(recent.win).append("V/").append(recent.loss).append("D/").append(recent.tie).append("E")
+                .append(" | ").append(usd(recent.net())).append(" descritivos, não saldo");
+            b.append("\n  Filtro acumulado: ").append(t.reason().replace('_',' '))
+                .append(" | score nominal ").append(String.format(Locale.ROOT,"%.1f%%",100*t.score()));
         }
         b.append("\nResultado descritivo das seleções (sem limite, não é saldo): ").append(usd(r.picked.net()))
             .append("\nA avaliação não prova rentabilidade futura.");
@@ -223,7 +229,7 @@ public final class RecentM1Activity extends Activity{
         else b.append("\nAguardando próximo ciclo");
         for(int i=0;i<3;i++)if(s.enabled[i]){
             M1AutoSession.Counts c=s.counts[i];
-            b.append("\n").append(RecentM1.SYMBOLS[i]).append(": ").append(c.candles).append(" novos | ").append(c.signals).append(" sinais | G0 ").append(c.ops[0]).append(" ops | ").append(c.errors).append(" erros");
+            b.append("\n").append(RecentM1.SYMBOLS[i]).append(": ").append(c.candles).append(" novos (").append(c.prior.candles).append(" anteriores / ").append(c.during.candles).append(" durante) | ").append(c.signals).append(" sinais | G0 ").append(c.ops[0]).append(" ops | ").append(c.errors).append(" erros");
         }
         autoStatus.setText(b.toString());
     }
@@ -236,6 +242,13 @@ public final class RecentM1Activity extends Activity{
         activeAutoAsset=index;renderAuto();
         runBatch(RecentM1.SYMBOLS[index],5,index,s);
     }
+    private static JSONObject cohortJson(M1AutoSession.Counts.Cohort c)throws JSONException{
+        JSONArray modes=new JSONArray();
+        for(int g=0;g<3;g++)modes.put(new JSONObject().put("modelo","G"+g).put("operacoes_virtuais",c.ops[g])
+            .put("bloqueios_risco",c.blocks[g]).put("variacao_somada_carteiras_usd",c.net[g]/100.0));
+        return new JSONObject().put("candles",c.candles).put("sinais_por_regra",c.signals)
+            .put("candles_sem_sinal",c.noSignal).put("modelos",modes);
+    }
     private static JSONObject sessionJson(M1AutoSession s)throws JSONException{
         JSONArray list=new JSONArray();
         for(int i=0;i<3;i++)if(s.enabled[i]){
@@ -246,13 +259,15 @@ public final class RecentM1Activity extends Activity{
                 .put("lotes_salvos",c.saved).put("consultas_sem_novos_candles",c.empty)
                 .put("erros",c.errors).put("consultas_interrompidas",c.interrupted)
                 .put("candles_novos",c.candles).put("candles_sem_sinal",c.noSignal)
-                .put("sinais_por_regra",c.signals).put("minutos_sem_cobertura",c.gaps).put("modelos",modes));
+                .put("sinais_por_regra",c.signals).put("minutos_sem_cobertura",c.gaps).put("modelos",modes)
+                .put("candles_abertos_antes_da_sessao",cohortJson(c.prior))
+                .put("candles_abertos_durante_sessao",cohortJson(c.during)));
         }
         return new JSONObject().put("id",s.id).put("inicio_utc",Instant.ofEpochMilli(s.startedUtc).toString())
             .put("fim_utc",Instant.ofEpochMilli(s.endedUtc).toString()).put("duracao_configurada_minutos",s.duration)
             .put("duracao_decorrida_segundos",Math.max(0,(s.ended-s.started)/1000))
             .put("ciclos_iniciados",s.rounds).put("motivo",s.reason).put("ativos",list)
-            .put("nota","Contagens desta sessão de coleta, não duração do replay. O primeiro lote pode recuperar candles anteriores. Sessão só com a tela ativa; sem ordens e sem garantia de captura de todos os minutos.");
+            .put("nota","Contagens desta sessão de coleta, não duração do replay. Coortes separadas pelo início UTC do candle em relação ao início UTC da sessão (candle já aberto antes do início pertence à coorte anterior). Ambas são retrospectivas. Variações somam carteiras independentes. Sessão só com tela ativa; sem ordens, sem garantia de captura de todos os minutos.");
     }
     private void finishAuto(String reason){
         M1AutoSession s=auto;if(s==null)return;
@@ -265,7 +280,7 @@ public final class RecentM1Activity extends Activity{
         StringBuilder b=new StringBuilder("Sessão encerrada: ").append(reason).append("\nCiclos iniciados: ").append(s.rounds);
         for(int i=0;i<3;i++)if(s.enabled[i]){
             M1AutoSession.Counts c=s.counts[i];
-            b.append("\n").append(RecentM1.SYMBOLS[i]).append(": ").append(c.candles).append(" candles novos | ").append(c.signals).append(" sinais | G0 ").append(c.ops[0]).append(" ops | ").append(c.errors).append(" erros");
+            b.append("\n").append(RecentM1.SYMBOLS[i]).append(": ").append(c.candles).append(" novos (").append(c.prior.candles).append(" anteriores / ").append(c.during.candles).append(" durante) | ").append(c.signals).append(" sinais | G0 ").append(c.ops[0]).append(" ops | ").append(c.errors).append(" erros");
         }
         try{
             lastAutoSummary=sessionJson(s).toString();
@@ -308,7 +323,7 @@ public final class RecentM1Activity extends Activity{
                     try{
                         // Serialize commits on the activity thread; canceled workers cannot write.
                         if(change.count>0)staged.record(r,change,full);
-                        if(session!=null)session.counts[index].accept(change);
+                        if(session!=null)session.counts[index].accept(change,session.startedUtc);
                         if(s.equals(selected())){
                             current=staged;report=staged.report;summary.setText(overview(staged,false));
                         }
@@ -365,7 +380,7 @@ public final class RecentM1Activity extends Activity{
                     }catch(Exception e){item.put("estado","historico_indisponivel");}
                     reports.put(item);
                 }
-                JSONObject bundle=new JSONObject().put("app","DT 0.9.9 - Pesquisa M1").put("tipo","diagnostico_multiativo")
+                JSONObject bundle=new JSONObject().put("app","DT 0.10.0 - Pesquisa M1").put("tipo","diagnostico_multiativo")
                     .put("exportado_utc",Instant.now().toString()).put("ordens_enviadas_corretora",0)
                     .put("ultima_sessao_automatica_encerrada",session.isEmpty()?JSONObject.NULL:new JSONObject(session))
                     .put("ativos",reports).put("nota","Último relatório completo por ativo e respectivos resumos de até 100 lotes; não contém todos os candles históricos de todos os lotes. Sessão abruptamente encerrada pelo sistema pode não ter resumo final.");
@@ -384,7 +399,7 @@ public final class RecentM1Activity extends Activity{
     }
     private static String usd(double cents){return String.format(new Locale("pt","BR"),"US$ %,.2f",cents/100.0);}
     private static JSONObject json(RecentM1.Result r)throws JSONException{
-        JSONObject j=new JSONObject().put("app","DT 0.9.9 - Pesquisa M1").put("motor",RecentM1.VERSION).put("motor_sinais",ShortDemo.VERSION)
+        JSONObject j=new JSONObject().put("app","DT 0.10.0 - Pesquisa M1").put("motor",RecentM1.VERSION).put("motor_sinais",ShortDemo.VERSION)
           .put("origem","BINANCE_SPOT_DADOS_PUBLICOS_REPLAY_ENCERRADO").put("ativo",r.data.symbol).put("fonte",RecentM1.url(r.data.symbol,r.data.serverMs))
           .put("horario_fonte_utc",Instant.ofEpochMilli(r.data.serverMs).toString()).put("relatorio_utc",Instant.now().toString())
           .put("inicio_amostra_utc",r.data.series.rows.get(0).time.toString()).put("inicio_avaliacao_utc",r.data.series.rows.get(RecentM1.WARMUP).time.toString()).put("fim_exclusivo_utc",Instant.ofEpochMilli(r.data.end).toString())

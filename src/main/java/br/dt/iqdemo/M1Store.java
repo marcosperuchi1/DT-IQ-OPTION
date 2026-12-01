@@ -56,7 +56,7 @@ final class M1Store {
     private JSONObject rawResearch()throws JSONException{
         M1Research r=ledger.research;
         JSONArray a=new JSONArray();
-        for(int s=0;s<8;s++)a.put(stats(r.rules[s]).put("id",s).put("selected",r.selections[s]));
+        for(int s=0;s<8;s++)a.put(stats(r.rules[s]).put("id",s).put("selected",r.selections[s]).put("recent_v2",r.recent[s].toString()));
         return new JSONObject().put("version",M1Research.VERSION).put("first",r.first).put("end",r.end)
             .put("candles",r.candles).put("noSignal",r.noSignal).put("noEligible",r.noEligible)
             .put("rules",a).put("picked",stats(r.picked));
@@ -72,6 +72,11 @@ final class M1Store {
             JSONObject row=a.getJSONObject(s);
             if(row.getInt("id")!=s)throw new IOException("Ordem adaptativa inválida");
             readStats(row,r.rules[s]);r.selections[s]=row.getLong("selected");
+            if(row.has("recent_v2")){
+                String seq=row.getString("recent_v2");
+                if(seq.length()>M1Research.RECENT_LIMIT||!seq.matches("[WLT]*"))throw new IOException("Janela recente inválida");
+                r.recent[s].append(seq);
+            }
         }
         readStats(j.getJSONObject("picked"),r.picked);r.validate(ledger.minutes,ledger.next);
     }
@@ -84,7 +89,9 @@ final class M1Store {
                 .put("taxa_acerto_pct",t.n()==0?JSONObject.NULL:100.0*t.win/t.n())
                 .put("resultado_descritivo_sem_limite_usd",t.net()/100.0)
                 .put("score_nominal_pct",100*t.score()).put("elegivel_heuristica",t.eligible())
-                .put("selecoes_historicas",r.selections[s]));
+                .put("selecoes_historicas",r.selections[s])
+                .put("motivo_classificacao",t.reason())
+                .put("ultimos_ate_100_sinais_desde_v0100",recentReport(r.recentStats(s))));
         }
         return new JSONObject().put("versao",M1Research.VERSION)
             .put("inicio_utc",r.first==0?JSONObject.NULL:Instant.ofEpochMilli(r.first).toString())
@@ -94,10 +101,27 @@ final class M1Store {
             .put("minimo_sinais_por_regra",M1Research.MIN_SIGNALS)
             .put("ponto_equilibrio_pct",100*M1Research.BREAK_EVEN)
             .put("regras",a)
+            .put("janela_recente_nota","Observações novas desde 0.10.0, até 100 sinais resolvidos por regra (não 100 minutos). Não importa nem reclassifica histórico anterior. Janela apenas descritiva; a seleção retrospectiva acumulada permanece inalterada.")
             .put("selecao_historica_sem_execucao",new JSONObject().put("n",r.picked.n())
                 .put("vitorias",r.picked.win).put("derrotas",r.picked.loss).put("empates",r.picked.tie)
                 .put("resultado_descritivo_sem_limite_usd",r.picked.net()/100.0))
             .put("nota","Pesquisa retrospectiva em ordem cronológica, separada das carteiras com limite de risco. Sem reprocessar candles anteriores à atualização. Classificação usa resultados de sinais já encerrados; seleção de no máximo uma regra por candle antes de incorporar seu resultado. Mínimo de 50 sinais, resultado descritivo positivo e score nominal de Wilson acima do equilíbrio; heurística conservadora, não intervalo de confiança validado para séries dependentes. Todos os sinais são observados inclusive das carteiras interrompidas; não autoriza reativação. Resultado descritivo sem limite não é saldo nem ordem. Regras fixas, sem otimização automática de parâmetros, sem dados ao vivo.");
+    }
+    private static JSONObject recentReport(M1Research.Stats t)throws JSONException{
+        return new JSONObject().put("sinais_resolvidos",t.n()).put("vitorias",t.win).put("derrotas",t.loss).put("empates",t.tie)
+            .put("taxa_acerto_pct",t.n()==0?JSONObject.NULL:100.0*t.win/t.n())
+            .put("resultado_descritivo_sem_limite_usd",t.net()/100.0);
+    }
+    private static JSONObject trace(M1Ledger.Change x)throws JSONException{
+        JSONArray rows=new JSONArray();
+        for(int[] row:x.evidence){
+            JSONArray data=new JSONArray();for(int v:row)data.put(v);rows.put(data);
+        }
+        return new JSONObject().put("versao","replay-trace-v1").put("inicio_utc",Instant.ofEpochMilli(x.start).toString())
+            .put("intervalo_segundos",60)
+            .put("colunas","resultado_candle,regra_selecionada_ordinal_0_a_7_ou_menos1,8_sinais_ordem_ShortDemo,3_operacoes_G0_G1_G2,3_bloqueios_G0_G1_G2,3_variacoes_saldo_centavos_G0_G1_G2")
+            .put("linhas",rows)
+            .put("nota","Trilha retrospectiva somente dos candles novos deste lote. Sem registro prospectivo. Variações somam carteiras independentes; não constituem saldo único.");
     }
     private static JSONObject batchReport(M1Ledger.Change x)throws JSONException{
         JSONArray a=new JSONArray();
@@ -135,12 +159,12 @@ final class M1Store {
             .put("fim_exclusivo_utc",Instant.ofEpochMilli(x.end).toString())
             .put("candles_novos",x.count).put("candles_duplicados_ignorados",x.skipped)
             .put("minutos_sem_cobertura",x.gap).put("sha256_csv",r.data.digest)
-            .put("carteiras_apos_lote",wallets()).put("diagnostico_lote",batchReport(x));
+            .put("carteiras_apos_lote",wallets()).put("diagnostico_lote",batchReport(x)).put("trilha_replay",trace(x));
         if(full.has("coleta_automatica"))entry.put("coleta_automatica",full.getJSONObject("coleta_automatica"));
         JSONArray newer=new JSONArray();
         for(int i=Math.max(0,history.length()-KEEP+1);i<history.length();i++)newer.put(history.getJSONObject(i));
         newer.put(entry);
-        full.put("app","DT 0.9.9 - Pesquisa M1")
+        full.put("app","DT 0.10.0 - Pesquisa M1")
             .put("diagnostico_lote",batchReport(x)).put("pesquisa_adaptativa_replay",researchReport())
             .put("carteiras_persistentes",wallets()).put("capital_virtual_inicial_por_carteira_usd",10000)
             .put("limite_perda_e_drawdown_acumulado_usd",200)

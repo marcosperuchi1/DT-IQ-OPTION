@@ -16,7 +16,14 @@ public final class M1LedgerTest{
         M1Ledger.Change x=l.append(a);
         ok(x.count==240&&x.skipped==0&&x.gap==0&&l.batches==1&&l.minutes==240);
         ok(l.research.candles==240);
-        for(int g=0;g<3;g++)ok(x.ops[g]+x.blocks[g]==x.signals);
+        for(int g=0;g<3;g++){
+            ok(x.ops[g]+x.blocks[g]==x.signals);
+            int opsSum=0,blockSum=0,netSum=0,booksNet=0;
+            for(int[] row:x.evidence){opsSum+=row[10+g];blockSum+=row[13+g];netSum+=row[16+g];}
+            for(int s=0;s<8;s++)booksNet+=l.books[s][g].book.balance-DemoJournal.INITIAL;
+            ok(opsSum==x.ops[g]&&blockSum==x.blocks[g]&&netSum==booksNet);
+        }
+        ok(x.evidence.length==240);
         int b=l.books[7][0].book.balance,ops=l.books[7][0].book.processed;
         x=l.append(a);ok(x.count==0&&l.batches==1&&l.books[7][0].book.balance==b&&l.books[7][0].book.processed==ops);
         x=l.append(sample("BTCUSDT",now+10*60000L));ok(x.count==10&&x.skipped==230&&x.gap==0&&l.minutes==250&&l.research.candles==250);

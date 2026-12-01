@@ -24,7 +24,7 @@ public final class DemoJournalActivity extends Activity {
     private Button start,add,end,share,erase;
     private int count;
     private final Runnable clock=new Runnable(){public void run(){
-        if(current!=null){long ms=Math.max(0,deadline-SystemClock.elapsedRealtime());timer.setText(ms==0?"Janela de observação encerrada. Registre somente liquidações do período, depois finalize.":String.format(Locale.ROOT,"Janela de observação: %02d:%02d",(ms/1000)/60,(ms/1000)%60));h.postDelayed(this,1000);}
+        if(current!=null){long ms=Math.max(0,deadline-SystemClock.elapsedRealtime());timer.setText(ms==0?"Janela de observação encerrada. Registre somente liquidações do período, depois finalize.":String.format(Locale.ROOT,"Janela de observação: %02d:%02d",(ms/1000)/60,(ms/1000)%60));if(ms>0)h.postDelayed(this,1000);}
     }};
     private int dp(int x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
     private TextView text(LinearLayout p,String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setPadding(0,dp(6),0,dp(6));p.addView(v);return v;}
@@ -138,7 +138,7 @@ public final class DemoJournalActivity extends Activity {
         refresh();
     }
     private void openBroker(){
-        new AlertDialog.Builder(this).setTitle("Abrir aplicativo").setMessage("Confira manualmente a conta de prática. O DT não enviará sinais, cliques ou ordens.").setItems(new String[]{"IQ Option","IQ Option Trading Online"},(d,w)->{
+        new AlertDialog.Builder(this).setTitle("Escolha o app e confira a conta de prática (sem cliques automáticos)").setItems(new String[]{"IQ Option","IQ Option Trading Online"},(d,w)->{
             try{Intent i=getPackageManager().getLaunchIntentForPackage(w==0?"com.iqoption":"com.iqoption.twa");if(i==null)feedback.setText("Aplicativo não encontrado.");else startActivity(i);}catch(Exception e){feedback.setText("Aplicativo indisponível.");}
         }).setNegativeButton("Cancelar",null).show();
     }

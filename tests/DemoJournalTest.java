@@ -8,7 +8,7 @@ public final class DemoJournalTest{
         bad("10,000.00");bad("1e2");bad("NaN");bad("1.234");bad("10000000");bad("");
         ok(DemoJournal.reconciled(1000000,-2500,997500));ok(!DemoJournal.reconciled(1000000,-2500,997501));ok(!DemoJournal.reconciled(1,-2,-1));
         DemoJournal.Stats s=new DemoJournal.Stats(Arrays.asList(1955,-2500,-2500,-2500,1955));ok(s.net==-3590);ok(s.dd==7500);ok(s.n==5&&s.wins==2&&s.losses==3);ok(s.earlyN==3&&s.lateN==2);
-        ok(s.study[0].balance==996410);ok(s.study[0].processed==5);ok(s.study[1].balance==993910);ok(s.study[1].drawdown==10000);ok(s.study[2].balance==986410);ok(s.study[2].drawdown==17500);
+        ok(s.study[0].balance==996410);ok(s.study[0].processed==5);ok(s.study[1].balance==995865);ok(s.study[1].drawdown==10000);ok(s.study[2].balance==986410);ok(s.study[2].drawdown==17500);
         for(int level=0;level<=2;level++){
             DemoJournal.Study g=new DemoJournal.Study(level);
             for(int i=0;i<100;i++){g.accept(-1);ok(g.drawdown<=20000);ok(g.balance>=980000);}

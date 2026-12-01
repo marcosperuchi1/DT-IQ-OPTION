@@ -5,7 +5,7 @@ import java.util.*;
 final class ScannerReport{
     static JSONObject make(MultiScanner.Study s)throws JSONException{
         JSONObject j=new JSONObject();
-        j.put("app","DT 0.6 - Multi Market Scanner");j.put("motor",MultiScanner.VERSION);
+        j.put("app","DT 0.7 - Multi Market Scanner");j.put("motor",MultiScanner.VERSION);
         j.put("origem",s.markets.get(0).synthetic?"EXEMPLO_SINTETICO":"CSV_EXTERNO_NAO_VERIFICADO");
         j.put("cotacoes_iq_option_verificadas",false);j.put("conta_demo_confirmada",false);j.put("ordens_enviadas",0);j.put("tempo_real",false);
         j.put("nota","Replay offline de modelos hipotéticos, não contratos reais. Não recomenda entradas. Dados sintéticos não demonstram rentabilidade. Reutilização da avaliação e dependência entre estratégias podem gerar superajuste.");

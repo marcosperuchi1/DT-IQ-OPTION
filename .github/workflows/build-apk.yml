@@ -55,6 +55,8 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.StrategyEngineTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/CandleCsv.java" "$main/java/br/dt/iqdemo/StrategyEngine.java" "$main/java/br/dt/iqdemo/MultiScanner.java" "$project/tests/MultiScannerTest.java"
           java -cp "$work/tests" br.dt.iqdemo.MultiScannerTest
+          javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/CandleCsv.java" "$main/java/br/dt/iqdemo/StrategyEngine.java" "$main/java/br/dt/iqdemo/MultiScanner.java" "$main/java/br/dt/iqdemo/FxcmSample.java" "$project/tests/FxcmSampleTest.java"
+          java -cp "$work/tests" br.dt.iqdemo.FxcmSampleTest
           "$bt/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
           "$bt/aapt2" link -I "$jar" --manifest "$main/AndroidManifest.xml" -o "$work/resources.apk" "$work/resources.zip"
           mapfile -d '' sources < <(find "$main/java" -name '*.java' -print0 | sort -z)
@@ -66,9 +68,13 @@ jobs:
           "$bt/zipalign" -f 4 "$work/unsigned.apk" "$work/aligned.apk"
           "$bt/zipalign" -c 4 "$work/aligned.apk"
           "$bt/aapt2" dump permissions "$work/aligned.apk" | tee "$project/dist/permissoes.txt"
-          if grep -Eq 'android.permission.(INTERNET|SYSTEM_ALERT_WINDOW|REQUEST_INSTALL_PACKAGES)' "$project/dist/permissoes.txt"; then
-            echo 'Permissao inesperada no DT.'; exit 1
-          fi
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          permissions = set(re.findall(r"uses-permission: name='([^']+)'", Path("dist/permissoes.txt").read_text()))
+          expected = {"android.permission.POST_NOTIFICATIONS", "android.permission.INTERNET"}
+          assert permissions == expected, "Permissoes inesperadas: " + str(permissions)
+          PY
           unzip -t "$work/aligned.apk"
           cp "$work/aligned.apk" "$RUNNER_TEMP/dt-unsigned.apk"
           python3 - <<'PY'

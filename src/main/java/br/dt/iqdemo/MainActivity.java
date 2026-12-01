@@ -30,11 +30,13 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(52),dp(22),dp(34));box.setBackgroundColor(Color.rgb(245,248,249));scroll.addView(box);
         box.addView(text("DT DEMO / ANDROID",12,teal,true));
         box.addView(text("Market Vision",27,ink,true));
-        box.addView(text("Versão 0.6 • somente leitura • nenhuma ordem",14,muted,false));
+        box.addView(text("Versão 0.7 • somente leitura • nenhuma ordem",14,muted,false));
+        button(box,"Histórico FXCM - 3 ativos e teste",true,v->{State.stopIfActive("Observação encerrada antes do scanner");Intent i=new Intent(this,ScannerActivity.class);i.putExtra("load_fxcm",true);startActivity(i);});
         button(box,"Central de oportunidades - Scanner",true,v->{State.stopIfActive("Observação encerrada antes do scanner");startActivity(new Intent(this,ScannerActivity.class));});
         button(box,"Abrir laboratório de dados",false,v->{State.stopIfActive("Observação encerrada antes do laboratório");startActivity(new Intent(this,LabActivity.class));});
         button(box,"Baixar versão mais recente (navegador)",false,v->openRelease(true));
         button(box,"Consultar versões disponíveis",false,v->openRelease(false));
+        box.addView(text("O histórico FXCM só utiliza internet após sua confirmação, para obter a amostra pública. O scanner funciona offline após o carregamento. Nenhuma comunicação com a conta da corretora.",14,muted,false));
         box.addView(text("Diagnóstico temporário da interface IQ Option. Registra IDs e categorias de controles e, somente diante de um rótulo candidato de prática, valores de mercado reconhecidos. Não confirma a conta, não lê saldo, senhas ou dados pessoais, não captura imagens e não realiza operações. O relatório fica no aparelho até você decidir compartilhá-lo.",16,ink,false));
         box.addView(text("1. Permissão voluntária",18,ink,true));
         box.addView(text("Nas configurações de acessibilidade, habilite apenas DT Demo se você concordar com a leitura temporária. Se o Android impedir, pare: não desative proteções do aparelho.",14,muted,false));

@@ -153,7 +153,7 @@ public final class MainActivity extends Activity {
         }).setNegativeButton("Cancelar",null).show();
     }
     @Override protected void onResume(){super.onResume(); if(State.active())State.stop("Observação encerrada ao voltar ao DT"); if(report!=null)refresh();}
-    private void refresh(){long ms=State.elapsedMs();elapsed.setText(String.format(java.util.Locale.ROOT,"00:%02d decorridos / 00:45",Math.min(45,ms/1000)));progress.setProgress((int)Math.min(45,ms/1000));status.setText((State.connected?"Serviço conectado":"Serviço desativado")+" • "+State.status);report.setText(State.summary()+"\n\n"+State.report());}
+    private void refresh(){long ms=State.elapsedMs();int limit=State.chartProbe==null?45:15;elapsed.setText(String.format(java.util.Locale.ROOT,"00:%02d decorridos / 00:%02d",Math.min(limit,ms/1000),limit));progress.setMax(limit);progress.setProgress((int)Math.min(limit,ms/1000));status.setText((State.connected?"Serviço conectado":"Serviço desativado")+" • "+State.status);report.setText(State.summary()+"\n\n"+State.report());}
     private android.os.CountDownTimer demoTimer;
     private void testTimer(){
         if(State.active())return;

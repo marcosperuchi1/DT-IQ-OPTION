@@ -98,11 +98,11 @@ public final class ObserveService extends AccessibilityService {
                         Frame now=new Frame();fresh.getBoundsInScreen(now.rootBounds);walk(fresh,0,now);
                         String freshAccount=Vision.combineAccount(now.demo,now.real,now.conflict,now.unknown,now.otherReal);
                         if(Vision.DEMO.equals(freshAccount)&&!now.password&&!now.truncated&&!now.editableVisible&&!now.otherReal&&!now.probeUnsafe&&!now.assetMenu&&!now.projectionMenu&&!now.chartMenuTitle&&now.chart&&now.up&&now.down&&now.accountSeen&&now.balanceSeen&&now.chartSelectors==1&&b.refresh()&&chartSelector(fresh,b)&&State.active()){
-                            ok=b.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                            p.dispatches++;ok=b.performAction(AccessibilityNodeInfo.ACTION_CLICK);
                         }
                     }
                 }finally{if(fresh!=null)fresh.recycle();}
-                p.actionResult(ok);
+                if(p.dispatches==0)p.finish("VALIDACAO_FINAL_REJEITADA");else p.actionResult(ok);
             }
             if(p.done)State.stop(p.result);
         }catch(RuntimeException|JSONException e){p.finish("ERRO_TESTE_CONTROLE");State.stop(p.result);}

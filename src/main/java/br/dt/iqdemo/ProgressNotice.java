@@ -44,7 +44,7 @@ final class ProgressNotice {
                     .setContentText((State.chartProbe==null?"Somente leitura":"Teste de um clique de navegação")+" • "+State.snapshots+" leituras")
                     .setSubText(State.chartProbe==null?"Diagnóstico de 45 s":"Seletor de gráfico • até 15 s")
                     .setWhen(System.currentTimeMillis()+remaining).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
-                    .setProgress(45,45-seconds,false).setOngoing(true).setOnlyAlertOnce(true).build());
+                    .setProgress(State.chartProbe==null?45:15,(State.chartProbe==null?45:15)-seconds,false).setOngoing(true).setOnlyAlertOnce(true).build());
             }catch(RuntimeException ignored){}
         }else if(observed!=0){
             observed=0;lastSecond=-1;if(nm!=null)nm.cancel(RUN);

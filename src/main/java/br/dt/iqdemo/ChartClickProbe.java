@@ -7,7 +7,7 @@ final class ChartClickProbe {
     static final long MAX_MS=15000,ACK_MS=5000;
     final long start;
     long requestedAt=-1;
-    int stable,window=-1,observations,requests;
+    int stable,window=-1,observations,requests,dispatches;
     boolean accepted,menuSeen,done;
     String result="AGUARDANDO_JANELA_DE_PRATICA";
     ChartClickProbe(long now){start=now;}

@@ -1,0 +1,5 @@
+<resources>
+    <item name="dt_local_demo_marker" type="id"/>
+    <item name="dt_local_demo_buy" type="id"/>
+    <item name="dt_local_demo_sell" type="id"/>
+</resources>

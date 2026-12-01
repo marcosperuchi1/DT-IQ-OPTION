@@ -31,7 +31,7 @@ public final class ObserveService extends AccessibilityService {
         final Set<String> probeBlocks=new TreeSet<>();
         void probeBlock(String reason){probeUnsafe=true;probeBlocks.add(reason);}
         boolean loadingBrand,loadingProgress,foreignVisible,fundsMentioned;
-        final Set<String> privateCategories=new TreeSet<>();
+        final Set<String> privateCategories=new TreeSet<>(), privacyDetails=new TreeSet<>();
         final LinkedHashMap<String,JSONObject> inventory=new LinkedHashMap<>();
         final LinkedHashMap<String,JSONObject> candidates=new LinkedHashMap<>();
         final LinkedHashMap<String,JSONObject> values=new LinkedHashMap<>();
@@ -132,7 +132,7 @@ public final class ObserveService extends AccessibilityService {
             if(!Vision.DEMO.equals(account))return ProjectionGate.block("PRATICA_NAO_IDENTIFICADA",false);
             if(f.projectionMenu||f.assetMenu)return ProjectionGate.block("MENU_ABERTO",false);
             if(f.truncated||f.editableVisible||f.privateOther){
-                LiveVision.resourceDetails(s,f.privateCategories);
+                LiveVision.resourceDetails(s,f.privateCategories);LiveVision.privacyDetails(s,f.privacyDetails);
                 if(f.depositNodes>0)s.contextDiagnostics(f.depositNodes,f.safeDepositNodes,f.chart,f.up&&f.down,f.accountBounds&&f.accountSeen&&f.balanceSeen,f.privateOther);
                 return ProjectionGate.block(f.truncated?"ARVORE_INCOMPLETA":f.editableVisible?"EDITAVEL_VISIVEL":"OUTRO_BLOQUEIO_PRIVACIDADE",false);
             }
@@ -145,7 +145,7 @@ public final class ObserveService extends AccessibilityService {
             if(!ProjectionChecks.oneMarket(assets,modes,s.asset,Selection.mode(s.mode)))return ProjectionGate.block("MERCADO_UNICO_NAO_CONFIRMADO",false);
             String blocked=captureBlock(s,root,f,account,root.getWindowId());
             if(!blocked.isEmpty()){
-                LiveVision.resourceDetails(s,f.privateCategories);
+                LiveVision.resourceDetails(s,f.privateCategories);LiveVision.privacyDetails(s,f.privacyDetails);
                 if(f.depositNodes>0)s.contextDiagnostics(f.depositNodes,f.safeDepositNodes,f.chart,f.up&&f.down,f.accountBounds&&f.accountSeen&&f.balanceSeen,f.privateOther);
                 return ProjectionGate.block(blocked,false);
             }
@@ -178,7 +178,7 @@ public final class ObserveService extends AccessibilityService {
         if(f.password||!State.active())return;
         if(depth>35||f.visited>=600){f.truncated=true;return;}
         f.visited++;
-        if(!State.target.equals(str(n.getPackageName()))){if(n.isVisibleToUser()){f.privateOther=true;f.probeBlock("NO_VISIVEL_OUTRO_PACOTE");f.foreignVisible=true;}return;}
+        if(!State.target.equals(str(n.getPackageName()))){if(n.isVisibleToUser()){f.privateOther=true;f.privacyDetails.add("NO_VISIVEL_OUTRO_PACOTE");f.probeBlock("NO_VISIVEL_OUTRO_PACOTE");f.foreignVisible=true;}return;}
         if(n.isPassword()){f.sensitive++;f.password=true;return;}
         if(n.isEditable()){f.sensitive++;if(n.isVisibleToUser()){f.privateSurface=true;f.editableVisible=true;}return;}
         if(n.isVisibleToUser()){
@@ -204,12 +204,29 @@ public final class ObserveService extends AccessibilityService {
                         boolean container=s!=null&&s.projection&&projectionNavigation(n,name);
                         boolean header=s!=null&&s.projection&&n.getChildCount()==0&&VisualContext.headerNavigation(name,str(n.getClassName()),n.getText(),n.getContentDescription(),window.width(),window.height(),bounds.left-window.left,bounds.top-window.top,bounds.right-window.left,bounds.bottom-window.top);
                         boolean staticNavigation=(icon||container)&&VisualContext.navigationLabel(n.getText(),n.getContentDescription())&&VisualContext.smallIcon(window.width(),window.height(),bounds.width(),bounds.height());
-                        boolean safe=s!=null&&s.projection&&s.contextConsent&&(staticNavigation||header)&&n.isEnabled()&&!n.isSelected()&&!n.isCheckable()&&!n.isLongClickable()&&VisualContext.outsideCrop(window.left,window.top,window.right,window.bottom,bounds.left,bounds.top,bounds.right,bounds.bottom,s.left,s.top,s.right,s.bottom);
-                        if(safe)f.safeDepositNodes++;else f.privateOther=true;
-                    }else f.privateOther=true;
+                        boolean consent=s!=null&&s.projection&&s.contextConsent;
+                        boolean recognized=staticNavigation||header;
+                        boolean stateSafe=n.isEnabled()&&!n.isSelected()&&!n.isCheckable()&&!n.isLongClickable();
+                        boolean outside=s!=null&&VisualContext.outsideCrop(window.left,window.top,window.right,window.bottom,bounds.left,bounds.top,bounds.right,bounds.bottom,s.left,s.top,s.right,s.bottom);
+                        boolean safe=consent&&recognized&&stateSafe&&outside;
+                        if(safe)f.safeDepositNodes++;
+                        else{
+                            f.privateOther=true;
+                            f.privacyDetails.add("DEPOSITO_NAO_VALIDADO");
+                            f.privacyDetails.addAll(VisualContext.navigationFailures(consent,recognized,stateSafe,outside));
+                            if(!recognized){
+                                if(!VisualContext.navigationId(name))f.privacyDetails.add("ID_NAVEGACAO_NAO_RECONHECIDO");
+                                if(!icon)f.privacyDetails.add("ICONE_NAO_COMPATIVEL");
+                                if(!container)f.privacyDetails.add("CONTAINER_NAO_COMPATIVEL");
+                                if(!header)f.privacyDetails.add("CABECALHO_NAO_COMPATIVEL");
+                                if(!VisualContext.navigationLabel(n.getText(),n.getContentDescription()))f.privacyDetails.add("ROTULO_ICONE_NAO_COMPATIVEL");
+                                if(!VisualContext.smallIcon(window.width(),window.height(),bounds.width(),bounds.height()))f.privacyDetails.add("TAMANHO_ICONE_NAO_COMPATIVEL");
+                            }
+                        }
+                    }else{f.privateOther=true;f.privacyDetails.add("OUTRO_RECURSO_PRIVADO");}
                 }else if(Vision.OMIT.equals(role)){
                     f.privateOther=true;
-                    f.probeBlock("RECURSO_OMITIDO_NAO_CLASSIFICADO");
+                    f.privacyDetails.add("RECURSO_OMITIDO_NAO_CLASSIFICADO");f.probeBlock("RECURSO_OMITIDO_NAO_CLASSIFICADO");
                     if(State.chartProbe!=null)f.probeBlock(ChartClickProbe.omissionFamily(id));
                 }
             }
@@ -248,7 +265,7 @@ public final class ObserveService extends AccessibilityService {
                     if(tags.contains("REAL_MENCIONADA")&&!Vision.ACCOUNT.equals(role))f.otherReal=true;
                     if(tags.contains("COMPRA_OU_ALTA")||"CONTROLE_ALTA".equals(role))f.up=true;
                     if(tags.contains("VENDA_OU_BAIXA")||"CONTROLE_BAIXA".equals(role))f.down=true;
-                    if(tags.contains("FUNDS_MENCIONADOS")){f.privateOther=true;f.probeBlock("ROTULO_FUNDOS");f.fundsMentioned=true;}
+                    if(tags.contains("FUNDS_MENCIONADOS")){f.privateOther=true;f.privacyDetails.add("ROTULO_FUNDOS");f.probeBlock("ROTULO_FUNDOS");f.fundsMentioned=true;}
                     if(State.chartProbe!=null){
                         boolean upLabel=tags.contains("COMPRA_OU_ALTA")||"CONTROLE_ALTA".equals(role),downLabel=tags.contains("VENDA_OU_BAIXA")||"CONTROLE_BAIXA".equals(role);
                         if(upLabel)f.upLabels++;if(downLabel)f.downLabels++;

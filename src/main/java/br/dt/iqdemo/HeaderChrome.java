@@ -44,12 +44,12 @@ final class HeaderChrome {
     static boolean depositAccepted(String id,boolean validTree,int labelCount,int nodes){
         return depositName(id)&&validTree&&labelCount>=1&&labelCount<=2&&nodes>=1&&nodes<=5;
     }
-    static boolean accountAccepted(String id,boolean validTree,int nodes,int balance,int practice,int explicitSelector){
+    static boolean accountAccepted(String id,boolean validTree,int nodes,int balance,int practice,int explicitSelector,boolean clickable){
         if(!accountName(id)||!validTree||nodes<1||nodes>7)return false;
         // A closed header group must expose the two established roles, not arbitrary account fields.
         if(nodes>1&&balance==1&&practice==1)return true;
         // A separate closed arrow/button may have a fixed selector name or exact selector label.
-        return balance==0&&practice==0&&nodes<=2&&(selectorName(id)||explicitSelector==1);
+        return clickable&&balance==0&&practice==0&&nodes<=2&&(selectorName(id)||explicitSelector==1);
     }
     static boolean adjacentAccount(int w,int h,int l,int t,int r,int b,int al,int at,int ar,int ab){
         if(!headerBounds(false,w,h,l,t,r,b)||!headerBounds(false,w,h,al,at,ar,ab))return false;

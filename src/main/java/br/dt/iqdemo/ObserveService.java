@@ -191,10 +191,12 @@ public final class ObserveService extends AccessibilityService {
         android.graphics.Rect b=new android.graphics.Rect();n.getBoundsInScreen(b);android.graphics.Rect w=f.rootBounds;
         if(!HeaderChrome.headerBounds(deposit,w.width(),w.height(),b.left-w.left,b.top-w.top,b.right-w.left,b.bottom-w.top)||
             !VisualContext.outsideCrop(w.left,w.top,w.right,w.bottom,b.left,b.top,b.right,b.bottom,s.left,s.top,s.right,s.bottom))return false;
-        String id=Labels.safeId(n.getViewIdResourceName(),State.target),name=id.isEmpty()?"":id.substring(id.indexOf(":id/")+4),role=Vision.role(id,State.target);
+        String rawId=n.getViewIdResourceName(),id=Labels.safeId(rawId,State.target),name=id.isEmpty()?"":id.substring(id.indexOf(":id/")+4),role=Vision.role(id,State.target);
+        if(rawId!=null&&!rawId.isEmpty()&&id.isEmpty())return false;
         if(!HeaderChrome.benignName(name))return false;
         Set<String> categories=ChartPixels.sensitiveResourceCategories(name,n.isClickable());
         if(deposit){
+            if(Vision.ACCOUNT.equals(role)||Vision.BALANCE.equals(role))return false;
             for(String category:categories)if(!category.startsWith("DEPOSITO_"))return false;
             if(Vision.OMIT.equals(role)&&!HeaderChrome.depositName(name))return false;
             if(!HeaderChrome.depositLabels(n.getText(),n.getContentDescription()))return false;
@@ -271,10 +273,10 @@ public final class ObserveService extends AccessibilityService {
                         boolean safe=consent&&recognized&&stateSafe&&outside;
                         // Semantic fallback for a version-specific deposit resource name:
                         // exact deposit label, compact upper-right geometry, and an entirely static subtree.
-                        if(consent&&stateSafe&&outside&&HeaderChrome.depositName(name)&&State.chartProbe==null){
+                        if(consent&&stateSafe&&outside&&HeaderChrome.depositName(name)&&State.chartProbe==null&&depth<=33){
                             ChromeShape shape=new ChromeShape();
                             if(HeaderChrome.depositAccepted(name,inspectChrome(n,f,s,true,0,shape),shape.labels,shape.nodes)){
-                                f.safeDepositNodes++;f.standardDeposit++;f.sensitive+=shape.nodes;f.visited+=shape.nodes-1;
+                                f.safeDepositNodes++;f.standardDeposit++;f.sensitive+=shape.nodes;f.visited+=shape.nodes-1;f.visible+=shape.nodes-1;
                                 if(f.visited>600)f.truncated=true;
                                 // Every descendant was inspected and is outside the crop. Do not export it or reclassify its fixed label as a funds screen.
                                 f.privacyDetails.add("DEPOSITO_PADRAO_FORA_RECORTE");return;
@@ -301,12 +303,13 @@ public final class ObserveService extends AccessibilityService {
                     String name=id.substring(id.indexOf(":id/")+4);
                     if(live!=null&&live.projection&&live.contextConsent&&State.chartProbe==null&&HeaderChrome.accountName(name)){
                         ChromeShape shape=new ChromeShape();
-                        if(HeaderChrome.accountAccepted(name,inspectChrome(n,f,live,false,0,shape),shape.nodes,shape.balance,shape.practice,shape.selector)){
+                        if(HeaderChrome.accountAccepted(name,inspectChrome(n,f,live,false,0,shape),shape.nodes,shape.balance,shape.practice,shape.selector,n.isClickable())){
                             android.graphics.Rect bounds=new android.graphics.Rect();n.getBoundsInScreen(bounds);
                             if(f.accountChrome.size()<3){f.accountChrome.add(bounds);standard=true;}
                         }
                     }
                     if(!standard){
+                    if(live!=null&&live.projection&&HeaderChrome.accountName(name))f.accountChromeInvalid=true;
                     f.privateOther=true;
                     f.privacyDetails.add("RECURSO_OMITIDO_NAO_CLASSIFICADO");f.probeBlock("RECURSO_OMITIDO_NAO_CLASSIFICADO");
                     // Fixed category only; never record omitted resource names, text or coordinates.

@@ -12,20 +12,25 @@ import android.os.*;
 import android.view.Surface;
 import org.json.JSONObject;
 
-/** Output-surface callback probe. No image reader, buffer acquisition, pixel reads or external actions. */
+/** Bounded callback probe. Never acquires or reads pixels. No trading or accessibility actions. */
 public final class ProjectionProbeService extends Service {
     static boolean running;
-    private static final String CHANNEL="dt_android_probe", STOP="br.dt.iqdemo.STOP_PROBE";
-    private static final long LIMIT=15000L;
+    private static ProjectionProbeService current;
+    private static final String CHANNEL="dt_android_probe_progress_v2",DONE="dt_android_probe_done",STOP="br.dt.iqdemo.STOP_PROBE";
+    private static final int NOTICE=853,FINAL_NOTICE=854;
     private final Handler h=new Handler(Looper.getMainLooper());
     private MediaProjection projection;
     private VirtualDisplay display;
     private SurfaceTexture texture;
     private Surface surface;
     private Intent token;
-    private int resultCode,resizeEvents,visibilityEvents,frameEvents;
-    private long began;
-    private boolean ending,started,visibleEver;
+    private int resultCode,resizeEvents,visibilityEvents,frameEvents,noticeUpdates;
+    private long began,projectionBegan;
+    private int lastSecond=-1;
+    private boolean ending,started,visibleEver,completionRequested;
+    static boolean projectionReady(){return current!=null&&current.started;}
+    static long remainingMs(){return current==null||!current.started?ProbeTiming.LIMIT_MS:ProbeTiming.remaining(SystemClock.elapsedRealtime(),current.projectionBegan);}
+    static void cancel(String why){if(current!=null&&running)current.end(why);}
     private final MediaProjection.Callback callbacks=new MediaProjection.Callback(){
         @Override public void onStop(){end("COMPARTILHAMENTO_ENCERRADO_ANDROID");}
         @Override public void onCapturedContentResize(int w,int height){if(!ending)resizeEvents++;}
@@ -33,61 +38,96 @@ public final class ProjectionProbeService extends Service {
     };
     private final Runnable pulse=new Runnable(){public void run(){
         if(ending)return;
-        long elapsed=SystemClock.elapsedRealtime()-began;
-        if(elapsed>=LIMIT){end("LIMITE_AUTOTESTE");return;}
-        if(!ProjectionProbeActivity.foreground()||State.active()){
-            if(started||elapsed>=3000){end("TELA_DT_NAO_ATIVA");return;}
-        }else if(!started){beginProjection();}
-        if(!ending&&resizeEvents>0&&visibilityEvents>0&&visibleEver&&frameEvents>0){end("CALLBACKS_E_BUFFER_OBSERVADOS");return;}
-        if(!ending)h.postDelayed(this,200);
+        long now=SystemClock.elapsedRealtime();
+        if(!ProbeTiming.mayStart(ProjectionProbeActivity.armed(),State.active())){end("TELA_DT_NAO_ATIVA");return;}
+        if(!started){
+            if(now-began>=ProbeTiming.STARTUP_MS){end("TEMPO_INICIO_EXCEDIDO");return;}
+            beginProjection();
+        }
+        if(ending)return;
+        long remaining=ProbeTiming.remaining(SystemClock.elapsedRealtime(),projectionBegan);
+        if(remaining==0){end(ProbeTiming.completion(resizeEvents,visibilityEvents,visibleEver,frameEvents));return;}
+        int second=ProbeTiming.seconds(remaining);
+        if(second!=lastSecond){lastSecond=second;try{getSystemService(NotificationManager.class).notify(NOTICE,notification(remaining,true));noticeUpdates++;}catch(RuntimeException ignored){}}
+        h.postDelayed(this,200);
     }};
     @Override public IBinder onBind(Intent i){return null;}
+    private Notification notification(long remaining,boolean counting){
+        PendingIntent off=PendingIntent.getService(this,NOTICE,new Intent(this,ProjectionProbeService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        int seconds=ProbeTiming.seconds(remaining);
+        Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_info_details)
+            .setContentTitle(counting?"DT • Restam "+seconds+" segundos":"DT • Iniciando autoteste")
+            .setContentText("Tela neutra do DT • sem leitura de pixels")
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setOnlyAlertOnce(true)
+            .addAction(new Notification.Action.Builder(null,"Encerrar",off).build());
+        if(counting)b.setCategory(Notification.CATEGORY_PROGRESS).setWhen(System.currentTimeMillis()+remaining).setShowWhen(true)
+            .setUsesChronometer(true).setChronometerCountDown(true).setProgress(15,15-seconds,false);
+        return b.build();
+    }
     @Override public int onStartCommand(Intent i,int flags,int id){
         if(i!=null&&STOP.equals(i.getAction())){end("ENCERRADO_USUARIO");return START_NOT_STICKY;}
         if(running){end("SESSAO_DUPLICADA");return START_NOT_STICKY;}
         if(i==null||Build.VERSION.SDK_INT<37||State.active()){stopSelf();return START_NOT_STICKY;}
-        resultCode=i.getIntExtra("resultCode",Activity.RESULT_CANCELED);
-        token=i.getParcelableExtra("permission",Intent.class);
+        resultCode=i.getIntExtra("resultCode",Activity.RESULT_CANCELED);token=i.getParcelableExtra("permission",Intent.class);
         if(resultCode!=Activity.RESULT_OK||token==null){stopSelf();return START_NOT_STICKY;}
-        began=SystemClock.elapsedRealtime();running=true;
+        began=SystemClock.elapsedRealtime();running=true;current=this;
         try{
             NotificationManager nm=getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL,"DT • Autoteste Android",NotificationManager.IMPORTANCE_LOW));
+            NotificationChannel progress=new NotificationChannel(CHANNEL,"DT • Contagem do autoteste",NotificationManager.IMPORTANCE_DEFAULT);progress.setSound(null,null);progress.enableVibration(false);nm.createNotificationChannel(progress);
+            NotificationChannel done=new NotificationChannel(DONE,"DT • Autoteste concluído",NotificationManager.IMPORTANCE_DEFAULT);done.enableVibration(true);nm.createNotificationChannel(done);nm.cancel(FINAL_NOTICE);
             if(!nm.areNotificationsEnabled()||nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)throw new IllegalStateException();
-            PendingIntent off=PendingIntent.getService(this,853,new Intent(this,ProjectionProbeService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-            Notification n=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_info_details).setContentTitle("DT • Autoteste Android").setContentText("Até 15 s, sem leitura de pixels").setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).addAction(new Notification.Action.Builder(null,"Encerrar",off).build()).build();
-            startForeground(853,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            startForeground(NOTICE,notification(ProbeTiming.LIMIT_MS,false),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            noticeUpdates++;
             h.post(pulse);
         }catch(RuntimeException e){end("FALHA_INICIO_AUTOTESTE");}
         return START_NOT_STICKY;
     }
     private void beginProjection(){
+        if(!ProbeTiming.mayStart(ProjectionProbeActivity.armed(),State.active())){end("TELA_DT_NAO_ATIVA");return;}
         try{
             projection=getSystemService(MediaProjectionManager.class).getMediaProjection(resultCode,token);token=null;
             if(projection==null)throw new IllegalStateException();
             projection.registerCallback(callbacks,h);
-            // Detached texture only signals buffer availability. Never attach to GL or consume pixels.
             texture=new SurfaceTexture(false);texture.setDefaultBufferSize(320,240);
-            texture.setOnFrameAvailableListener(t->{if(!ending&&ProjectionProbeActivity.foreground()&&frameEvents<1000)frameEvents++;},h);
+            texture.setOnFrameAvailableListener(t->{if(!ending&&ProjectionProbeActivity.armed()&&frameEvents<1000)frameEvents++;},h);
             surface=new Surface(texture);
             display=projection.createVirtualDisplay("DT-neutral-probe",320,240,160,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,surface,null,h);
             if(display==null)throw new IllegalStateException();
-            started=true;
+            projectionBegan=SystemClock.elapsedRealtime();started=true;
         }catch(RuntimeException|LinkageError e){end("FALHA_PROJECAO_AUTOTESTE");}
     }
     private void end(String reason){
         if(ending)return;ending=true;h.removeCallbacks(pulse);token=null;
-        if(display!=null){try{display.setSurface(null);display.release();}catch(RuntimeException ignored){}display=null;}
+        long now=SystemClock.elapsedRealtime();
+        long elapsed=running?Math.max(0L,now-began):0;
+        long duration=started?Math.max(0L,now-projectionBegan):0;
+        if(display!=null){try{display.setSurface(null);}catch(RuntimeException ignored){}try{display.release();}catch(RuntimeException ignored){}display=null;}
         if(surface!=null){surface.release();surface=null;}
         if(texture!=null){texture.setOnFrameAvailableListener(null);texture.release();texture=null;}
         MediaProjection p=projection;projection=null;if(p!=null){try{p.unregisterCallback(callbacks);}catch(RuntimeException ignored){}try{p.stop();}catch(RuntimeException ignored){}}
-        if(running){try{
-            JSONObject j=new JSONObject();j.put("tipo","AUTOTESTE_ANDROID_TELA_NEUTRA_DT");j.put("versao_instalada",AppVersion.name());j.put("codigo_versao_instalada",AppVersion.code());j.put("android_api",Build.VERSION.SDK_INT);
-            j.put("duracao_ms",Math.min(LIMIT,Math.max(0,SystemClock.elapsedRealtime()-began)));j.put("projecao_iniciada",started);j.put("callbacks_dimensoes",resizeEvents);j.put("callbacks_visibilidade",visibilityEvents);j.put("visibilidade_observada",visibleEver);j.put("avisos_buffer_disponivel",frameEvents);
-            j.put("fim",reason);j.put("pixels_lidos",0);j.put("imagens_exportadas",0);j.put("ordens_enviadas",0);j.put("pacote_fonte_confirmado_pelo_token",false);j.put("nota","Teste isolado de compatibilidade de callbacks com superfície. Não comprova origem do buffer, conteúdo, autorização de captura da IQ Option ou preços.");
-            getSharedPreferences("projection_probe_v1",MODE_PRIVATE).edit().putString("report",j.toString(2)).apply();
-        }catch(Exception ignored){}}
-        running=false;stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        if(running){
+            try{
+                NotificationManager nm=getSystemService(NotificationManager.class);
+                NotificationChannel ch=nm.getNotificationChannel(DONE);
+                if(nm.areNotificationsEnabled()&&ch!=null&&ch.getImportance()!=NotificationManager.IMPORTANCE_NONE){
+                    Intent open=new Intent(this,ProjectionProbeActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    PendingIntent view=PendingIntent.getActivity(this,FINAL_NOTICE,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+                    nm.notify(FINAL_NOTICE,new Notification.Builder(this,DONE).setSmallIcon(android.R.drawable.ic_menu_info_details)
+                        .setContentTitle("DT • Autoteste encerrado").setContentText(reason+" • Exporte o JSON")
+                        .setContentIntent(view).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());completionRequested=true;
+                }
+            }catch(RuntimeException ignored){}
+            try{
+                JSONObject j=new JSONObject();j.put("tipo","AUTOTESTE_ANDROID_TELA_NEUTRA_DT");j.put("versao_instalada",AppVersion.name());j.put("codigo_versao_instalada",AppVersion.code());j.put("android_api",Build.VERSION.SDK_INT);
+                j.put("limite_projecao_ms",ProbeTiming.LIMIT_MS);j.put("duracao_ms",elapsed);j.put("duracao_projecao_ms",duration);j.put("projecao_iniciada",started);
+                j.put("callbacks_dimensoes",resizeEvents);j.put("callbacks_visibilidade",visibilityEvents);j.put("visibilidade_observada",visibleEver);j.put("avisos_buffer_disponivel",frameEvents);
+                j.put("atualizacoes_notificacao_solicitadas",noticeUpdates);j.put("notificacao_final_solicitada",completionRequested);
+                j.put("fim",reason);j.put("pixels_lidos",0);j.put("imagens_exportadas",0);j.put("ordens_enviadas",0);j.put("pacote_fonte_confirmado_pelo_token",false);j.put("nota","Autoteste em tela neutra, iniciado por segundo toque após autorização. Notificação solicitada não prova exibição pelo Android. Não autentica fonte, conteúdo ou preços.");
+                getSharedPreferences("projection_probe_v1",MODE_PRIVATE).edit().putString("report",j.toString(2)).apply();
+            }catch(Exception ignored){}
+        }
+        running=false;current=null;ProjectionProbeActivity.completed();stopSelf();
     }
     @Override public void onDestroy(){end("SERVICO_ENCERRADO");super.onDestroy();}
 }

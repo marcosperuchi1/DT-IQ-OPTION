@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versão 0.10.5 — Autoteste com início explícito e contador
+
+Corrige a corrida entre retorno da autorização e pausa da tela: autorize exclusivamente a tela neutra do DT, retorne a ela e toque Iniciar 15 s. A autorização fica somente em memória, expira após 60 s e não é reutilizada. A projeção só começa com a tela de teste ativa e focada; sair, perder foco ou revogar a autorização encerra imediatamente. O contador de 15 s começa após criar a projeção; há progresso na tela, notificação de contagem e aviso final separado, sujeito às configurações Android. O JSON distingue duração, eventos de ciclo de vida, motivo de fim, callbacks e solicitação das notificações. Não adquire pixels nem altera o diagnóstico IQ Option, permissões ou bloqueios de privacidade.
+
 ## Versão 0.10.4 — Autoteste de projeção isolado
 
 Autoteste opcional de 15 s, somente a tela neutra do DT selecionada pelo usuário no diálogo Android app-only (API 37+). Usa uma superfície local de teste e registra apenas callbacks de dimensões, visibilidade e disponibilidade de buffer; não adquire nem lê pixels, não salva imagens e não usa acessibilidade. Encerra ao sair da própria tela, perder foco, revogar consentimento ou atingir o limite. Não comprova compatibilidade da IQ Option nem muda seus bloqueios. Resultado JSON separado. A observação estrutural passa a guardar até 240 amostras e conta pares únicos de rótulos visíveis sem alterar o critério de seleção nem a exportação numérica. Nenhuma nova permissão ou ordem.

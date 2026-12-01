@@ -8,6 +8,7 @@ final class State {
     static boolean connected;
     static ChartClickProbe chartProbe;
     static long until, began, ended;
+    static long sessionLimitMs=45000L;
     static final long SESSION_MS=45000L;
     static String lastSelection="NAO_IDENTIFICADA", lastAsset="", lastMode="";
     static int selectionMatch,selectionMismatch,selectionUnknown,menuFrames,marketBlocked;
@@ -21,14 +22,16 @@ final class State {
     static JSONArray samples=new JSONArray();
     static TreeMap<String,Integer> valueCounts=new TreeMap<>();
 
-    static synchronized void start(String pkg,String selectedMode){
+    static synchronized void start(String pkg,String selectedMode){startBounded(pkg,selectedMode,SESSION_MS);}
+    static synchronized void startProjection(String pkg,String selectedMode){startBounded(pkg,selectedMode,LiveVision.PROJECTION_LIMIT_MS);}
+    private static void startBounded(String pkg,String selectedMode,long limit){
         if(!Labels.allowed(pkg)||!connected)throw new IllegalStateException("Serviço ou aplicativo indisponível");
         reset();target=pkg;
         modality=Arrays.asList("Digital","Blitz","Forex","Commodities","Perpétuo","Binária","CFD").contains(selectedMode)?selectedMode:"Não informada";
-        began=SystemClock.elapsedRealtime();until=began+SESSION_MS;status="Observação autorizada por até 45 segundos";
+        sessionLimitMs=limit;began=SystemClock.elapsedRealtime();until=began+sessionLimitMs;status="Observação autorizada por até "+(sessionLimitMs/1000)+" segundos";
     }
     private static void reset(){
-        chartProbe=null;until=began=ended=0;lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";selectionMatch=selectionMismatch=selectionUnknown=menuFrames=marketBlocked=0;target="";modality="Não informada";lastAccount=Vision.UNKNOWN;
+        chartProbe=null;sessionLimitMs=SESSION_MS;until=began=ended=0;lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";selectionMatch=selectionMismatch=selectionUnknown=menuFrames=marketBlocked=0;target="";modality="Não informada";lastAccount=Vision.UNKNOWN;
         snapshots=missing=visibleNodes=ignoredSensitive=privateScreens=limitedFrames=0;
         demoFrames=realFrames=ambiguousFrames=unknownFrames=discardedInventory=discardedSamples=0;
         inventory.clear();found.clear();samples=new JSONArray();valueCounts.clear();
@@ -39,7 +42,7 @@ final class State {
     }
     static synchronized void stop(String why){if(until>0)ended=Math.min(until,SystemClock.elapsedRealtime());until=0;status=why;if(chartProbe!=null&&!chartProbe.done)chartProbe.finish("ENCERRADO_SEM_CONFIRMACAO");}
     static synchronized long remainingMs(){return active()?Math.max(0,until-SystemClock.elapsedRealtime()):0;}
-    static synchronized long elapsedMs(){active();return began==0?0:Math.max(0,Math.min(SESSION_MS,(until>0?SystemClock.elapsedRealtime():ended)-began));}
+    static synchronized long elapsedMs(){active();return began==0?0:Math.max(0,Math.min(sessionLimitMs,(until>0?SystemClock.elapsedRealtime():ended)-began));}
     static synchronized void stopIfActive(String why){if(active())stop(why);}
     static synchronized void clear(){reset();LiveVision.clear();status="Relatório apagado";}
     static synchronized void frame(String account, int nodes, int sensitive, boolean truncated,
@@ -110,11 +113,11 @@ final class State {
         active();
         JSONObject j=new JSONObject();
         try{
-            j.put("app","DT 0.10.1 - IQ Option diagnóstico somente leitura");
+            j.put("app","DT 0.10.2 - IQ Option diagnóstico somente leitura");
             j.put("origem","IQ_OPTION_JANELA_SELECIONADA_DIAGNOSTICO_VISUAL");j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status);j.put("servico_conectado",connected);
             j.put("modalidade_declarada_usuario",modality);
-            j.put("duracao_ms",elapsedMs());j.put("limite_ms",chartProbe==null?SESSION_MS:ChartClickProbe.MAX_MS);
+            j.put("duracao_ms",elapsedMs());j.put("limite_ms",chartProbe==null?sessionLimitMs:ChartClickProbe.MAX_MS);
             JSONObject sel=new JSONObject();
             sel.put("ultima_validacao",lastSelection);sel.put("ativo_selecionado_candidato",lastAsset);
             sel.put("modalidade_selecionada_candidata",lastMode);

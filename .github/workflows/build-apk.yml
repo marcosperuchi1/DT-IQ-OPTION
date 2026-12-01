@@ -65,6 +65,18 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.SmartVisionTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ChartPixels.java" "$main/java/br/dt/iqdemo/ChartCalibration.java" "$main/java/br/dt/iqdemo/SmallCandleRecovery.java" "$main/java/br/dt/iqdemo/ProjectionChecks.java" "$project/tests/ProjectionChecksTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ProjectionChecksTest
+          javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/CandleCsv.java" "$main/java/br/dt/iqdemo/ShortDemo.java" "$project/tests/ShortDemoTest.java"
+          java -cp "$work/tests" br.dt.iqdemo.ShortDemoTest
+          # Enforce the action boundary: exactly one external-accessibility action call in source.
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path("src/main/java")
+          for p in root.rglob("*.java"):
+              s=p.read_text()
+              assert "dispatchGesture(" not in s and "performGlobalAction(" not in s, p
+              if ".performAction(" in s:
+                  assert p.name == "ObserveService.java" and s.count(".performAction(")==1 and "b.performAction(AccessibilityNodeInfo.ACTION_CLICK)" in s, p
+          PY
           "$bt/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
           "$bt/aapt2" link -I "$jar" --manifest "$main/AndroidManifest.xml" -o "$work/resources.apk" "$work/resources.zip"
           mapfile -d '' sources < <(find "$main/java" -name '*.java' -print0 | sort -z)
@@ -206,4 +218,4 @@ jobs:
             oldcode="$(jq -r .versionCode "$old/version.json")"
             [[ "$oldcode" =~ ^[0-9]+$ && "$code" -gt "$oldcode" ]]
           fi
-          gh release create "$tag" DT_IQ_OPTION.apk SHA256SUMS.txt SIGNER_SHA256.txt version.json permissoes.txt --target "$GITHUB_SHA" --title "DT Market Vision $version" --notes "Diagnostico somente leitura. Instalacao pelo Android com confirmacao. Mantenha Play Protect ativo." --latest
+          gh release create "$tag" DT_IQ_OPTION.apk SHA256SUMS.txt SIGNER_SHA256.txt version.json permissoes.txt --target "$GITHUB_SHA" --title "DT Market Vision $version" --notes "Diagnostico da IQ Option somente leitura; laboratorio DEMO local com cliques internos. Nenhuma ordem na corretora. Instalacao pelo Android com confirmacao. Mantenha Play Protect ativo." --latest

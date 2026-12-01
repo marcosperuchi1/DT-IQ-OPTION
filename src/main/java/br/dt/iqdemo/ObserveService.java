@@ -19,6 +19,29 @@ public final class ObserveService extends AccessibilityService {
     @Override public void onInterrupt(){State.stopIfActive("Serviço interrompido");if(notices!=null)notices.tick();}
     @Override public boolean onUnbind(android.content.Intent i){State.stopIfActive("Serviço desconectado");State.connected=false;if(instance==this)instance=null;if(notices!=null)notices.tick();h.removeCallbacks(pulse);return super.onUnbind(i);}
     @Override public void onDestroy(){State.stopIfActive("Serviço encerrado");State.connected=false;if(instance==this)instance=null;if(notices!=null)notices.tick();h.removeCallbacks(pulse);super.onDestroy();}
+    // This is the ONLY action path. IDs and package are constants belonging to DT.
+    // No generic action, coordinate gesture, text entry or broker click is exposed.
+    static boolean clickLocalDemo(int direction){
+        ObserveService service=instance;
+        if(service==null||!ShortDemoActivity.expectedLocalClick(direction)||State.active())return false;
+        AccessibilityNodeInfo root=null;
+        List<AccessibilityNodeInfo> markers=Collections.emptyList(),buttons=Collections.emptyList();
+        final String pkg="br.dt.iqdemo";
+        final String id=pkg+":id/"+(direction==1?"dt_local_demo_buy":"dt_local_demo_sell");
+        try{
+            root=service.getRootInActiveWindow();
+            if(root==null||!pkg.equals(str(root.getPackageName()))||!root.isVisibleToUser()||root.getWindowId()<0)return false;
+            markers=root.findAccessibilityNodeInfosByViewId(pkg+":id/dt_local_demo_marker");
+            buttons=root.findAccessibilityNodeInfosByViewId(id);
+            boolean marker=markers!=null&&markers.size()==1&&pkg.equals(str(markers.get(0).getPackageName()))&&markers.get(0).getWindowId()==root.getWindowId();
+            boolean unique=buttons!=null&&buttons.size()==1;if(!unique)return false;
+            AccessibilityNodeInfo b=buttons.get(0);
+            boolean valid=pkg.equals(str(b.getPackageName()))&&id.equals(b.getViewIdResourceName())&&b.getWindowId()==root.getWindowId()&&b.isVisibleToUser()&&b.isEnabled()&&b.isClickable()&&!b.isEditable()&&!b.isPassword()&&"android.widget.Button".equals(str(b.getClassName()))&&b.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
+            if(!ShortDemo.clickAllowed(true,ShortDemoActivity.expectedLocalClick(direction),true,marker,unique,valid,direction,direction))return false;
+            return b.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }catch(RuntimeException e){return false;}
+        finally{if(markers!=null)for(AccessibilityNodeInfo n:markers)n.recycle();if(buttons!=null)for(AccessibilityNodeInfo n:buttons)n.recycle();if(root!=null)root.recycle();}
+    }
     private static String str(CharSequence s){return s==null?"":s.toString();}
     private static final class Frame {
         int visited,visible,sensitive,demo,real,conflict,unknown,depositNodes,safeDepositNodes;

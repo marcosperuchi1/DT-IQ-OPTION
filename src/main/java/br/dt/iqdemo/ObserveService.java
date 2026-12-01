@@ -19,8 +19,8 @@ public final class ObserveService extends AccessibilityService {
     @Override public void onInterrupt(){State.stopIfActive("Serviço interrompido");if(notices!=null)notices.tick();}
     @Override public boolean onUnbind(android.content.Intent i){State.stopIfActive("Serviço desconectado");State.connected=false;if(instance==this)instance=null;if(notices!=null)notices.tick();h.removeCallbacks(pulse);return super.onUnbind(i);}
     @Override public void onDestroy(){State.stopIfActive("Serviço encerrado");State.connected=false;if(instance==this)instance=null;if(notices!=null)notices.tick();h.removeCallbacks(pulse);super.onDestroy();}
-    // This is the ONLY action path. IDs and package are constants belonging to DT.
-    // No generic action, coordinate gesture, text entry or broker click is exposed.
+    // Local trading simulator action path. IDs and package are constants belonging to DT.
+    // No generic action, coordinate gesture, text entry or broker trading click is exposed.
     static boolean clickLocalDemo(int direction){
         ObserveService service=instance;
         if(service==null||!ShortDemoActivity.expectedLocalClick(direction)||State.active())return false;
@@ -47,7 +47,8 @@ public final class ObserveService extends AccessibilityService {
         int visited,visible,sensitive,demo,real,conflict,unknown,depositNodes,safeDepositNodes;
         boolean chart,up,down,privateOther,accountBounds=true,accountSeen,balanceSeen,projectionMenu;
         final android.graphics.Rect rootBounds=new android.graphics.Rect();
-        boolean password,truncated,otherReal,assetMenu,privateSurface,editableVisible,privateResource;
+        boolean password,truncated,otherReal,assetMenu,privateSurface,editableVisible,privateResource,probeUnsafe,chartMenuTitle;
+        int chartSelectors;
         final Set<String> privateCategories=new TreeSet<>();
         final LinkedHashMap<String,JSONObject> inventory=new LinkedHashMap<>();
         final LinkedHashMap<String,JSONObject> candidates=new LinkedHashMap<>();
@@ -58,7 +59,7 @@ public final class ObserveService extends AccessibilityService {
         AccessibilityNodeInfo root=null;
         try{
             root=getRootInActiveWindow();
-            if(root==null||!State.target.equals(str(root.getPackageName()))||!Labels.allowed(str(root.getPackageName()))){State.missing++;LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,"JANELA_ALVO_AUSENTE");return;}
+            if(root==null||!State.target.equals(str(root.getPackageName()))||!Labels.allowed(str(root.getPackageName()))){State.missing++;LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,"JANELA_ALVO_AUSENTE");ChartClickProbe p=State.chartProbe;if(p!=null&&p.step(android.os.SystemClock.elapsedRealtime(),-1,false,false,false,false,false,false,false)==ChartClickProbe.END)State.stop(p.result);return;}
             Frame f=new Frame();root.getBoundsInScreen(f.rootBounds);walk(root,0,f);
             if(f.password){LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,"CAMPO_SENHA");State.privateScreens++;State.ignoredSensitive+=f.sensitive;State.stop("Tela sensível: observação interrompida");return;}
             String account=Vision.combineAccount(f.demo,f.real,f.conflict,f.unknown,f.otherReal);
@@ -66,9 +67,46 @@ public final class ObserveService extends AccessibilityService {
                 LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,Vision.REAL.equals(account)?"INDICIO_REAL":"INDICIOS_CONFLITANTES");
             }
             State.frame(account,f.visible,f.sensitive,f.truncated,f.inventory,f.candidates,f.values,f.assetMenu);
-            maybeCapture(root,f,account);
+            if(State.chartProbe!=null){if(State.active())probeChart(root,f,account);}else maybeCapture(root,f,account);
         }catch(RuntimeException|JSONException e){State.stop("Leitura interrompida por erro de compatibilidade");}
         finally{if(root!=null)root.recycle();}
+    }
+    // One known nonfinancial selector only. No trading control and no coordinate fallback.
+    private static boolean chartSelector(AccessibilityNodeInfo root,AccessibilityNodeInfo n){
+        return ChartClickProbe.exactControl(str(n.getPackageName()),n.getViewIdResourceName(),root.getWindowId(),n.getWindowId(),
+            n.isVisibleToUser(),n.isEnabled(),n.isClickable(),n.isSelected(),n.isEditable(),n.isPassword(),n.isCheckable(),
+            n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK));
+    }
+    private void probeChart(AccessibilityNodeInfo root,Frame f,String account){
+        ChartClickProbe p=State.chartProbe;
+        if(p==null||p.done||!State.active())return;
+        List<AccessibilityNodeInfo> nodes=Collections.emptyList();
+        try{
+            boolean target=ChartClickProbe.PKG.equals(State.target)&&ChartClickProbe.PKG.equals(str(root.getPackageName()))&&root.isVisibleToUser();
+            boolean unsafe=f.password||f.truncated||f.editableVisible||f.otherReal||f.probeUnsafe||f.assetMenu||Vision.REAL.equals(account)||Vision.CONFLICT.equals(account);
+            boolean context=f.chart&&f.up&&f.down&&f.accountSeen&&f.balanceSeen;
+            if(target&&!unsafe&&p.requests==0)nodes=root.findAccessibilityNodeInfosByViewId(ChartClickProbe.BUTTON);
+            boolean single=f.chartSelectors==1&&nodes!=null&&nodes.size()==1&&chartSelector(root,nodes.get(0));
+            int decision=p.step(android.os.SystemClock.elapsedRealtime(),root.getWindowId(),target,Vision.DEMO.equals(account),unsafe,context,single,f.projectionMenu,f.chartMenuTitle);
+            if(decision==ChartClickProbe.CLICK){
+                AccessibilityNodeInfo b=nodes.get(0);
+                // Recheck active window and privacy/context just before the sole click.
+                AccessibilityNodeInfo fresh=getRootInActiveWindow();
+                boolean ok=false;
+                try{
+                    if(fresh!=null&&fresh.getWindowId()==root.getWindowId()&&fresh.isVisibleToUser()&&ChartClickProbe.PKG.equals(str(fresh.getPackageName()))&&State.active()){
+                        Frame now=new Frame();fresh.getBoundsInScreen(now.rootBounds);walk(fresh,0,now);
+                        String freshAccount=Vision.combineAccount(now.demo,now.real,now.conflict,now.unknown,now.otherReal);
+                        if(Vision.DEMO.equals(freshAccount)&&!now.password&&!now.truncated&&!now.editableVisible&&!now.otherReal&&!now.probeUnsafe&&!now.assetMenu&&!now.projectionMenu&&!now.chartMenuTitle&&now.chart&&now.up&&now.down&&now.accountSeen&&now.balanceSeen&&now.chartSelectors==1&&b.refresh()&&chartSelector(fresh,b)&&State.active()){
+                            ok=b.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                        }
+                    }
+                }finally{if(fresh!=null)fresh.recycle();}
+                p.actionResult(ok);
+            }
+            if(p.done)State.stop(p.result);
+        }catch(RuntimeException|JSONException e){p.finish("ERRO_TESTE_CONTROLE");State.stop(p.result);}
+        finally{if(nodes!=null)for(AccessibilityNodeInfo n:nodes)n.recycle();}
     }
     private String captureBlock(LiveVision.Session s,AccessibilityNodeInfo root,Frame f,String account,int windowId){
         boolean target=root!=null&&root.getWindowId()==windowId&&windowId>=0&&root.isVisibleToUser()&&State.target.equals(str(root.getPackageName()))&&Labels.allowed(State.target);
@@ -236,7 +274,7 @@ public final class ObserveService extends AccessibilityService {
         if(f.password||!State.active())return;
         if(depth>35||f.visited>=600){f.truncated=true;return;}
         f.visited++;
-        if(!State.target.equals(str(n.getPackageName()))){if(n.isVisibleToUser())f.privateOther=true;return;}
+        if(!State.target.equals(str(n.getPackageName()))){if(n.isVisibleToUser()){f.privateOther=true;f.probeUnsafe=true;}return;}
         if(n.isPassword()){f.sensitive++;f.password=true;return;}
         if(n.isEditable()){f.sensitive++;if(n.isVisibleToUser()){f.privateSurface=true;f.editableVisible=true;}return;}
         if(n.isVisibleToUser()){
@@ -246,6 +284,7 @@ public final class ObserveService extends AccessibilityService {
             if(!id.isEmpty()){
                 Set<String> categories=ChartPixels.sensitiveResourceCategories(id.substring(id.indexOf(":id/")+4),n.isClickable());
                 if(!categories.isEmpty()){
+                    if(!(categories.size()==1&&categories.contains("DEPOSITO_CLICAVEL")))f.probeUnsafe=true;
                     f.privateSurface=true;f.privateResource=true;f.privateCategories.addAll(categories);
                     if(categories.size()==1&&categories.contains("DEPOSITO_CLICAVEL")){
                         f.depositNodes++;
@@ -258,9 +297,11 @@ public final class ObserveService extends AccessibilityService {
                         boolean safe=s!=null&&s.contextConsent&&(icon||container)&&n.isEnabled()&&!n.isSelected()&&!n.isCheckable()&&!n.isLongClickable()&&VisualContext.navigationLabel(n.getText(),n.getContentDescription())&&VisualContext.smallIcon(window.width(),window.height(),bounds.width(),bounds.height())&&VisualContext.outsideCrop(window.left,window.top,window.right,window.bottom,bounds.left,bounds.top,bounds.right,bounds.bottom,s.left,s.top,s.right,s.bottom);
                         if(safe)f.safeDepositNodes++;else f.privateOther=true;
                     }else f.privateOther=true;
-                }else if(Vision.OMIT.equals(role))f.privateOther=true;
+                }else if(Vision.OMIT.equals(role)){f.privateOther=true;f.probeUnsafe=true;}
             }
             if("LISTA_ATIVOS".equals(role))f.assetMenu=true;
+            if(ChartClickProbe.BUTTON.equals(id))f.chartSelectors++;
+            if(ChartClickProbe.TITLE.equals(id))f.chartMenuTitle=true;
             if(id.equals(State.target+":id/chartTypeTitle")||id.equals(State.target+":id/timerIntervalList")||id.equals(State.target+":id/timerIntervalListWhite")||id.equals(State.target+":id/buttonChartType")&&n.isSelected())f.projectionMenu=true;
             if("GRAFICO".equals(role))f.chart=true;
             if(Vision.ACCOUNT.equals(role)||Vision.BALANCE.equals(role)){
@@ -293,7 +334,7 @@ public final class ObserveService extends AccessibilityService {
                     if(tags.contains("REAL_MENCIONADA")&&!Vision.ACCOUNT.equals(role))f.otherReal=true;
                     if(tags.contains("COMPRA_OU_ALTA")||"CONTROLE_ALTA".equals(role))f.up=true;
                     if(tags.contains("VENDA_OU_BAIXA")||"CONTROLE_BAIXA".equals(role))f.down=true;
-                    if(tags.contains("FUNDS_MENCIONADOS"))f.privateOther=true;
+                    if(tags.contains("FUNDS_MENCIONADOS")){f.privateOther=true;f.probeUnsafe=true;}
                     if(!tags.isEmpty()||!Vision.OTHER.equals(role)||"SUPERFICIE".equals(kind)||"WEBVIEW".equals(kind)){
                         JSONObject c=new JSONObject(item.toString());
                         c.put("rotulos",new JSONArray(tags));f.candidates.put(c.toString(),c);

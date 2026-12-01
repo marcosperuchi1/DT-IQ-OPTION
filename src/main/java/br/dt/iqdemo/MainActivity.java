@@ -30,7 +30,8 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(52),dp(22),dp(34));box.setBackgroundColor(Color.rgb(245,248,249));scroll.addView(box);
         box.addView(text("DT DEMO / ANDROID",12,teal,true));
         box.addView(text("Market Vision",27,ink,true));
-        box.addView(text("Versão 0.9.1 • diário DEMO e pesquisa • nenhuma ordem na corretora",14,muted,false));
+        box.addView(text("Versão 0.9.2 • teste de clique na IQ Option • nenhuma ordem na corretora",14,muted,false));
+        button(box,"Testar 1 clique na IQ Option (seletor de gráfico)",true,v->startChartProbe());
         button(box,"Diário DEMO IQ Option - saldo e estudo de Gale",true,v->{State.stopIfActive("Diário DEMO");startActivity(new Intent(this,DemoJournalActivity.class));});
         button(box,"Auto Trader DEMO LOCAL - M1 (5, 10 ou 15 min)",true,v->{State.stopIfActive("Laboratório de execução local");startActivity(new Intent(this,ShortDemoActivity.class));});
         button(box,"Compartilhar janela IQ Option - 45 s",true,v->{State.stopIfActive("Nova autorização de janela");startActivity(new Intent(this,ProjectionActivity.class));});
@@ -125,6 +126,20 @@ public final class MainActivity extends Activity {
         }));
         dialog.show();
     }
+    private void startChartProbe(){
+        if(!State.connected){toast("Habilite o serviço DT voluntariamente nas configurações de acessibilidade.");return;}
+        new AlertDialog.Builder(this).setTitle("Autorizar um clique de navegação")
+            .setMessage("Abra antes a IQ Option principal, escolha a conta de prática, gráfico visível e feche menus. O DT abrirá o aplicativo e, por até 15 segundos, tentará uma única vez acionar o seletor de tipo de gráfico identificado. Nenhuma ordem, mudança de saldo, depósito, clique em compra/venda, imagem ou gesto. Não toque durante o teste. Se o contexto não for reconhecido, não haverá clique. Volte ao DT para compartilhar o relatório.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar 1 clique",(d,w)->{
+                Intent i=getPackageManager().getLaunchIntentForPackage(ChartClickProbe.PKG);
+                if(i==null){toast("Aplicativo principal com.iqoption não encontrado.");return;}
+                try{
+                    State.stopIfActive("Novo teste de navegação");stopService(new Intent(this,WindowProjectionService.class));
+                    State.start(ChartClickProbe.PKG,"Não informada");State.chartProbe=new ChartClickProbe(android.os.SystemClock.elapsedRealtime());
+                    State.until=State.began+ChartClickProbe.MAX_MS;refresh();startActivity(i);
+                }catch(Exception e){State.stop("Não foi possível abrir IQ Option");refresh();}
+            }).show();
+    }
     private void start(){
         if(modality.getSelectedItemPosition()==0){toast("Selecione a modalidade que está aberta na IQ Option.");return;}
         if(!consent.isChecked()){toast("Confirme a autorização de leitura.");return;}
@@ -171,7 +186,7 @@ public final class MainActivity extends Activity {
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private void share(){
         if(State.active())State.stop("Observação encerrada para compartilhar");refresh();
-        if(State.snapshots==0&&LiveVision.sessions.isEmpty()){toast("Realize o diagnóstico antes de compartilhar.");return;}
+        if(State.snapshots==0&&LiveVision.sessions.isEmpty()&&State.chartProbe==null){toast("Realize o diagnóstico antes de compartilhar.");return;}
         try{
             android.net.Uri uri=ReportProvider.create(this,State.report());
             Intent send=new Intent(Intent.ACTION_SEND);

@@ -9,6 +9,11 @@ import org.json.*;
 
 final class RecentM1Public {
     private RecentM1Public(){}
+    static final class HttpStatusException extends IOException{
+        final int status;
+        HttpStatusException(int status){super("Fonte pública indisponível (HTTP "+status+"). Nenhuma tentativa alternativa.");this.status=status;}
+        boolean stopAutomatic(){return status==418||status==429||status==401||status==403||status==451;}
+    }
     private static String get(String url,int max)throws IOException{
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cancelado");
         HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();
@@ -16,7 +21,7 @@ final class RecentM1Public {
         c.setRequestProperty("Accept","application/json");c.setRequestProperty("Accept-Encoding","identity");
         try{
             int status=c.getResponseCode();
-            if(status!=200)throw new IOException("Fonte pública indisponível (HTTP "+status+"). Nenhuma tentativa alternativa.");
+            if(status!=200)throw new HttpStatusException(status);
             try(InputStream in=c.getInputStream()){return new String(CandleCsv.bytes(in,max),StandardCharsets.UTF_8);}
         }finally{c.disconnect();}
     }

@@ -1,0 +1,13 @@
+DT 0.9.9 — Coleta automática M1 em primeiro plano
+
+- BTC, ETH e SOL selecionáveis; duração de 5, 15, 30 ou 60 min.
+- Consulta imediata e ciclos aproximadamente a cada minuto; ativos sequenciais, sem sobrepor ciclos nem recuperar ciclos perdidos em rajadas.
+- A duração é da coleta, não da janela retrospectiva: continuam 600 candles por consulta, 360 de aquecimento e até 240 de avaliação em blocos de 5 min.
+- Primeiro lote pode recuperar dados anteriores à sessão; candles repetidos não alteram carteiras ou aprendizado.
+- Lotes confirmados salvos atomicamente por ativo; limites, regras e pesquisa adaptativa mantidos.
+- Contagem por ativo de candles novos, sinais, operações simuladas e erros. O resumo final é guardado localmente; se o processo for morto abruptamente, pode não existir resumo daquela sessão, mas os lotes confirmados ficam salvos.
+- Para ao sair da tela, ao atingir a duração ou ao cancelar. Tela ligada durante a sessão, sem serviços de fundo.
+- Erros temporários não geram tentativas em rajada; restrições HTTP 401/403/418/429/451 interrompem toda a sessão. Falha de armazenamento interrompe a sessão.
+- Exportação única dos últimos relatórios disponíveis dos três ativos e resumo da última sessão encerrada. Mantida exportação individual.
+- Apenas INTERNET. Sem conexão à conta, sem ordens, sem captura de tela, sem modificação da política de risco. Não há validação prospectiva de sinais nesta versão.
+- Botão de atualização preservado; instalar sobre a versão anterior.

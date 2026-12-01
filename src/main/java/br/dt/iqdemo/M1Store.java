@@ -136,10 +136,11 @@ final class M1Store {
             .put("candles_novos",x.count).put("candles_duplicados_ignorados",x.skipped)
             .put("minutos_sem_cobertura",x.gap).put("sha256_csv",r.data.digest)
             .put("carteiras_apos_lote",wallets()).put("diagnostico_lote",batchReport(x));
+        if(full.has("coleta_automatica"))entry.put("coleta_automatica",full.getJSONObject("coleta_automatica"));
         JSONArray newer=new JSONArray();
         for(int i=Math.max(0,history.length()-KEEP+1);i<history.length();i++)newer.put(history.getJSONObject(i));
         newer.put(entry);
-        full.put("app","DT 0.9.8 - Pesquisa M1")
+        full.put("app","DT 0.9.9 - Pesquisa M1")
             .put("diagnostico_lote",batchReport(x)).put("pesquisa_adaptativa_replay",researchReport())
             .put("carteiras_persistentes",wallets()).put("capital_virtual_inicial_por_carteira_usd",10000)
             .put("limite_perda_e_drawdown_acumulado_usd",200)

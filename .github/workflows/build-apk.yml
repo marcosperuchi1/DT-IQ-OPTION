@@ -76,6 +76,8 @@ jobs:
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/M1Research.java" "$main/java/br/dt/iqdemo/M1Ledger.java" "$project/tests/M1LedgerTest.java" "$project/tests/M1ResearchTest.java"
           java -cp "$work/tests" br.dt.iqdemo.M1LedgerTest
           java -cp "$work/tests" br.dt.iqdemo.M1ResearchTest
+          javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/M1AutoSession.java" "$project/tests/M1AutoSessionTest.java"
+          java -cp "$work/tests" br.dt.iqdemo.M1AutoSessionTest
           # Enforce the action boundary: only the local simulator has an action path.
           python3 - <<'PY'
           from pathlib import Path
@@ -228,4 +230,4 @@ jobs:
             oldcode="$(jq -r .versionCode "$old/version.json")"
             [[ "$oldcode" =~ ^[0-9]+$ && "$code" -gt "$oldcode" ]]
           fi
-          gh release create "$tag" DT_IQ_OPTION.apk SHA256SUMS.txt SIGNER_SHA256.txt version.json permissoes.txt --target "$GITHUB_SHA" --title "DT Market Vision $version" --notes "Pesquisa M1 publica; carteiras virtuais persistentes, diagnostico por lote e pesquisa adaptativa retrospectiva. Sem acessibilidade, captura de tela ou ordens na corretora. Instalacao pelo Android com confirmacao. Mantenha Play Protect ativo." --latest
+          gh release create "$tag" DT_IQ_OPTION.apk SHA256SUMS.txt SIGNER_SHA256.txt version.json permissoes.txt --target "$GITHUB_SHA" --title "DT Market Vision $version" --notes "Pesquisa M1 publica; carteiras virtuais persistentes, diagnostico por lote, pesquisa adaptativa retrospectiva e coleta automatica em primeiro plano. Sem acessibilidade, captura de tela ou ordens na corretora. Instalacao pelo Android com confirmacao. Mantenha Play Protect ativo." --latest

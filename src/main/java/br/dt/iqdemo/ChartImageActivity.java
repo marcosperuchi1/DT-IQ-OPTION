@@ -55,6 +55,10 @@ public final class ChartImageActivity extends Activity {
                 Matrix inverse=new Matrix();
                 if(!original.getImageMatrix().invert(inverse)){anchorStatus.setText("Imagem sem escala disponível.");return true;}
                 float[] xy={event.getX()-original.getPaddingLeft(),event.getY()-original.getPaddingTop()};inverse.mapPoints(xy);
+                android.graphics.Rect bounds=original.getDrawable().getBounds();
+                if(bounds.width()<=0||bounds.height()<=0){anchorStatus.setText("Imagem sem escala disponível.");return true;}
+                xy[0]=(xy[0]-bounds.left)*image.getWidth()/bounds.width();
+                xy[1]=(xy[1]-bounds.top)*image.getHeight()/bounds.height();
                 if(xy[0]<0||xy[0]>=image.getWidth()||xy[1]<0||xy[1]>=image.getHeight()){anchorStatus.setText("Toque dentro da imagem.");return true;}
                 marks[pendingMark]=pendingMark<2?xy[1]:xy[0];pendingMark=-1;invalidateCalibration();showMarks();original.performClick();
             }

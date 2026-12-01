@@ -25,7 +25,7 @@ public final class ProjectionActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);State.stopIfActive("Observação encerrada antes de compartilhar janela");
         ScrollView scroll=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(22),dp(48),dp(22),dp(30));scroll.addView(p);
-        text(p,"IQ Option • diagnóstico visual 0.10.2",24);
+        text(p,"IQ Option • diagnóstico visual "+AppVersion.display(),24);
         text(p,"Experimento Android 17 (API 37) ou superior. Deixe a IQ Option na conta de prática, EUR/USD Blitz, velas de 1 minuto, expiração de 1 minuto, orientação horizontal, apenas uma aba aberta e menus fechados. Não use conta real, formulários de depósito, credenciais ou outras telas privadas.",16);
         text(p,"Na caixa do Android escolha exclusivamente a janela da IQ Option indicada abaixo. Se aparecer captura da tela inteira, cancele. Não será solicitado áudio. A janela escolhida pode passar temporariamente pela memória do Android; o DT só lê pixels do recorte em quadros aceitos. Nenhuma gravação de imagem ou envio automático.",15);
         variant=spinner(p,"Aplicativo que será compartilhado",new String[]{"IQ Option (aplicativo principal)","IQ Option (Trading Online)"});

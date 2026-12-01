@@ -45,7 +45,8 @@ public final class RecentM1Activity extends Activity{
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         ScrollView sc=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(20),dp(48),dp(20),dp(28));sc.addView(p);
-        text(p,"DT 0.10.1",28);
+        text(p,"DT "+AppVersion.display(),28);
+        text(p,"Versão lida diretamente do Android • "+getPackageName(),13);
         updates=button(p,"Baixar versão mais recente (navegador)",v->openRelease());
         text(p,"IQ Option • diagnóstico de leitura",18);
         iqVisual=button(p,"Diagnosticar gráfico da conta de prática",v->{if(worker==null&&auto==null)startActivity(new Intent(this,IqVisualActivity.class));});
@@ -92,9 +93,8 @@ public final class RecentM1Activity extends Activity{
         if(worker!=null||auto!=null)return;
         final String base="https://github.com/marcosperuchi1/DT-IQ-OPTION/releases/latest";
         new AlertDialog.Builder(this).setTitle("Atualizações do DT")
-            .setMessage("Versão instalada: 0.10.1. O navegador abrirá a distribuição oficial no GitHub. Confira a versão publicada e instale sobre o DT existente, sem desinstalá-lo, para preservar os históricos. O Android solicitará confirmação da instalação.")
-            .setPositiveButton("Baixar APK",(d,w)->openReleaseUrl(base+"/download/DT_IQ_OPTION.apk"))
-            .setNeutralButton("Ver versões",(d,w)->openReleaseUrl(base))
+            .setMessage("Versão instalada: "+AppVersion.display()+". O navegador abrirá a distribuição oficial no GitHub. Confira a versão publicada e instale sobre o DT existente, sem desinstalá-lo, para preservar os históricos. O Android solicitará confirmação da instalação.")
+            .setPositiveButton("Abrir versão publicada",(d,w)->openReleaseUrl(base))
             .setNegativeButton("Cancelar",null).show();
     }
     private void openReleaseUrl(String url){
@@ -382,7 +382,7 @@ public final class RecentM1Activity extends Activity{
                     }catch(Exception e){item.put("estado","historico_indisponivel");}
                     reports.put(item);
                 }
-                JSONObject bundle=new JSONObject().put("app","DT 0.10.1 - Pesquisa M1").put("tipo","diagnostico_multiativo")
+                JSONObject bundle=new JSONObject().put("app","DT "+AppVersion.name()+" - Pesquisa M1").put("tipo","diagnostico_multiativo")
                     .put("exportado_utc",Instant.now().toString()).put("ordens_enviadas_corretora",0)
                     .put("ultima_sessao_automatica_encerrada",session.isEmpty()?JSONObject.NULL:new JSONObject(session))
                     .put("ativos",reports).put("nota","Último relatório completo por ativo e respectivos resumos de até 100 lotes; não contém todos os candles históricos de todos os lotes. Sessão abruptamente encerrada pelo sistema pode não ter resumo final.");
@@ -401,7 +401,7 @@ public final class RecentM1Activity extends Activity{
     }
     private static String usd(double cents){return String.format(new Locale("pt","BR"),"US$ %,.2f",cents/100.0);}
     private static JSONObject json(RecentM1.Result r)throws JSONException{
-        JSONObject j=new JSONObject().put("app","DT 0.10.1 - Pesquisa M1").put("motor",RecentM1.VERSION).put("motor_sinais",ShortDemo.VERSION)
+        JSONObject j=new JSONObject().put("app","DT "+AppVersion.name()+" - Pesquisa M1").put("motor",RecentM1.VERSION).put("motor_sinais",ShortDemo.VERSION)
           .put("origem","BINANCE_SPOT_DADOS_PUBLICOS_REPLAY_ENCERRADO").put("ativo",r.data.symbol).put("fonte",RecentM1.url(r.data.symbol,r.data.serverMs))
           .put("horario_fonte_utc",Instant.ofEpochMilli(r.data.serverMs).toString()).put("relatorio_utc",Instant.now().toString())
           .put("inicio_amostra_utc",r.data.series.rows.get(0).time.toString()).put("inicio_avaliacao_utc",r.data.series.rows.get(RecentM1.WARMUP).time.toString()).put("fim_exclusivo_utc",Instant.ofEpochMilli(r.data.end).toString())

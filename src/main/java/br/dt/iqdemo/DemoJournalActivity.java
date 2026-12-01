@@ -35,7 +35,7 @@ public final class DemoJournalActivity extends Activity {
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);State.stopIfActive("Diário DEMO local");stopService(new Intent(this,WindowProjectionService.class));
         ScrollView scroll=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(20),dp(48),dp(20),dp(28));scroll.addView(p);
-        text(p,"DT 0.9.1 • Diário DEMO IQ Option",24);
+        text(p,"DT "+AppVersion.display()+" • Diário DEMO IQ Option",24);
         text(p,"Registre operações fictícias já liquidadas na conta de prática da corretora, em USD. O DT não lê o saldo automaticamente, não envia ordens e não dá sinais com dados não verificados. Os valores são informados por você; não são autenticados pela corretora.",15);
         onlyDemo=new CheckBox(this);onlyDemo.setText("Confirmo que os valores que vou registrar são exclusivamente da conta de prática, em dólares virtuais. Sem saldo real, torneio ou recarga durante o período.");p.addView(onlyDemo);
         initial=field(p,"Saldo DEMO inicial exibido (USD)", "10000",true);
@@ -156,7 +156,7 @@ public final class DemoJournalActivity extends Activity {
         }return map;
     }
     private JSONObject report()throws JSONException{
-        JSONObject j=new JSONObject().put("app","DT 0.9.1 - Diário DEMO IQ Option").put("origem","RESULTADOS_DEMO_DECLARADOS_MANUALMENTE_NAO_VERIFICADOS")
+        JSONObject j=new JSONObject().put("app","DT "+AppVersion.name()+" - Diário DEMO IQ Option").put("origem","RESULTADOS_DEMO_DECLARADOS_MANUALMENTE_NAO_VERIFICADOS")
             .put("conta_demo_autenticada",false).put("ordens_enviadas_corretora",0).put("saldo_consultado_automaticamente",false).put("sessoes",sessions)
             .put("nota","Sessões separadas, não somar saldos. Conciliação aritmética dos valores declarados não comprova autenticidade. Horários são do registro, não da execução. Sem aprendizado online, sinais, seleção automática, recarga ou cliques externos.")
             .put("nota_estudo","G0/G1/G2 são contrafactuais locais apenas sobre sinais dos resultados registrados, agrupados por ativo, modalidade e estratégia em ordem de registro. Modelo fixo hipotético: 10.000 USD iniciais, 80% payout, 24,75 de aposta + 0,25 de custo, fator de 2 após perda, reset após acerto, empate ou limite de Gales. Limite de perda e drawdown 200 USD. Se próxima perda possível exceder limite, interrompe a variante; não força entrada. Não equivale aos valores reais da corretora, não aumenta taxa de acerto, não recomenda aumentar apostas.")

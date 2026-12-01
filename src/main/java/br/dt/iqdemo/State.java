@@ -113,7 +113,8 @@ final class State {
         active();
         JSONObject j=new JSONObject();
         try{
-            j.put("app","DT 0.10.2 - IQ Option diagnóstico somente leitura");
+            j.put("app","DT "+AppVersion.name()+" - IQ Option diagnóstico somente leitura");
+            j.put("versao_instalada",AppVersion.name());j.put("codigo_versao_instalada",AppVersion.code());
             j.put("origem","IQ_OPTION_JANELA_SELECIONADA_DIAGNOSTICO_VISUAL");j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status);j.put("servico_conectado",connected);
             j.put("modalidade_declarada_usuario",modality);

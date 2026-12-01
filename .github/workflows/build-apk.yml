@@ -108,13 +108,20 @@ jobs:
           PY
           unzip -t "$work/aligned.apk"
           cp "$work/aligned.apk" "$RUNNER_TEMP/dt-unsigned.apk"
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET, json, re, os
+          "$bt/aapt2" dump badging "$work/aligned.apk" > "$work/badging.txt"
+          python3 - "$work/badging.txt" <<'PY'
+          import xml.etree.ElementTree as ET, json, re, os, sys
+          from pathlib import Path
           a = ET.parse("src/main/AndroidManifest.xml").getroot().attrib
           ns = "{http://schemas.android.com/apk/res/android}"
           name, code = a[ns+"versionName"], int(a[ns+"versionCode"])
           assert re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?", name) and code > 0
           assert a["package"] == "br.dt.iqdemo"
+          badging = Path(sys.argv[1]).read_text()
+          package_line = next(line for line in badging.splitlines() if line.startswith("package:"))
+          actual = dict(re.findall(r"([A-Za-z][A-Za-z0-9]*)='([^']*)'", package_line))
+          assert (actual.get("name"), actual.get("versionName"), actual.get("versionCode")) == (a["package"], name, str(code)), "Metadados do APK divergentes"
+          print("APK verificado:", actual["name"], actual["versionName"], actual["versionCode"])
           with open("dist/version.json","w") as f:
               json.dump({"versionName":name,"versionCode":code,"packageName":a["package"],"commit":os.environ["GITHUB_SHA"]}, f)
           PY
@@ -229,4 +236,7 @@ jobs:
             oldcode="$(jq -r .versionCode "$old/version.json")"
             [[ "$oldcode" =~ ^[0-9]+$ && "$code" -gt "$oldcode" ]]
           fi
-          gh release create "$tag" DT_IQ_OPTION.apk SHA256SUMS.txt SIGNER_SHA256.txt version.json permissoes.txt --target "$GITHUB_SHA" --title "DT Market Vision $version" --notes "Pesquisa M1 publica; carteiras virtuais persistentes, diagnostico por lote, pesquisa adaptativa retrospectiva e coleta automatica em primeiro plano. Diagnostico IQ Option de leitura voluntaria, com compartilhamento autorizado apenas de aplicativo no Android 17; sem gestos, cliques, gravacao de imagem ou ordens. Instalacao pelo Android com confirmacao. Mantenha Play Protect ativo." --latest
+          cp DT_IQ_OPTION.apk "DT_IQ_OPTION-$version.apk"
+          sha256sum "DT_IQ_OPTION-$version.apk" >> SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$tag" DT_IQ_OPTION.apk "DT_IQ_OPTION-$version.apk" SHA256SUMS.txt SIGNER_SHA256.txt version.json permissoes.txt --target "$GITHUB_SHA" --title "DT Market Vision $version" --notes "Pesquisa M1 publica; carteiras virtuais persistentes, diagnostico por lote, pesquisa adaptativa retrospectiva e coleta automatica em primeiro plano. Diagnostico IQ Option de leitura voluntaria, com compartilhamento autorizado apenas de aplicativo no Android 17; sem gestos, cliques, gravacao de imagem ou ordens. Instalacao pelo Android com confirmacao. Mantenha Play Protect ativo." --latest

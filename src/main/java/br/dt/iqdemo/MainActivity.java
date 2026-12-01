@@ -30,7 +30,7 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(52),dp(22),dp(34));box.setBackgroundColor(Color.rgb(245,248,249));scroll.addView(box);
         box.addView(text("DT DEMO / ANDROID",12,teal,true));
         box.addView(text("Market Vision",27,ink,true));
-        box.addView(text("Versão 0.9.5 • pesquisa M1 recente e diagnóstico • nenhuma ordem na corretora",14,muted,false));
+        box.addView(text("Versão "+AppVersion.display()+" • pesquisa M1 recente e diagnóstico • nenhuma ordem na corretora",14,muted,false));
         button(box,"Pesquisa M1 recente - 8 estratégias e G0/G1/G2",true,v->{State.stopIfActive("Pesquisa M1");startActivity(new Intent(this,RecentM1Activity.class));});
         button(box,"Diagnóstico de controles IQ Option - somente leitura",false,v->startChartProbe());
         button(box,"Diário DEMO IQ Option - saldo e estudo de Gale",true,v->{State.stopIfActive("Diário DEMO");startActivity(new Intent(this,DemoJournalActivity.class));});

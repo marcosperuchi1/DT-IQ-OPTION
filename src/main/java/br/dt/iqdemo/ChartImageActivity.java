@@ -38,7 +38,7 @@ public final class ChartImageActivity extends Activity {
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);State.stopIfActive("Observação encerrada antes do laboratório visual");
         ScrollView scroll=new ScrollView(this);LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(20),dp(42),dp(20),dp(30));scroll.addView(box);
-        box.addView(text("Laboratório visual • V0.8.4",24));
+        box.addView(text("Laboratório visual • "+AppVersion.display(),24));
         box.addView(text("Escolha um print que você obteve normalmente, já recortado para mostrar o gráfico sem saldo, conta, nome ou dados pessoais. Apenas processamento local. Se a captura original estiver bloqueada, respeite o bloqueio. Este laboratório não acessa a tela da corretora.",15));
         button(box,"Escolher print do gráfico",v->pick());
         box.addView(text("Calibração opcional: selecione um marcador e toque na linha correspondente do gráfico (não no texto).",14));
@@ -202,7 +202,7 @@ public final class ChartImageActivity extends Activity {
                 for(int x=0;x<w;x++)p[y*w+x]=row[x*cw/w];
             }
             ChartPixels.Result result=ChartPixels.analyze(p,w,h);
-            JSONObject j=new JSONObject();j.put("app","DT 0.8.4 - Laboratório visual");j.put("origem","IMAGEM_LOCAL_SELECIONADA_NAO_VERIFICADA");
+            JSONObject j=new JSONObject();j.put("app","DT "+AppVersion.name()+" - Laboratório visual");j.put("origem","IMAGEM_LOCAL_SELECIONADA_NAO_VERIFICADA");
             j.put("nota","Reconhecimento geométrico experimental. O ativo, o horário, a conta e a escala não foram verificados. Componentes podem ser indicadores ou controles. Não são preços OHLC. Não executa backtest ou ordens.");
             j.put("precos_confirmados",false);j.put("ohlc_confirmados",false);j.put("conta_demo_confirmada",false);j.put("ordens_enviadas",0);j.put("imagens_exportadas",0);
             j.put("largura_imagem_decodificada",width);j.put("altura_imagem_decodificada",height);j.put("regiao_percentual_ltrb",new JSONArray(new int[]{l,t,r,b}));

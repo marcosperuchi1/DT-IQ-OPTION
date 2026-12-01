@@ -40,7 +40,7 @@ public final class ShortDemoActivity extends Activity {
         super.onCreate(saved);State.stopIfActive("Encerrado para laboratório de execução local");stopService(new Intent(this,WindowProjectionService.class));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         ScrollView scroll=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(20),dp(48),dp(20),dp(28));scroll.addView(p);
-        banner=label(p,"DT 0.9 • DEMO LOCAL • SEM CORRETORA",21);
+        banner=label(p,"DT "+AppVersion.display()+" • DEMO LOCAL • SEM CORRETORA",21);
         text(p,"Sessões curtas em M1. Replay offline, não são cotações ao vivo. Compra e venda são cliques Android nos controles abaixo, nunca na IQ Option. Saldo virtual independente de US$ 10.000 por estratégia. Este modelo direcional de um minuto usa payout e custos hipotéticos, não replica Forex ou Digital da corretora.",15);
         data=spinner(p,"Fonte dos candles",new String[]{"FXCM 2020 (amostra histórica verificada)","Dados artificiais (teste técnico)"},0);
         market=spinner(p,"Ativo histórico",FxcmSample.ASSETS,0);
@@ -196,7 +196,7 @@ public final class ShortDemoActivity extends Activity {
     }
     private JSONObject json()throws JSONException{
         JSONObject j=new JSONObject();
-        j.put("app","DT 0.9 - Auto Trader DEMO LOCAL");j.put("motor",ShortDemo.VERSION);j.put("origem",source);j.put("ativo",asset);
+        j.put("app","DT "+AppVersion.name()+" - Auto Trader DEMO LOCAL");j.put("motor",ShortDemo.VERSION);j.put("origem",source);j.put("ativo",asset);
         j.put("inicio_teste_utc",started);j.put("duracao_real_ms",SystemClock.elapsedRealtime()-begun);j.put("estado",reason);
         j.put("conta_iq_option_verificada",false);j.put("ordens_enviadas_corretora",0);j.put("saldo_corretora_consultado",false);
         j.put("tempo_real_mercado",false);j.put("cliques_android_solicitados_local",clickRequests);j.put("cliques_android_aceitos_local",clickAccepted);j.put("cliques_confirmados_pelo_controle_local",clickConfirmed);j.put("interacoes_fora_da_solicitacao_rejeitadas",manualRejected);

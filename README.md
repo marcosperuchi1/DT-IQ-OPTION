@@ -1,5 +1,11 @@
 # DT-IQ-OPTION
 
+## Versão 0.10.3 — Identificação da instalação
+
+A tela principal, diagnóstico visual e relatórios novos leem a versão instalada do PackageManager do Android. O código de versão aparece na interface; 0.10.3 corresponde ao código 27. O build compara o manifesto compilado do APK com o manifesto-fonte. Releases novas incluem APK de nome versionado para evitar confusão com downloads anteriores, mantendo o nome permanente para compatibilidade. A instalação é confirmada pelo Android, sobre a versão anterior, sem desinstalar. O diagnóstico de 180 s da 0.10.2 permanece somente leitura, com até oito quadros, sem novas permissões, ordens ou redução dos bloqueios de privacidade.
+
+Os tópicos abaixo registram etapas históricas do desenvolvimento.
+
 ## DT IQ Option Android 0.5 — Strategy Engine
 
 Protótipo somente leitura. Não envia ordens, não comprova que a conta demo está selecionada e não possui permissão INTERNET. Não é certificado pela IQ Option. O acesso aos controles é temporário, voluntário e limitado aos pacotes autorizados. Nenhum texto bruto, valor de saldo, senha, imagem ou coordenada é exportado. Apenas valores de mercado reconhecidos por regras restritas podem ser registrados, e somente em capturas com rótulo candidato de prática no campo balanceType. Isso não autentica a conta.

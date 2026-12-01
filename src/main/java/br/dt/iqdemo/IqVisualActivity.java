@@ -23,7 +23,7 @@ public final class IqVisualActivity extends Activity {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         ScrollView sc=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(20),dp(45),dp(20),dp(28));sc.addView(p);
-        text(p,"DT 0.10.2 • IQ Option",25);
+        text(p,"DT "+AppVersion.display()+" • IQ Option",25);
         text(p,"Diagnóstico de leitura • EUR/USD Blitz • até 180 segundos",18);
         text(p,"Abra a conta de prática, gráfico horizontal, uma aba, velas e expiração de 1 minuto. Feche menus e tendências. Não abra depósitos ou conta real durante o teste. O DT não clica, não envia ordens e não armazena imagens.",15);
         text(p,"O serviço de leitura reconhece somente rótulos de contexto durante a sessão. Nenhuma ação de acessibilidade está habilitada pelo DT. O compartilhamento visual requer uma segunda autorização do Android para cada teste, sem captura de tela inteira.",14);

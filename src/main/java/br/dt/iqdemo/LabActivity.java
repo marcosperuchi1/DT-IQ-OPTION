@@ -127,7 +127,7 @@ public final class LabActivity extends Activity {
         }
     }
     private JSONObject base(String source,String symbol,String mod) throws JSONException{
-        JSONObject j=new JSONObject();j.put("app","DT 0.5 - Laboratório offline");j.put("origem",source);
+        JSONObject j=new JSONObject();j.put("app","DT "+AppVersion.name()+" - Laboratório offline");j.put("origem",source);
         j.put("ativo_declarado",symbol);j.put("modalidade_declarada",mod);j.put("dados_corretora_verificados",false);
         j.put("conta_demo_confirmada",false);j.put("ordens_enviadas",0);return j;
     }

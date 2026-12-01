@@ -1,16 +1,14 @@
 # DT-IQ-OPTION
 
-## DT IQ Option Android 0.2 — Market Vision
+## DT IQ Option Android 0.3 — Market Vision
 
 Protótipo somente leitura. Não envia ordens, não comprova que a conta demo está selecionada e não possui permissão INTERNET. Não é certificado pela IQ Option. O acesso aos controles é temporário, voluntário e limitado aos pacotes autorizados. Nenhum texto bruto, valor de saldo, senha, imagem ou coordenada é exportado. Apenas valores de mercado reconhecidos por regras restritas podem ser registrados, e somente em capturas com rótulo candidato de prática no campo balanceType. Isso não autentica a conta.
 
-## Compilar no GitHub Actions
+## Compilação e distribuição assinada
 
-1. Na aba Actions, abra **Compilar DT IQ Option APK**. Uma compilação é iniciada por alterações nos arquivos do projeto na branch main. Também é possível usar **Run workflow** para iniciar manualmente.
-2. Quando a execução estiver verde, baixe o artefato **DT_IQ_OPTION_ANDROID_0_2_MARKET_VISION** em Artifacts.
-3. Extraia o ZIP: ele contém o APK, SHA256SUMS.txt e permissoes.txt. O artefato expira em 14 dias.
-4. A assinatura é descartável, criada no runner para teste. Uma nova compilação usa uma chave diferente; não é possível atualizar por cima de uma instalação anterior com assinatura diferente.
-5. Instale somente se confiar no código e o Android permitir. Não contorne as proteções do aparelho. O GitHub Actions está sujeito às regras, limites e possíveis custos do seu plano.
+O workflow testa e compila automaticamente em main. Sem os três secrets de assinatura permanente, disponibiliza apenas a validação, sem APK instalável. Não usa mais chaves descartáveis. Após a configuração dos secrets, execute o workflow uma vez em main. Builds seguintes com versionName e versionCode incrementados publicam automaticamente em Releases, sem sobrescrever versão existente. A publicação compara o certificado com a versão anterior. O endereço permanente será https://github.com/marcosperuchi1/DT-IQ-OPTION/releases/latest/download/DT_IQ_OPTION.apk . O DT abre esse endereço pelo navegador, sem INTERNET e sem instalar sozinho. Download em segundo plano não está implementado. O repositório é público: releases também são públicas.
+
+Secrets necessários: DT_SIGNING_P12_B64 (PKCS#12 em Base64, gerado fora do repositório), DT_SIGNING_PASSWORD (senha do PKCS#12), DT_SIGNING_CERT_SHA256 (SHA-256 do certificado público). Gere a chave em ambiente sob seu controle, conserve backup privado e nunca cole os valores em chats, arquivos do repositório, issues ou logs. As três entradas ficam em Settings > Secrets and variables > Actions > New repository secret. A chave precisa ter validade longa e um único certificado de assinatura. Use sempre a mesma chave. Não desative proteções do Android.
 
 ## Diagnóstico no Android
 
@@ -30,3 +28,9 @@ Os testes Java de rótulos não substituem a verificação em um aparelho real. 
 - Os campos de ativo, modalidade, retorno percentual, expiração, cotação e OHLC são somente candidatos de interface: ID semântico e formato restrito. Um número não é verificação de preço, nem os quatro campos OHLC demonstram que correspondem ao mesmo candle. Nenhuma reconstrução do gráfico ou captura de tela.
 - Amostras de mercado são limitadas por sessão, com tempo relativo. Sem ordens, ações de acessibilidade, internet ou credenciais. Se a plataforma não expuser os dados, o relatório indicará a ausência; não há tentativa de contornar restrições da plataforma.
 - A compilação testa os classificadores Java e os IDs de compartilhamento; não substitui teste em aparelho real. Mantenha Play Protect ativo.
+
+## Market Vision 0.3
+
+- Notificação nativa com contador regressivo e progresso de 45 segundos; canal silencioso durante a leitura e canal configurável de conclusão. Requer autorização de notificações em Android 13+. Não usa sobreposição nem abre a tela automaticamente. O usuário pode acompanhar no painel de notificações. Voltar ao DT encerra a sessão.
+- Registra o estado selecionado do ativo e modalidade, sem inferir seleção pelo nome. Detecta lista de ativos visível pelos IDs observados. Compara modalidade declarada com candidatos visíveis e selecionados; divergência ou ambiguidade impede exportação de valores não categóricos. Sem dados de preço verificados, sem ordens.
+- O contador é baseado no relógio monotônico; o JSON registra a duração observada. Testes de classificação não validam o funcionamento no aparelho.

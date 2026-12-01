@@ -35,6 +35,7 @@ final class Vision {
         String n=resourceName(id,pkg);
         if(n.equals("balancetype"))return ACCOUNT;
         if(n.equals("balance"))return BALANCE;
+        if(n.equals("assetslist")||n.equals("contentassets")||n.equals("categorieslist"))return "LISTA_ATIVOS";
         if(n.matches(".*(?:balance|account|login|signin|logout|splash|password|passwd|senha|credential|token|secret|email|phone|mobile|cpf|profile|user|wallet|deposit|withdraw|payment|fund|bank|address|customer|personal|birth|document|verification|sessionid|pin|otp|kyc).*"))return OMIT;
         if(n.matches("(?:asset|assetname|assettitle|assetsymbol|selectedasset|currentasset|instrument|instrumentname|instrumenttitle|instrumentsymbol|ticker|tickersymbol|symbol|currencypair|pairname|activetitle|activeasset|activeinstrument|marketname|tradename)"))return "ATIVO";
         if(n.matches("(?:markettype|tradetype|optiontype|instrumenttype|assettype|tradingmode|modality|producttype|tradingtype)"))return "MODALIDADE";

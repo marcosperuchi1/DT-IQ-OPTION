@@ -6,7 +6,10 @@ import java.util.*;
 
 final class State {
     static boolean connected;
-    static long until, began;
+    static long until, began, ended;
+    static final long SESSION_MS=45000L;
+    static String lastSelection="NAO_IDENTIFICADA", lastAsset="", lastMode="";
+    static int selectionMatch,selectionMismatch,selectionUnknown,menuFrames,marketBlocked;
     static String target="", modality="Não informada", lastAccount=Vision.UNKNOWN;
     static int snapshots,missing,visibleNodes,ignoredSensitive,privateScreens,limitedFrames,
             demoFrames,realFrames,ambiguousFrames,unknownFrames,discardedInventory,discardedSamples;
@@ -21,24 +24,26 @@ final class State {
         if(!Labels.allowed(pkg)||!connected)throw new IllegalStateException("Serviço ou aplicativo indisponível");
         reset();target=pkg;
         modality=Arrays.asList("Digital","Blitz","Forex","Commodities","Perpétuo").contains(selectedMode)?selectedMode:"Não informada";
-        began=SystemClock.elapsedRealtime();until=began+45000L;status="Observação autorizada por até 45 segundos";
+        began=SystemClock.elapsedRealtime();until=began+SESSION_MS;status="Observação autorizada por até 45 segundos";
     }
     private static void reset(){
-        until=began=0;target="";modality="Não informada";lastAccount=Vision.UNKNOWN;
+        until=began=ended=0;lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";selectionMatch=selectionMismatch=selectionUnknown=menuFrames=marketBlocked=0;target="";modality="Não informada";lastAccount=Vision.UNKNOWN;
         snapshots=missing=visibleNodes=ignoredSensitive=privateScreens=limitedFrames=0;
         demoFrames=realFrames=ambiguousFrames=unknownFrames=discardedInventory=discardedSamples=0;
         inventory.clear();found.clear();samples=new JSONArray();valueCounts.clear();
     }
     static synchronized boolean active(){
-        if(until>0&&SystemClock.elapsedRealtime()>=until){until=0;status="Janela de observação encerrada";}
+        if(until>0&&SystemClock.elapsedRealtime()>=until){ended=until;until=0;status="Janela de observação encerrada";}
         return connected&&until>0;
     }
-    static synchronized void stop(String why){until=0;status=why;}
+    static synchronized void stop(String why){if(until>0)ended=Math.min(until,SystemClock.elapsedRealtime());until=0;status=why;}
+    static synchronized long remainingMs(){return active()?Math.max(0,until-SystemClock.elapsedRealtime()):0;}
+    static synchronized long elapsedMs(){active();return began==0?0:Math.max(0,Math.min(SESSION_MS,(until>0?SystemClock.elapsedRealtime():ended)-began));}
     static synchronized void stopIfActive(String why){if(active())stop(why);}
     static synchronized void clear(){reset();status="Relatório apagado";}
     static synchronized void frame(String account, int nodes, int sensitive, boolean truncated,
             LinkedHashMap<String,JSONObject> structure,LinkedHashMap<String,JSONObject> candidates,
-            LinkedHashMap<String,JSONObject> values) throws JSONException {
+            LinkedHashMap<String,JSONObject> values, boolean assetMenu) throws JSONException {
         if(!active())return;
         snapshots++;visibleNodes=Math.max(visibleNodes,nodes);ignoredSensitive+=sensitive;
         if(truncated)limitedFrames++;
@@ -55,19 +60,40 @@ final class State {
         for(Map.Entry<String,JSONObject> e:candidates.entrySet()){
             if(!found.containsKey(e.getKey())&&found.size()<MAX_ITEMS)found.put(e.getKey(),e.getValue());
         }
+        if(Vision.DEMO.equals(account)&&!truncated){
+            if(assetMenu)menuFrames++;
+            Set<String> assets=new HashSet<>(), modes=new HashSet<>(), visibleModes=new HashSet<>();
+            for(JSONObject v:values.values()){
+                String role=v.getString("campo"), value=v.getString("valor_exibido");
+                if("MODALIDADE".equals(role))visibleModes.add(value);
+                if(v.optBoolean("selecionado")){
+                    if("ATIVO".equals(role))assets.add(value);
+                    if("MODALIDADE".equals(role))modes.add(value);
+                }
+            }
+            lastAsset=Selection.unique(assets);
+            lastMode=Selection.unique(modes);
+            lastSelection=Selection.status(modality,assets,modes,visibleModes,assetMenu);
+            if("COMPATIVEL_CANDIDATA".equals(lastSelection))selectionMatch++;
+            else if("DIVERGENTE".equals(lastSelection))selectionMismatch++;
+            else selectionUnknown++;
+        }else{lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";}
         if(Vision.DEMO.equals(account)&&!truncated&&!values.isEmpty()){
             if(samples.length()>=MAX_SAMPLES){discardedSamples++;return;}
             JSONArray list=new JSONArray();int k=0;
             for(JSONObject v:values.values()){
+                String role=v.getString("campo");
+                if(!"ATIVO".equals(role)&&!"MODALIDADE".equals(role)&&!"COMPATIVEL_CANDIDATA".equals(lastSelection)){marketBlocked++;continue;}
                 if(k++>=MAX_VALUES){discardedSamples++;continue;}
                 list.put(v);
-                String role=v.getString("campo");
                 valueCounts.put(role,valueCounts.getOrDefault(role,0)+1);
             }
             JSONObject sample=new JSONObject();
             sample.put("captura",snapshots);
             sample.put("ms_desde_inicio",SystemClock.elapsedRealtime()-began);
             sample.put("tipo_conta",Vision.DEMO);
+            sample.put("validacao_selecao",lastSelection);sample.put("lista_ativos_visivel",assetMenu);
+            sample.put("ativo_selecionado_candidato",lastAsset);sample.put("modalidade_selecionada_candidata",lastMode);
             sample.put("campos",list);samples.put(sample);
         }
     }
@@ -76,16 +102,26 @@ final class State {
         return "Capturas válidas: "+snapshots+" | elementos distintos: "+inventory.size()
                 +"\nIndicação de prática: "+demoFrames+" | indefinidas: "+unknownFrames
                 +"\nCampos de mercado reconhecidos: "+valueCounts.size()
+                +"\nValidação de modalidade: "+lastSelection+" | ativo: "+(lastAsset.isEmpty()?"indefinido":lastAsset)
                 +"\nConta demo confirmada: NÃO | Ordens: 0";
     }
     static synchronized String report(){
         active();
         JSONObject j=new JSONObject();
         try{
-            j.put("app","DT Demo Android 0.2 - Market Vision somente leitura");
+            j.put("app","DT Demo Android 0.3 - Market Vision somente leitura");
             j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status);j.put("servico_conectado",connected);
             j.put("modalidade_declarada_usuario",modality);
+            j.put("duracao_ms",elapsedMs());j.put("limite_ms",SESSION_MS);
+            JSONObject sel=new JSONObject();
+            sel.put("ultima_validacao",lastSelection);sel.put("ativo_selecionado_candidato",lastAsset);
+            sel.put("modalidade_selecionada_candidata",lastMode);
+            sel.put("capturas_compativeis",selectionMatch);sel.put("capturas_divergentes",selectionMismatch);
+            sel.put("capturas_indefinidas_ou_menu",selectionUnknown);sel.put("capturas_lista_ativos",menuFrames);
+            sel.put("valores_numericos_bloqueados",marketBlocked);
+            sel.put("nota","Seleção visual candidata, não autenticação. Valores de mercado não categóricos só são exportados quando há uma seleção única compatível e lista de ativos fechada.");
+            j.put("validacao_modalidade",sel);
             j.put("capturas_validas",snapshots);j.put("capturas_sem_raiz_alvo",missing);
             j.put("max_nos_visiveis",visibleNodes);j.put("nos_sensiveis_ignorados",ignoredSensitive);
             j.put("telas_sensiveis_bloqueadas",privateScreens);j.put("capturas_truncadas",limitedFrames);

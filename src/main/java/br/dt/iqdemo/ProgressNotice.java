@@ -1,0 +1,56 @@
+package br.dt.iqdemo;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+
+final class ProgressNotice {
+    private static final int RUN=301,DONE=302;
+    private static final String QUIET="dt_observation_progress",FINISH="dt_observation_complete";
+    private final Context context;
+    private final NotificationManager nm;
+    private long observed=0;
+    private int lastSecond=-1;
+    ProgressNotice(Context c){
+        context=c;nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if(nm!=null){
+            NotificationChannel progress=new NotificationChannel(QUIET,"DT - Contador",NotificationManager.IMPORTANCE_LOW);
+            progress.setSound(null,null);progress.enableVibration(false);nm.createNotificationChannel(progress);
+            NotificationChannel finish=new NotificationChannel(FINISH,"DT - Conclusão do diagnóstico",NotificationManager.IMPORTANCE_DEFAULT);
+            finish.enableVibration(true);nm.createNotificationChannel(finish);
+        }
+    }
+    private boolean permitted(){
+        return nm!=null&&nm.areNotificationsEnabled()&&(Build.VERSION.SDK_INT<33||context.checkSelfPermission("android.permission.POST_NOTIFICATIONS")==android.content.pm.PackageManager.PERMISSION_GRANTED);
+    }
+    private Notification.Builder base(String channel){
+        Intent i=new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent p=PendingIntent.getActivity(context,0,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(context,channel).setSmallIcon(android.R.drawable.ic_menu_info_details)
+            .setContentIntent(p).setVisibility(Notification.VISIBILITY_PRIVATE);
+    }
+    void tick(){
+        long remaining=State.remainingMs();
+        if(remaining>0){
+            if(observed!=State.began){observed=State.began;lastSecond=-1;if(nm!=null)nm.cancel(DONE);}
+            int seconds=(int)((remaining+999)/1000);
+            if(!permitted()||seconds==lastSecond)return;
+            lastSecond=seconds;
+            try{
+                nm.notify(RUN,base(QUIET).setContentTitle("DT Market Vision - "+seconds+" s restantes")
+                    .setContentText("Somente leitura • "+State.snapshots+" capturas • Toque para voltar e encerrar")
+                    .setWhen(System.currentTimeMillis()+remaining).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+                    .setProgress(45,45-seconds,false).setOngoing(true).setOnlyAlertOnce(true).build());
+            }catch(RuntimeException ignored){}
+        }else if(observed!=0){
+            observed=0;lastSecond=-1;if(nm!=null)nm.cancel(RUN);
+            if(permitted())try{
+                nm.notify(DONE,base(FINISH).setContentTitle("DT - Observação encerrada")
+                    .setContentText(State.status+" • "+State.snapshots+" capturas").setAutoCancel(true).build());
+            }catch(RuntimeException ignored){}
+        }
+    }
+}

@@ -14,6 +14,8 @@ permissions:
 
 jobs:
   build:
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -45,6 +47,8 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.ReportIdTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/Labels.java" "$main/java/br/dt/iqdemo/Vision.java" "$project/tests/VisionTest.java"
           java -cp "$work/tests" br.dt.iqdemo.VisionTest
+          javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/Labels.java" "$main/java/br/dt/iqdemo/Selection.java" "$project/tests/SelectionTest.java"
+          java -cp "$work/tests" br.dt.iqdemo.SelectionTest
           "$bt/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
           "$bt/aapt2" link -I "$jar" --manifest "$main/AndroidManifest.xml" -o "$work/resources.apk" "$work/resources.zip"
           mapfile -d '' sources < <(find "$main/java" -name '*.java' -print0 | sort -z)
@@ -54,27 +58,122 @@ jobs:
           cp "$work/resources.apk" "$work/unsigned.apk"
           zip -q -j "$work/unsigned.apk" "$work/dex/"classes*.dex
           "$bt/zipalign" -f 4 "$work/unsigned.apk" "$work/aligned.apk"
-          # Chave descartavel de teste, criada no runner e nunca publicada.
-          pw="$(openssl rand -hex 24)"
-          keytool -genkeypair -keystore "$work/test.jks" -storepass "$pw" -keypass "$pw" -alias dt-test -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=DT Demo Test' -storetype JKS
-          apk="$GITHUB_WORKSPACE/dist/DT_IQ_OPTION_ANDROID_0_2_MARKET_VISION.apk"
-          "$bt/apksigner" sign --ks "$work/test.jks" --ks-pass "pass:$pw" --key-pass "pass:$pw" --v4-signing-enabled false --out "$apk" "$work/aligned.apk"
-          "$bt/apksigner" verify --verbose --print-certs "$apk"
-          "$bt/zipalign" -c 4 "$apk"
-          "$bt/aapt2" dump permissions "$apk" | tee "$GITHUB_WORKSPACE/dist/permissoes.txt"
-          if grep -q 'android.permission.INTERNET' "$GITHUB_WORKSPACE/dist/permissoes.txt"; then
-            echo 'APK inesperadamente possui permissao INTERNET.'; exit 1
+          "$bt/zipalign" -c 4 "$work/aligned.apk"
+          "$bt/aapt2" dump permissions "$work/aligned.apk" | tee "$project/dist/permissoes.txt"
+          if grep -Eq 'android.permission.(INTERNET|SYSTEM_ALERT_WINDOW|REQUEST_INSTALL_PACKAGES)' "$project/dist/permissoes.txt"; then
+            echo 'Permissao inesperada no DT.'; exit 1
           fi
-          unzip -t "$apk"
-          (cd "$GITHUB_WORKSPACE/dist" && sha256sum DT_IQ_OPTION_ANDROID_0_2_MARKET_VISION.apk > SHA256SUMS.txt)
+          unzip -t "$work/aligned.apk"
+          cp "$work/aligned.apk" "$RUNNER_TEMP/dt-unsigned.apk"
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET, json, re, os
+          a = ET.parse("src/main/AndroidManifest.xml").getroot().attrib
+          ns = "{http://schemas.android.com/apk/res/android}"
+          name, code = a[ns+"versionName"], int(a[ns+"versionCode"])
+          assert re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?", name) and code > 0
+          assert a["package"] == "br.dt.iqdemo"
+          with open("dist/version.json","w") as f:
+              json.dump({"versionName":name,"versionCode":code,"packageName":a["package"],"commit":os.environ["GITHUB_SHA"]}, f)
+          PY
 
-      - name: Disponibilizar APK verificado
+      - name: Assinar com chave permanente (somente se configurada)
+        id: sign
+        shell: bash
+        env:
+          DT_SIGNING_P12_B64: ${{ secrets.DT_SIGNING_P12_B64 }}
+          DT_SIGNING_PASSWORD: ${{ secrets.DT_SIGNING_PASSWORD }}
+          DT_SIGNING_CERT_SHA256: ${{ secrets.DT_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DT_SIGNING_P12_B64" || -z "$DT_SIGNING_PASSWORD" || -z "$DT_SIGNING_CERT_SHA256" ]]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo '### Validacao concluida; assinatura permanente pendente.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/dt-sign.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          printf '%s' "$DT_SIGNING_P12_B64" | base64 --decode > "$work/key.p12"
+          unset DT_SIGNING_P12_B64
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          bt="$sdk/build-tools/35.0.0"
+          apk="$GITHUB_WORKSPACE/dist/DT_IQ_OPTION.apk"
+          "$bt/apksigner" sign --ks "$work/key.p12" --ks-type PKCS12 --ks-pass env:DT_SIGNING_PASSWORD --key-pass env:DT_SIGNING_PASSWORD --v4-signing-enabled false --out "$apk" "$RUNNER_TEMP/dt-unsigned.apk"
+          unset DT_SIGNING_PASSWORD
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > "$work/verify.txt"
+          cat "$work/verify.txt"
+          actual="$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' "$work/verify.txt" | tr 'A-F' 'a-f')"
+          expected="$(printf '%s' "$DT_SIGNING_CERT_SHA256" | tr -d ':[:space:]' | tr 'A-F' 'a-f')"
+          [[ "$actual" =~ ^[a-f0-9]{64}$ && "$actual" == "$expected" ]]
+          test "$(grep -Ec '^Signer #[0-9]+ certificate SHA-256 digest:' "$work/verify.txt")" -eq 1
+          printf '%s\n' "$actual" > dist/SIGNER_SHA256.txt
+          "$bt/zipalign" -c 4 "$apk"
+          (cd dist && sha256sum DT_IQ_OPTION.apk > SHA256SUMS.txt)
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Disponibilizar resultado da validacao sem APK instalavel
+        if: steps.sign.outputs.signed == 'false'
         uses: actions/upload-artifact@v7.0.0
         with:
-          name: DT_IQ_OPTION_ANDROID_0_2_MARKET_VISION
+          name: DT_VALIDACAO_SEM_ASSINATURA
           path: |
-            dist/DT_IQ_OPTION_ANDROID_0_2_MARKET_VISION.apk
+            dist/permissoes.txt
+            dist/version.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Disponibilizar APK com assinatura permanente
+        if: steps.sign.outputs.signed == 'true'
+        uses: actions/upload-artifact@v7.0.0
+        with:
+          name: DT_APK_ASSINADO
+          path: |
+            dist/DT_IQ_OPTION.apk
             dist/SHA256SUMS.txt
+            dist/SIGNER_SHA256.txt
+            dist/version.json
             dist/permissoes.txt
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    needs: build
+    if: needs.build.outputs.signed == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: dt-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: DT_APK_ASSINADO
+          path: dist
+      - name: Publicar somente nova versao validada
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          version="$(jq -r .versionName version.json)"
+          code="$(jq -r .versionCode version.json)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ && "$code" =~ ^[0-9]+$ ]]
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo 'Versao ja publicada; incremente versionCode e versionName para uma nova distribuicao.'
+            exit 0
+          fi
+          latest="$(gh release list --limit 100 --json tagName,isDraft,isPrerelease,isLatest --jq '.[] | select(.isLatest and (.isDraft|not) and (.isPrerelease|not)) | .tagName')"
+          if [[ -n "$latest" ]]; then
+            old="$(mktemp -d)"
+            trap 'rm -rf "$old"' EXIT
+            gh release download "$latest" --pattern version.json --pattern SIGNER_SHA256.txt --dir "$old"
+            cmp "$old/SIGNER_SHA256.txt" SIGNER_SHA256.txt
+            oldcode="$(jq -r .versionCode "$old/version.json")"
+            [[ "$oldcode" =~ ^[0-9]+$ && "$code" -gt "$oldcode" ]]
+          fi
+          gh release create "$tag" DT_IQ_OPTION.apk SHA256SUMS.txt SIGNER_SHA256.txt version.json permissoes.txt --target "$GITHUB_SHA" --title "DT Market Vision $version" --notes "Diagnostico somente leitura. Instalacao pelo Android com confirmacao. Mantenha Play Protect ativo." --latest

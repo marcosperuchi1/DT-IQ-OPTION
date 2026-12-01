@@ -10,16 +10,17 @@ import java.util.*;
 
 public final class ObserveService extends AccessibilityService {
     private final Handler h=new Handler(Looper.getMainLooper());
-    private final Runnable pulse=new Runnable(){public void run(){if(State.active())inspect();h.postDelayed(this,750);}};
-    @Override protected void onServiceConnected(){super.onServiceConnected();State.connected=true;h.removeCallbacks(pulse);h.post(pulse);}
+    private ProgressNotice notices;
+    private final Runnable pulse=new Runnable(){public void run(){if(State.active())inspect();if(notices!=null)notices.tick();h.postDelayed(this,750);}};
+    @Override protected void onServiceConnected(){super.onServiceConnected();State.connected=true;notices=new ProgressNotice(this);h.removeCallbacks(pulse);h.post(pulse);}
     @Override public void onAccessibilityEvent(AccessibilityEvent e){/* No actions. Explicitly authorized polling only. */}
-    @Override public void onInterrupt(){State.stopIfActive("Serviço interrompido");}
-    @Override public boolean onUnbind(android.content.Intent i){State.stopIfActive("Serviço desconectado");State.connected=false;h.removeCallbacks(pulse);return super.onUnbind(i);}
-    @Override public void onDestroy(){State.stopIfActive("Serviço encerrado");State.connected=false;h.removeCallbacks(pulse);super.onDestroy();}
+    @Override public void onInterrupt(){State.stopIfActive("Serviço interrompido");if(notices!=null)notices.tick();}
+    @Override public boolean onUnbind(android.content.Intent i){State.stopIfActive("Serviço desconectado");State.connected=false;if(notices!=null)notices.tick();h.removeCallbacks(pulse);return super.onUnbind(i);}
+    @Override public void onDestroy(){State.stopIfActive("Serviço encerrado");State.connected=false;if(notices!=null)notices.tick();h.removeCallbacks(pulse);super.onDestroy();}
     private static String str(CharSequence s){return s==null?"":s.toString();}
     private static final class Frame {
         int visited,visible,sensitive,demo,real,conflict,unknown;
-        boolean password,truncated,otherReal;
+        boolean password,truncated,otherReal,assetMenu;
         final LinkedHashMap<String,JSONObject> inventory=new LinkedHashMap<>();
         final LinkedHashMap<String,JSONObject> candidates=new LinkedHashMap<>();
         final LinkedHashMap<String,JSONObject> values=new LinkedHashMap<>();
@@ -33,7 +34,7 @@ public final class ObserveService extends AccessibilityService {
             Frame f=new Frame();walk(root,0,f);
             if(f.password){State.privateScreens++;State.ignoredSensitive+=f.sensitive;State.stop("Tela sensível: observação interrompida");return;}
             String account=Vision.combineAccount(f.demo,f.real,f.conflict,f.unknown,f.otherReal);
-            State.frame(account,f.visible,f.sensitive,f.truncated,f.inventory,f.candidates,f.values);
+            State.frame(account,f.visible,f.sensitive,f.truncated,f.inventory,f.candidates,f.values,f.assetMenu);
         }catch(RuntimeException|JSONException e){State.stop("Leitura interrompida por erro de compatibilidade");}
         finally{if(root!=null)root.recycle();}
     }
@@ -48,6 +49,7 @@ public final class ObserveService extends AccessibilityService {
             f.visible++;
             String id=Labels.safeId(n.getViewIdResourceName(),State.target);
             String role=Vision.role(id,State.target);
+            if("LISTA_ATIVOS".equals(role))f.assetMenu=true;
             String kind=Vision.classKind(n.getClassName());
             if(!Vision.OMIT.equals(role)){
                 JSONObject item=new JSONObject();
@@ -76,7 +78,7 @@ public final class ObserveService extends AccessibilityService {
                         String value=Vision.consistentValue(role,t,d);
                         if(!value.isEmpty()){
                             JSONObject v=new JSONObject();v.put("campo",role);v.put("id_recurso",id);
-                            v.put("valor_exibido",value);v.put("verificado",false);
+                            v.put("valor_exibido",value);v.put("selecionado",n.isSelected());v.put("verificado",false);
                             f.values.put(v.toString(),v);
                         }
                     }

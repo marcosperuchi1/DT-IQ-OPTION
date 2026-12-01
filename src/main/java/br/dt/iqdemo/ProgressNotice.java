@@ -37,15 +37,16 @@ final class ProgressNotice {
         if(remaining>0){
             if(observed!=State.began){observed=State.began;lastSecond=-1;if(nm!=null)nm.cancel(DONE);}
             int seconds=(int)((remaining+999)/1000);
+            int total=(int)(State.sessionLimitMs/1000L);
             int phase=State.chartProbe==null?0:State.chartProbe.readyAt<0?1:2;
             if(!permitted()||seconds==lastSecond&&phase==lastPhase)return;
             lastSecond=seconds;lastPhase=phase;
             try{
                 nm.notify(RUN,base(QUIET).setCategory(Notification.CATEGORY_PROGRESS).setContentTitle("DT - Restam "+seconds+" segundos")
                     .setContentText((State.chartProbe==null?"Somente leitura":"Diagnóstico de controles")+" • "+State.snapshots+" leituras")
-                    .setSubText(State.chartProbe==null?"Diagnóstico de 45 s":State.chartProbe.readyAt<0?"Carregamento • até 30 s":"Estrutura • até 15 s")
+                    .setSubText(State.chartProbe==null?"Diagnóstico de "+total+" s":State.chartProbe.readyAt<0?"Carregamento • até 30 s":"Estrutura • até 15 s")
                     .setWhen(System.currentTimeMillis()+remaining).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
-                    .setProgress(State.chartProbe==null?45:State.chartProbe.readyAt<0?30:15,Math.max(0,(State.chartProbe==null?45:State.chartProbe.readyAt<0?30:15)-seconds),false).setOngoing(true).setOnlyAlertOnce(true).build());
+                    .setProgress(State.chartProbe==null?total:State.chartProbe.readyAt<0?30:15,Math.max(0,(State.chartProbe==null?total:State.chartProbe.readyAt<0?30:15)-seconds),false).setOngoing(true).setOnlyAlertOnce(true).build());
             }catch(RuntimeException ignored){}
         }else if(observed!=0){
             observed=0;lastSecond=-1;if(nm!=null)nm.cancel(RUN);

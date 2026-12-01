@@ -16,6 +16,20 @@ final class IqVisualStore {
         AtomicFile f=file(c);FileOutputStream out=f.startWrite();
         try{out.write(bytes);f.finishWrite(out);}catch(Exception e){f.failWrite(out);throw e;}
     }
+    static void saveLaunchFailure(Context c,String pkg,long limit,String reason,String error)throws Exception{
+        if(!Labels.allowed(pkg)||!ProjectionChecks.validSessionLimit(limit))return;
+        JSONObject j=new JSONObject();
+        j.put("app","DT "+AppVersion.name()+" - IQ Option diagnóstico somente leitura");
+        j.put("versao_instalada",AppVersion.name());j.put("codigo_versao_instalada",AppVersion.code());
+        j.put("origem",DiagnosticMode.VISUAL_ORIGIN);j.put("modo_diagnostico","VISUAL_EXPERIMENTAL");
+        j.put("inicio_sessao_utc",java.time.Instant.now().toString());j.put("pacote_alvo",pkg);
+        j.put("android_api",android.os.Build.VERSION.SDK_INT);j.put("duracao_ms",0);j.put("limite_ms",limit);
+        j.put("estado",reason);j.put("categoria_erro_inicializacao",error);j.put("capturas_validas",0);
+        j.put("ordens_enviadas",0);j.put("conta_demo_confirmada",false);j.put("candles_ohlc_confirmados",false);
+        JSONObject v=new JSONObject();v.put("metodo","MEDIA_PROJECTION_NAO_INICIADA");v.put("imagens_exportadas",0);
+        v.put("ordens_enviadas",0);v.put("precos_confirmados",false);v.put("ohlc_confirmados",false);v.put("sessoes",new org.json.JSONArray());j.put("diagnostico_visual",v);
+        save(c,j.toString(2));
+    }
     static String describe(String report){
         if(report.isEmpty())return "Sem diagnóstico persistido.";
         try{JSONObject j=new JSONObject(report);String mode=DiagnosticMode.STRUCTURAL_ORIGIN.equals(j.optString("origem"))?"estrutural":"visual experimental";

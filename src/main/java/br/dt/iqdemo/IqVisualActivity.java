@@ -24,7 +24,7 @@ public final class IqVisualActivity extends Activity {
         super.onCreate(b);
         ScrollView sc=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(20),dp(45),dp(20),dp(28));sc.addView(p);
         text(p,"DT "+AppVersion.display()+" • IQ Option",25);
-        text(p,"IQ Option • leitura estrutural independente",18);
+        text(p,"IQ Option • compartilhamento e início automático",18);
         text(p,"Abra a conta de prática, gráfico horizontal, uma aba, velas e expiração de 1 minuto. Feche menus e tendências. Não abra depósitos ou conta real durante o teste. O DT não clica, não envia ordens e não armazena imagens.",15);
         text(p,"O serviço de leitura reconhece somente rótulos de contexto durante a sessão. Nenhuma ação de acessibilidade está habilitada pelo DT. A leitura estrutural não precisa de compartilhamento de tela. A captura visual experimental é uma opção separada.",14);
         access=button(p,"1. Configurar observação somente leitura",v->{
@@ -39,20 +39,18 @@ public final class IqVisualActivity extends Activity {
                 requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},842);
             }else try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(Exception e){status.setText("Configuração de notificações indisponível.");}
         });
-        start=button(p,"3. Iniciar leitura IQ Option — 45 segundos",v->startStructural());
-        text(p,"A leitura estrutural abre a IQ Option e inicia o contador automaticamente, sem MediaProjection. Permaneça na corretora até a notificação final. Não volte para iniciar.",15);
+        visual=button(p,"3. Compartilhar IQ Option e iniciar automaticamente",v->startActivity(new Intent(this,ProjectionActivity.class)));
+        text(p,"Escolha IQ Option no diálogo do Android. O diagnóstico começa após a autorização. Permaneça na corretora; não há segundo botão de início.",15);
         status=text(p,"Verificando requisitos...",15);
         export=button(p,"4. Exportar último diagnóstico JSON",v->share());
         button(p,"Voltar à tela principal",v->finish());
-        text(p,"Captura visual experimental (opcional, independente da leitura estrutural)",18);
-        visual=button(p,"Compartilhar janela IQ Option — teste visual",v->startActivity(new Intent(this,ProjectionActivity.class)));
+        text(p,"Leitura estrutural alternativa (sem compartilhamento de tela)",18);
+        start=button(p,"Leitura estrutural IQ Option — 45 segundos",v->startStructural());
         text(p,"A geometria dos candles é experimental. O relatório inclui contagens, motivos de bloqueio e formas candidatas, sem imagens, saldo ou credenciais. Não valida preços OHLC nem alimenta estratégias. Os históricos Binance permanecem separados.",14);
-        text(p,"Ferramentas técnicas (não necessárias para o diagnóstico acima)",14);
-        button(p,"Autoteste técnico — somente tela do próprio DT",v->{if(!State.active())startActivity(new Intent(this,ProjectionProbeActivity.class));});
         setContentView(sc);
     }
     private void startStructural(){
-        if(State.active()||!State.connected||!notices()||ProjectionProbeService.running)return;
+        if(State.active()||!State.connected||!notices())return;
         String[] packages={"com.iqoption","com.iqoption.twa"};
         String[] names={"IQ Option (aplicativo principal)","IQ Option (Trading Online)"};
         new AlertDialog.Builder(this).setTitle("Leitura estrutural voluntária — 45 s")
@@ -62,7 +60,7 @@ public final class IqVisualActivity extends Activity {
             .setNegativeButton("Cancelar",null).show();
     }
     private void launchStructural(String pkg){
-        if(State.active()||!State.connected||!notices()||ProjectionProbeService.running)return;
+        if(State.active()||!State.connected||!notices())return;
         Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
         if(launch==null){status.setText("Aplicativo indicado não está instalado.");return;}
         try{State.clear();State.startStructural(pkg,"Blitz");startActivity(launch);}
@@ -73,7 +71,7 @@ public final class IqVisualActivity extends Activity {
         return nm!=null&&nm.areNotificationsEnabled()&&(Build.VERSION.SDK_INT<33||checkSelfPermission("android.permission.POST_NOTIFICATIONS")==android.content.pm.PackageManager.PERMISSION_GRANTED);
     }
     private void refresh(){
-        boolean ready=State.connected&&notices()&&!ProjectionProbeService.running;
+        boolean ready=State.connected&&notices();
         boolean busy=State.active();
         start.setEnabled(ready&&!busy);visual.setEnabled(ready&&!busy&&Build.VERSION.SDK_INT>=37);
         String previous=IqVisualStore.read(this);
@@ -86,7 +84,8 @@ public final class IqVisualActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
-        // Returning to this diagnostic screen ends any active shared-window session.
+        // This screen is no longer exposed by finishing ProjectionActivity during startup.
+        // An actual return to the diagnostic menu remains a stop request.
         State.stopIfActive("Observação encerrada ao voltar ao DT");
         State.persistStructuralIfEnded(this);
         stopService(new Intent(this,WindowProjectionService.class));

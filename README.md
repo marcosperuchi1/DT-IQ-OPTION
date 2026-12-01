@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versão 0.10.9 — Compartilhamento IQ Option sem segundo toque
+
+O diagnóstico visual volta a ser o caminho principal, com duração padrão de 15 s. Retirado o autoteste neutro da interface e do manifesto para eliminar o botão de segundo início e impedir sua abertura acidental. A leitura estrutural de 45 s continua como alternativa independente. Após consentimento Android, inicia-se o serviço de projeção autorizado, e a abertura da corretora ocorre uma única vez no retorno de ciclo de vida, sem finalizar prematuramente a tela de configuração. A autorização não é reutilizada e um retorno tardio não relança a corretora. Ao voltar ao DT, a observação termina. Falhas de abertura são registradas em categorias fixas. Permanecem os limites, a seleção exclusiva de aplicativo e todas as condições de privacidade e visibilidade antes de conectar a superfície de leitura. Sem ordens, cliques externos ou novas permissões. Teste de compilação não comprova captura no aparelho.
+
 ## Versão 0.10.8 — Recuperação da leitura estrutural independente
 
 Restaura o caminho de 45 s de observação estrutural voluntária que existia antes da interface exclusiva de projeção: autorização explícita no DT, abertura da IQ Option, contagem nativa e relatório persistido no encerramento. Não exige MediaProjection, não utiliza pixels e não altera a filtragem de dados ou os bloqueios de conta real e senha. O modo visual continua separado, com duração padrão de 45 s e proteções inalteradas. JSON identifica origem, modo, versão e início da sessão; a tela identifica o último relatório efetivamente salvo para evitar confusão com sessões anteriores. Não há confirmação de OHLC, ações externas ou ordens. A compilação não substitui o teste de aparelho.

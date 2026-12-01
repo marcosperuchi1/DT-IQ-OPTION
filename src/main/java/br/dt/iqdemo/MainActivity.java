@@ -30,7 +30,7 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(52),dp(22),dp(34));box.setBackgroundColor(Color.rgb(245,248,249));scroll.addView(box);
         box.addView(text("DT DEMO / ANDROID",12,teal,true));
         box.addView(text("Market Vision",27,ink,true));
-        box.addView(text("Versão 0.4 • somente leitura • nenhuma ordem",14,muted,false));
+        box.addView(text("Versão 0.5 • somente leitura • nenhuma ordem",14,muted,false));
         box.addView(text("Diagnóstico temporário da interface IQ Option. Registra IDs e categorias de controles e, somente diante de um rótulo candidato de prática, valores de mercado reconhecidos. Não confirma a conta, não lê saldo, senhas ou dados pessoais, não captura imagens e não realiza operações. O relatório fica no aparelho até você decidir compartilhá-lo.",16,ink,false));
         box.addView(text("1. Permissão voluntária",18,ink,true));
         box.addView(text("Nas configurações de acessibilidade, habilite apenas DT Demo se você concordar com a leitura temporária. Se o Android impedir, pare: não desative proteções do aparelho.",14,muted,false));
@@ -59,7 +59,7 @@ public final class MainActivity extends Activity {
         button(box,"Copiar relatório",false,v->{if(State.active())State.stop("Observação encerrada para copiar");refresh();((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("DT relatório",State.report()));toast("Relatório copiado");});
         button(box,"Apagar relatório",false,v->{State.clear();ReportProvider.clearFiles(this);refresh();});
         box.addView(text("4. Laboratório offline",18,ink,true));
-        box.addView(text("Importe CSV de candles de uma fonte autorizada, teste dados fictícios ou transcreva uma cotação a partir de uma imagem escolhida. O laboratório não precisa de acessibilidade e não envia ordens. Dados externos e manuais não são validados como cotações da IQ Option.",14,muted,false));
+        box.addView(text("Importe candles, visualize o gráfico e compare seis estratégias em simulação offline. Teste dados fictícios ou transcreva uma cotação de uma imagem escolhida. O laboratório não precisa de acessibilidade e não envia ordens. Dados externos e manuais não são validados como cotações da IQ Option.",14,muted,false));
         button(box,"Abrir laboratório de dados",true,v->{State.stopIfActive("Observação encerrada antes do laboratório");startActivity(new Intent(this,LabActivity.class));});
         box.addView(text("5. Atualizações",18,ink,true));
         box.addView(text("As versões assinadas ficam em Releases. Abra a página para verificar a versão mais recente ou baixar o APK direto pelo navegador. A instalação é confirmada pelo Android. O DT permanece sem internet.",14,muted,false));

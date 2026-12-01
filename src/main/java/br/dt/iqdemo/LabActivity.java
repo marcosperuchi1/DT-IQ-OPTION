@@ -23,6 +23,12 @@ public final class LabActivity extends Activity {
     private Bitmap image;
     private String csvReport="",manualReport="";
     private boolean loading;
+    private CandleCsv.Series currentSeries;
+    private String seriesSymbol="",seriesMode="",studyReport="";
+    private boolean seriesSynthetic;
+    private CandleChart chart;
+    private EditText payout,fee,bps;
+    private TextView studyResult;
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private TextView text(String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setPadding(0,dp(6),0,dp(6));return v;}
     private void button(LinearLayout b,String s,View.OnClickListener l){Button v=new Button(this);v.setText(s);v.setAllCaps(false);v.setOnClickListener(l);b.addView(v);}
@@ -31,7 +37,7 @@ public final class LabActivity extends Activity {
         super.onCreate(b);
         State.stopIfActive("Observação encerrada antes do laboratório");
         ScrollView s=new ScrollView(this);LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(42),dp(22),dp(30));s.addView(box);
-        box.addView(text("Laboratório de mercado • V0.4",25));
+        box.addView(text("Laboratório de mercado • V0.5",25));
         box.addView(text("Somente pesquisa offline. Não é integração com a corretora. Nenhuma ordem, captura de tela ou envio automático. Dados mantidos na memória desta tela; exporte antes de fechar.",15));
         asset=field(box,"Ativo declarado (ex.: EUR/USD)","EUR/USD",android.text.InputType.TYPE_CLASS_TEXT);
         box.addView(text("Modalidade declarada (não confirmada pela IQ Option)",14));
@@ -41,9 +47,19 @@ public final class LabActivity extends Activity {
         period=field(box,"Intervalo do candle em segundos","60",android.text.InputType.TYPE_CLASS_NUMBER);
         button(box,"Selecionar CSV de mercado",v->pick(CSV,"text/*"));
         button(box,"Testar exemplo sintético (4 candles)",v->example());
+        button(box,"Carregar 1200 candles fictícios para backtest",v->largeExample());
         result=text("Nenhum arquivo importado",15);box.addView(result);
         button(box,"Compartilhar JSON dos candles",v->share(csvReport,"Relatório de candles"));
-        box.addView(text("2. Referência visual manual",20));
+        chart=new CandleChart(this);box.addView(chart,new LinearLayout.LayoutParams(-1,dp(245)));
+        box.addView(text("2. Strategy Engine — simulação offline",20));
+        box.addView(text("Seis estratégias fixas; referência 70% e avaliação cronológica 30%. Mínimo 200 candles; cada segmento tem aquecimento de 60. Capital fictício 1000 por cenário. O modelo de pagamento e o linear são hipóteses, não taxas da IQ Option. Sem operações reais ou demo.",14));
+        payout=field(box,"Pagamento hipotético por acerto (%)","80",android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        fee=field(box,"Custo hipotético sobre stake (%)","0",android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        bps=field(box,"Custo linear ida e volta (bps)","10",android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        button(box,"Executar 6 estratégias e estudo G0/G1/G2",v->backtest());
+        studyResult=text("Nenhuma simulação executada",15);box.addView(studyResult);
+        button(box,"Compartilhar JSON do backtest",v->share(studyReport,"Relatório de backtest"));
+        box.addView(text("3. Referência visual manual",20));
         box.addView(text("Selecione somente uma imagem já recortada do gráfico, sem saldo, conta, nome ou dados pessoais. A imagem será exibida localmente, não interpretada automaticamente, salva ou exportada pelo DT. Você pode transcrever uma cotação para teste.",14));
         button(box,"Escolher imagem recortada (opcional)",v->pick(IMAGE,"image/*"));
         preview=new ImageView(this);preview.setAdjustViewBounds(true);preview.setMaxHeight(dp(280));box.addView(preview,new LinearLayout.LayoutParams(-1,-2));
@@ -68,7 +84,7 @@ public final class LabActivity extends Activity {
     }
     private void example(){
         if(loading)return;
-        csvReport="";result.setText("Validando exemplo fictício...");
+        resetSeries();result.setText("Validando exemplo fictício...");
         try{showSeries(CandleCsv.parse(new ByteArrayInputStream(CandleCsv.EXAMPLE.getBytes(StandardCharsets.UTF_8)),60),"EUR/USD","Forex",true);}
         catch(Exception e){result.setText("Falha no exemplo sintético.");}
     }
@@ -78,7 +94,7 @@ public final class LabActivity extends Activity {
         Uri u=data.getData();if(!"content".equals(u.getScheme())){message("Arquivo local indisponível.");return;}
         if(request==CSV){
             final String symbol,mod;final int seconds;
-            csvReport="";
+            resetSeries();
             try{symbol=instrument();mod=String.valueOf(mode.getSelectedItem());seconds=Integer.parseInt(period.getText().toString().trim());if(seconds<1||seconds>86400)throw new IllegalArgumentException("Intervalo inválido");}
             catch(Exception e){result.setText("Confira ativo e intervalo (1 a 86400 segundos).");return;}
             loading=true;result.setText("Validando CSV local...");
@@ -111,7 +127,7 @@ public final class LabActivity extends Activity {
         }
     }
     private JSONObject base(String source,String symbol,String mod) throws JSONException{
-        JSONObject j=new JSONObject();j.put("app","DT 0.4 - Laboratório offline");j.put("origem",source);
+        JSONObject j=new JSONObject();j.put("app","DT 0.5 - Laboratório offline");j.put("origem",source);
         j.put("ativo_declarado",symbol);j.put("modalidade_declarada",mod);j.put("dados_corretora_verificados",false);
         j.put("conta_demo_confirmada",false);j.put("ordens_enviadas",0);return j;
     }
@@ -123,7 +139,38 @@ public final class LabActivity extends Activity {
         JSONArray arr=new JSONArray();
         for(CandleCsv.Candle c:series.rows){JSONObject row=new JSONObject();row.put("timestamp",c.time.toString());row.put("open",c.o.toPlainString());row.put("high",c.h.toPlainString());row.put("low",c.l.toPlainString());row.put("close",c.c.toPlainString());arr.put(row);}
         j.put("candles",arr);csvReport=j.toString(2);
+        currentSeries=series;seriesSymbol=symbol;seriesMode=mod;seriesSynthetic=synthetic;studyReport="";studyResult.setText("Série pronta. Execute o backtest se houver pelo menos 200 candles.");chart.setSeries(series);
         result.setText((synthetic?"EXEMPLO FICTÍCIO, não é mercado real":"CSV externo - origem não verificada")+"\nAtivo declarado: "+symbol+" | "+mod+"\nCandles estruturalmente válidos: "+series.rows.size()+"\nIntervalo: "+series.seconds+" s | Lacunas: "+series.gapCount+" | Intervalos ausentes: "+series.missing+"\nInício UTC: "+series.rows.get(0).time+"\nFim UTC: "+series.rows.get(series.rows.size()-1).time+"\n"+(series.gapCount==0?"Série regular no intervalo informado.":"Série descontínua; não preencher lacunas artificialmente."));
+    }
+    private void resetSeries(){
+        currentSeries=null;csvReport=studyReport="";seriesSymbol=seriesMode="";chart.setSeries(null);studyResult.setText("Nenhuma simulação executada");
+    }
+    private void largeExample(){
+        if(loading)return;resetSeries();loading=true;result.setText("Gerando dados fictícios...");
+        new Thread(()->{
+            try{
+                CandleCsv.Series s=CandleCsv.parse(new ByteArrayInputStream(StrategyEngine.synthetic().getBytes(StandardCharsets.UTF_8)),60);
+                runOnUiThread(()->{if(isDestroyed()||isFinishing())return;loading=false;try{showSeries(s,"EUR/USD","Forex",true);}catch(JSONException e){result.setText("Falha ao gerar relatório.");}});
+            }catch(Exception e){runOnUiThread(()->{if(isDestroyed()||isFinishing())return;loading=false;result.setText("Falha no exemplo fictício.");});}
+        },"dt-synthetic").start();
+    }
+    private void backtest(){
+        if(loading)return;
+        studyReport="";
+        final CandleCsv.Series data=currentSeries;
+        if(data==null||data.rows.size()<StrategyEngine.MIN_ROWS){studyResult.setText("Importe pelo menos 200 candles ou carregue o exemplo de 1200 candles fictícios.");return;}
+        final StrategyEngine.Config config;
+        try{config=new StrategyEngine.Config(Double.parseDouble(payout.getText().toString().trim().replace(',','.')),Double.parseDouble(fee.getText().toString().trim().replace(',','.')),Double.parseDouble(bps.getText().toString().trim().replace(',','.')));}
+        catch(Exception e){studyResult.setText("Parâmetros inválidos: pagamento 10-100%, taxa 0-5%, custo 0-100 bps.");return;}
+        final String symbol=seriesSymbol,mod=seriesMode;final boolean synthetic=seriesSynthetic;
+        loading=true;studyResult.setText("Simulando cenários offline...");
+        new Thread(()->{
+            try{
+                StrategyEngine.Study study=StrategyEngine.evaluate(data,config);
+                String json=StrategyReport.make(data,study,config,symbol,mod,synthetic).toString(2),summary=StrategyReport.summary(study,synthetic);
+                runOnUiThread(()->{if(isDestroyed()||isFinishing())return;loading=false;studyReport=json;studyResult.setText(summary);});
+            }catch(Exception e){runOnUiThread(()->{if(isDestroyed()||isFinishing())return;loading=false;studyResult.setText("Não foi possível executar a simulação.");});}
+        },"dt-backtest").start();
     }
     private void recordManual(){
         manualReport="";
@@ -149,5 +196,5 @@ public final class LabActivity extends Activity {
     }
     private void message(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private void clearImage(){preview.setImageDrawable(null);if(image!=null){image.recycle();image=null;}}
-    @Override protected void onDestroy(){clearImage();csvReport=manualReport="";super.onDestroy();}
+    @Override protected void onDestroy(){clearImage();csvReport=manualReport=studyReport="";currentSeries=null;super.onDestroy();}
 }

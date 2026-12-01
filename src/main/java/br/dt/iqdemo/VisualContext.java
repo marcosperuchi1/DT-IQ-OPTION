@@ -36,6 +36,15 @@ final class VisualContext {
         if(!hasText&&!hasDescription||hasText&&!headerLabel(text)||hasDescription&&!headerLabel(description))return false;
         return w>=96&&h>=80&&l>=w*.70&&t>=0&&r<=w&&b<=h*.14&&r>l&&b>t&&(r-l)<=w*.23;
     }
+    // Fixed categories only; diagnostic evidence never changes a capture decision.
+    static Set<String> navigationFailures(boolean consent,boolean recognized,boolean stateSafe,boolean outside){
+        Set<String> reasons=new TreeSet<>();
+        if(!consent)reasons.add("CONSENTIMENTO_CONTEXTUAL_AUSENTE");
+        if(!recognized)reasons.add("FORMATO_NAVEGACAO_NAO_RECONHECIDO");
+        if(!stateSafe)reasons.add("ESTADO_CONTROLE_INCOMPATIVEL");
+        if(!outside)reasons.add("FORA_DO_RECORTE_NAO_CONFIRMADO");
+        return reasons;
+    }
     static boolean allowProjectionNavigation(boolean consent,boolean practice,boolean complete,boolean chart,boolean directions,boolean matchingLabels,boolean privateOther,boolean safeAccountBounds,int depositNodes,int safeDepositNodes){
         return consent&&practice&&complete&&chart&&directions&&matchingLabels&&!privateOther&&safeAccountBounds&&depositNodes>=1&&depositNodes<=2&&depositNodes==safeDepositNodes;
     }

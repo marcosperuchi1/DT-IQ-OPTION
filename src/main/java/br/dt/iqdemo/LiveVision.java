@@ -25,6 +25,8 @@ final class LiveVision {
         String projectionEnd="NAO_INICIADO",projectionStartupPhase="NAO_INICIADO",projectionStartupError="NENHUM";
         long projectionLimitMs=PROJECTION_LIMIT_MS;
         ChartPixels.Result previous;
+        final ChartSequence sequence=new ChartSequence();
+        ChartSequence.Snapshot lastSequence;
         int fullAlignments,partialAlignments,rejectedAlignments;
         final TreeMap<String,Integer> contextChecks=new TreeMap<>(),privacyChecks=new TreeMap<>(),chromeChecks=new TreeMap<>();
         void contextDiagnostics(int nodes,int safe,boolean chart,boolean directions,boolean bounds,boolean other){
@@ -55,10 +57,10 @@ final class LiveVision {
         return s==active()&&s.attempts<(s.projection?MAX_PROJECTION_ATTEMPTS:MAX_ATTEMPTS)&&(s.lastAttempt<0||SystemClock.elapsedRealtime()-s.lastAttempt>=(s.projection?PROJECTION_INTERVAL:INTERVAL));
     }
     static void attempted(Session s){s.attempts++;s.lastAttempt=SystemClock.elapsedRealtime();s.last="CAPTURA_SOLICITADA";}
-    static void blocked(Session s,String reason){s.blocked++;s.last=reason;s.previous=null;s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
+    static void blocked(Session s,String reason){s.blocked++;s.last=reason;s.previous=null;s.sequence.breakContinuity();s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
     static void resourceDetails(Session s,Set<String> categories){for(String c:categories)s.resourceCategories.put(c,s.resourceCategories.getOrDefault(c,0)+1);}
     static void privacyDetails(Session s,Set<String> categories){for(String c:categories)s.privacyChecks.put(c,s.privacyChecks.getOrDefault(c,0)+1);}
-    static void discarded(Session s,String reason){s.discarded++;s.last=reason;s.previous=null;}
+    static void discarded(Session s,String reason){s.discarded++;s.last=reason;s.previous=null;s.sequence.breakContinuity();}
     static void failure(Session s,int error){
         s.errors++;if(error==6)s.secureErrors++;
         s.last=error==6?"JANELA_PROTEGIDA":"ERRO_ANDROID_"+error;
@@ -74,12 +76,16 @@ final class LiveVision {
         j.put("resultado",r.reason);j.put("padrao_geometrico_candidato",r.pattern);
         j.put("componentes_coloridos",r.components);j.put("corpos_verdes_candidatos",r.green);j.put("corpos_vermelhos_candidatos",r.red);
         j.put("largura_amostra_px",r.width);j.put("altura_amostra_px",r.height);
-        j.put("grade_visual",CalibrationReport.grid(ChartCalibration.fit(r)));
+        ChartCalibration.Grid grid=ChartCalibration.fit(r);
+        j.put("grade_visual",CalibrationReport.grid(grid));
         int recovered=0;for(ChartPixels.Body b:r.bodies)if(b.small)recovered++;
         j.put("formas_pequenas_recuperadas_candidatas",recovered);
         ChartMotion.Result motion=ChartMotion.compare(s.previous,r);
         if(s.previous!=null){if(motion.full())s.fullAlignments++;else if("CORRESPONDENCIA_PARCIAL_CANDIDATA".equals(motion.state))s.partialAlignments++;else s.rejectedAlignments++;}
         JSONObject comparison=new JSONObject();comparison.put("estado",motion.state);comparison.put("formas_correspondentes",motion.matches);comparison.put("deslocamento_relativo_posicoes",motion.shift);comparison.put("residuo_px",motion.residual);comparison.put("formas_comuns_avaliadas",motion.common);comparison.put("deslocamento_horizontal_px_candidato",motion.matches>0?motion.horizontalShift:JSONObject.NULL);comparison.put("residuo_horizontal_px",motion.matches>0?motion.horizontalResidual:JSONObject.NULL);comparison.put("deslocamento_vertical_px_candidato",motion.matches>0?motion.verticalShift:JSONObject.NULL);comparison.put("modelo_alinhamento",motion.matches>0?motion.model:JSONObject.NULL);comparison.put("fator_escala_vertical_candidato",motion.matches>0?motion.verticalScale:JSONObject.NULL);comparison.put("formas_com_ao_menos_uma_extremidade_compativel",motion.endpointMatches);comparison.put("alinhamento_completo_candidato",motion.full());comparison.put("nota","Translacao estrita ou modelo afim vertical limitado. Correspondencia parcial exige pelo menos 90% com uma extremidade e 60% com ambas, e nao equivale a alinhamento completo. Pavios preservados. Nao confirma fechamento, horario ou preco.");comparison.put("fechamento_confirmado",false);j.put("comparacao_quadro_anterior",comparison);
+        ChartSequence.Snapshot seq=s.sequence.accept(j.getLong("ms_desde_inicio"),grid.valid?grid.slots:null,grid.step,grid.origin,motion.matches>0,motion.full(),motion.shift,motion.horizontalShift,s.interval);
+        s.lastSequence=seq;
+        j.put("sequencia_visual_candidata",sequenceReport(seq));
         s.previous=r.pattern?r:null;
         if(r.pattern){
             s.accepted++;
@@ -87,6 +93,7 @@ final class LiveVision {
             for(int i=Math.max(0,r.bodies.size()-60);i<r.bodies.size();i++){
                 ChartPixels.Body b=r.bodies.get(i);
                 JSONObject body=new JSONObject();
+                if(seq.ids.length==r.bodies.size())body.put("id_posicao_visual_candidata",seq.segment+":"+seq.ids[i]);
                 body.put("cor",b.color==2?"VERDE":"VERMELHO");body.put("corpo_pequeno_recuperado_candidato",b.small);
                 body.put("x_relativo_0_1000",norm((b.left+b.right)/2,r.width));
                 body.put("extremo_superior_y",norm(b.top,r.height));body.put("extremo_inferior_y",norm(b.bottom,r.height));
@@ -95,6 +102,15 @@ final class LiveVision {
             j.put("formas_normalizadas_candidatas",bodies);
         }
         s.samples.put(j);
+    }
+    static JSONObject sequenceReport(ChartSequence.Snapshot s)throws JSONException{
+        JSONObject j=new JSONObject();
+        j.put("estado",s.state);j.put("segmento_local",s.segment);j.put("posicoes_distintas_observadas_no_segmento",s.distinct);
+        j.put("comparacoes_continuas",s.links);j.put("comparacoes_parciais",s.partialLinks);j.put("entradas_visuais_a_direita",new JSONArray(s.newRight));
+        j.put("duracao_observada_ms",s.spanMs);j.put("deslocamento_acumulado_em_posicoes",s.travel);
+        j.put("segundos_por_posicao_candidato",Double.isFinite(s.period)?s.period:JSONObject.NULL);j.put("ritmo_compativel_com_periodo_declarado",s.compatible);
+        j.put("nota","Identidade de grade relativa ao segmento, nao identidade individual confirmada. Entrada pela borda do recorte nao equivale a abertura ou fechamento. Sem precos, sem preencher lacunas, sem sinais.");j.put("fechamento_confirmado",false);
+        return j;
     }
     static String summary(){
         int frames=0,patterns=0;for(Session s:sessions){frames+=s.received;patterns+=s.accepted;}
@@ -112,6 +128,7 @@ final class LiveVision {
             j.put("solicitacoes_captura",s.attempts);j.put("quadros_analisados",s.received);j.put("quadros_com_padrao_candidato",s.accepted);
             j.put("quadros_descartados",s.discarded);j.put("bloqueios_pre_captura",s.blocked);j.put("erros_android",s.errors);j.put("janelas_protegidas",s.secureErrors);j.put("ultimo_estado",s.last);
             JSONObject tracking=new JSONObject();tracking.put("completos_candidatos",s.fullAlignments);tracking.put("parciais_candidatos",s.partialAlignments);tracking.put("rejeitados",s.rejectedAlignments);tracking.put("nota","Contagem descritiva de comparacoes consecutivas validas; nao confirma candles fechados.");j.put("resumo_alinhamento",tracking);
+            if(s.lastSequence!=null)j.put("ultima_sequencia_visual_candidata",sequenceReport(s.lastSequence));
             j.put("bloqueios_por_motivo",new JSONObject(s.blockReasons));
             j.put("categorias_recursos_em_quadros_bloqueados",new JSONObject(s.resourceCategories));
             j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: até dois controles de depósito estáticos reconhecidos e até dois seletores de conta fechados validados, fora da região, sem outros campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");

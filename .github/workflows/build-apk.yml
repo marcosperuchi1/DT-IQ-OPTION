@@ -63,6 +63,8 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.ChartCalibrationTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ChartPixels.java" "$main/java/br/dt/iqdemo/ChartCalibration.java" "$main/java/br/dt/iqdemo/SmallCandleRecovery.java" "$main/java/br/dt/iqdemo/VisualContext.java" "$main/java/br/dt/iqdemo/ChartMotion.java" "$project/tests/SmartVisionTest.java"
           java -cp "$work/tests" br.dt.iqdemo.SmartVisionTest
+          javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ChartSequence.java" "$project/tests/ChartSequenceTest.java"
+          java -cp "$work/tests" br.dt.iqdemo.ChartSequenceTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/HeaderChrome.java" "$project/tests/HeaderChromeTest.java"
           java -cp "$work/tests" br.dt.iqdemo.HeaderChromeTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ChartPixels.java" "$main/java/br/dt/iqdemo/ChartCalibration.java" "$main/java/br/dt/iqdemo/SmallCandleRecovery.java" "$main/java/br/dt/iqdemo/ProjectionChecks.java" "$project/tests/ProjectionChecksTest.java"

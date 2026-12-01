@@ -11,12 +11,14 @@ final class State {
     static long sessionLimitMs=45000L;
     static final long SESSION_MS=45000L;
     static String lastSelection="NAO_IDENTIFICADA", lastAsset="", lastMode="";
+    static String lastVisibleAsset="",lastVisibleMode="";
+    static int uniqueVisiblePairs;
     static int selectionMatch,selectionMismatch,selectionUnknown,menuFrames,marketBlocked;
     static String target="", modality="Não informada", lastAccount=Vision.UNKNOWN;
     static int snapshots,missing,visibleNodes,ignoredSensitive,privateScreens,limitedFrames,
             demoFrames,realFrames,ambiguousFrames,unknownFrames,discardedInventory,discardedSamples;
     static String status="Ainda não iniciado";
-    static final int MAX_ITEMS=300,MAX_SAMPLES=60,MAX_VALUES=16;
+    static final int MAX_ITEMS=300,MAX_SAMPLES=240,MAX_VALUES=16;
     static LinkedHashMap<String,JSONObject> inventory=new LinkedHashMap<>();
     static LinkedHashMap<String,JSONObject> found=new LinkedHashMap<>();
     static JSONArray samples=new JSONArray();
@@ -32,6 +34,7 @@ final class State {
     }
     private static void reset(){
         chartProbe=null;sessionLimitMs=SESSION_MS;until=began=ended=0;lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";selectionMatch=selectionMismatch=selectionUnknown=menuFrames=marketBlocked=0;target="";modality="Não informada";lastAccount=Vision.UNKNOWN;
+        lastVisibleAsset=lastVisibleMode="";uniqueVisiblePairs=0;
         snapshots=missing=visibleNodes=ignoredSensitive=privateScreens=limitedFrames=0;
         demoFrames=realFrames=ambiguousFrames=unknownFrames=discardedInventory=discardedSamples=0;
         inventory.clear();found.clear();samples=new JSONArray();valueCounts.clear();
@@ -66,22 +69,25 @@ final class State {
         }
         if(Vision.DEMO.equals(account)&&!truncated){
             if(assetMenu)menuFrames++;
-            Set<String> assets=new HashSet<>(), modes=new HashSet<>(), visibleModes=new HashSet<>();
+            Set<String> assets=new HashSet<>(), modes=new HashSet<>(), visibleModes=new HashSet<>(), visibleAssets=new HashSet<>();
             for(JSONObject v:values.values()){
                 String role=v.getString("campo"), value=v.getString("valor_exibido");
                 if("MODALIDADE".equals(role))visibleModes.add(value);
+                if("ATIVO".equals(role))visibleAssets.add(value);
                 if(v.optBoolean("selecionado")){
                     if("ATIVO".equals(role))assets.add(value);
                     if("MODALIDADE".equals(role))modes.add(value);
                 }
             }
+            lastVisibleAsset=assetMenu?"":Selection.unique(visibleAssets);lastVisibleMode=assetMenu?"":Selection.unique(visibleModes);
+            if(!lastVisibleAsset.isEmpty()&&!lastVisibleMode.isEmpty())uniqueVisiblePairs++;
             lastAsset=Selection.unique(assets);
             lastMode=Selection.unique(modes);
             lastSelection=Selection.status(modality,assets,modes,visibleModes,assetMenu);
             if("COMPATIVEL_CANDIDATA".equals(lastSelection))selectionMatch++;
             else if("DIVERGENTE".equals(lastSelection))selectionMismatch++;
             else selectionUnknown++;
-        }else{lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";}
+        }else{lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode=lastVisibleAsset=lastVisibleMode="";}
         if(Vision.DEMO.equals(account)&&!truncated&&!values.isEmpty()){
             if(samples.length()>=MAX_SAMPLES){discardedSamples++;return;}
             JSONArray list=new JSONArray();int k=0;
@@ -126,6 +132,8 @@ final class State {
             sel.put("capturas_indefinidas_ou_menu",selectionUnknown);sel.put("capturas_lista_ativos",menuFrames);
             sel.put("valores_numericos_bloqueados",marketBlocked);
             sel.put("nota","Seleção visual candidata, não autenticação. Valores de mercado não categóricos só são exportados quando há uma seleção única compatível e lista de ativos fechada.");
+            sel.put("ultimo_ativo_visivel_candidato",lastVisibleAsset);sel.put("ultima_modalidade_visivel_candidata",lastVisibleMode);sel.put("leituras_par_visivel_unico",uniqueVisiblePairs);
+            sel.put("nota_rotulos_visiveis","Rótulos únicos visíveis não são seleção confirmada e não autorizam exportação numérica ou captura.");
             j.put("validacao_modalidade",sel);
             j.put("capturas_validas",snapshots);j.put("capturas_sem_raiz_alvo",missing);
             j.put("max_nos_visiveis",visibleNodes);j.put("nos_sensiveis_ignorados",ignoredSensitive);

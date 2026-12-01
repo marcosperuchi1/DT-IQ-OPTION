@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versão 0.10.4 — Autoteste de projeção isolado
+
+Autoteste opcional de 15 s, somente a tela neutra do DT selecionada pelo usuário no diálogo Android app-only (API 37+). Usa uma superfície local de teste e registra apenas callbacks de dimensões, visibilidade e disponibilidade de buffer; não adquire nem lê pixels, não salva imagens e não usa acessibilidade. Encerra ao sair da própria tela, perder foco, revogar consentimento ou atingir o limite. Não comprova compatibilidade da IQ Option nem muda seus bloqueios. Resultado JSON separado. A observação estrutural passa a guardar até 240 amostras e conta pares únicos de rótulos visíveis sem alterar o critério de seleção nem a exportação numérica. Nenhuma nova permissão ou ordem.
+
 ## Versão 0.10.3 — Identificação da instalação
 
 A tela principal, diagnóstico visual e relatórios novos leem a versão instalada do PackageManager do Android. O código de versão aparece na interface; 0.10.3 corresponde ao código 27. O build compara o manifesto compilado do APK com o manifesto-fonte. Releases novas incluem APK de nome versionado para evitar confusão com downloads anteriores, mantendo o nome permanente para compatibilidade. A instalação é confirmada pelo Android, sobre a versão anterior, sem desinstalar. O diagnóstico de 180 s da 0.10.2 permanece somente leitura, com até oito quadros, sem novas permissões, ordens ou redução dos bloqueios de privacidade.

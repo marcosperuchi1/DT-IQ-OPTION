@@ -39,6 +39,7 @@ public final class IqVisualActivity extends Activity {
                 requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},842);
             }else try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(Exception e){status.setText("Configuração de notificações indisponível.");}
         });
+        button(p,"Autoteste Android • somente tela do DT (15 s)",v->{if(!State.active())startActivity(new Intent(this,ProjectionProbeActivity.class));});
         start=button(p,"3. Compartilhar janela IQ Option (até 180 s)",v->startActivity(new Intent(this,ProjectionActivity.class)));
         status=text(p,"Verificando requisitos...",15);
         export=button(p,"4. Exportar diagnóstico visual JSON",v->share());

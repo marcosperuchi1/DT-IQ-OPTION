@@ -22,7 +22,10 @@ public final class ObserveService extends AccessibilityService {
     static boolean clickLocalDemo(int direction){return false;}
     private static String str(CharSequence s){return s==null?"":s.toString();}
     private static final class Frame {
-        int visited,visible,sensitive,demo,real,conflict,unknown,depositNodes,safeDepositNodes;
+        int visited,visible,sensitive,demo,real,conflict,unknown,depositNodes,safeDepositNodes,standardDeposit,standardAccount;
+        final List<android.graphics.Rect> accountChrome=new ArrayList<>();
+        final android.graphics.Rect knownAccountHeader=new android.graphics.Rect();
+        boolean accountChromeInvalid;
         boolean chart,up,down,privateOther,accountBounds=true,accountSeen,balanceSeen,projectionMenu;
         final android.graphics.Rect rootBounds=new android.graphics.Rect();
         boolean password,truncated,otherReal,assetMenu,privateSurface,editableVisible,privateResource,probeUnsafe,chartMenuTitle;
@@ -126,11 +129,15 @@ public final class ObserveService extends AccessibilityService {
             root=getRootInActiveWindow();
             if(root==null||!State.target.equals(str(root.getPackageName()))||!root.isVisibleToUser()||root.getWindowId()<0)return ProjectionGate.block("JANELA_ALVO_AUSENTE",false);
             Frame f=new Frame();f.rootWindow=root.getWindowId();root.getBoundsInScreen(f.rootBounds);walk(root,0,f);
+            resolveAccountChrome(f);
             String account=Vision.combineAccount(f.demo,f.real,f.conflict,f.unknown,f.otherReal);
             if(f.password||Vision.REAL.equals(account)||Vision.CONFLICT.equals(account)||f.otherReal)return ProjectionGate.block("CONTA_OU_TELA_INCOMPATIVEL",true);
             if(s!=LiveVision.active())return ProjectionGate.block("SESSAO_ENCERRADA",true);
             if(!Vision.DEMO.equals(account))return ProjectionGate.block("PRATICA_NAO_IDENTIFICADA",false);
             if(f.projectionMenu||f.assetMenu)return ProjectionGate.block("MENU_ABERTO",false);
+            if(f.standardDeposit>0)s.chromeChecks.put("DEPOSITO_PADRAO_RECONHECIDO",s.chromeChecks.getOrDefault("DEPOSITO_PADRAO_RECONHECIDO",0)+1);
+            if(f.standardAccount>0)s.chromeChecks.put("SELETOR_CONTA_PADRAO_RECONHECIDO",s.chromeChecks.getOrDefault("SELETOR_CONTA_PADRAO_RECONHECIDO",0)+1);
+            if(f.accountChromeInvalid)s.chromeChecks.put("SELETOR_CONTA_NAO_VALIDADO",s.chromeChecks.getOrDefault("SELETOR_CONTA_NAO_VALIDADO",0)+1);
             if(f.truncated||f.editableVisible||f.privateOther){
                 LiveVision.resourceDetails(s,f.privateCategories);LiveVision.privacyDetails(s,f.privacyDetails);
                 if(f.depositNodes>0)s.contextDiagnostics(f.depositNodes,f.safeDepositNodes,f.chart,f.up&&f.down,f.accountBounds&&f.accountSeen&&f.balanceSeen,f.privateOther);
@@ -174,6 +181,59 @@ public final class ObserveService extends AccessibilityService {
             return ProjectionChecks.navigationContainer(name,pn,str(n.getClassName()),n.getChildCount(),safeChild);
         }finally{if(child!=null)child.recycle();if(parent!=null)parent.recycle();}
     }
+    private static final class ChromeShape{
+        int nodes,labels,balance,practice,selector;
+    }
+    private boolean inspectChrome(AccessibilityNodeInfo n,Frame f,LiveVision.Session s,boolean deposit,int depth,ChromeShape shape){
+        if(n==null||depth>2||++shape.nodes>(deposit?5:7)||!State.target.equals(str(n.getPackageName()))||n.getWindowId()!=f.rootWindow||!n.isVisibleToUser()||
+            !HeaderChrome.headerClass(str(n.getClassName()))||!HeaderChrome.staticState(n.isEnabled(),n.isSelected(),n.isCheckable(),n.isLongClickable(),n.isEditable(),n.isPassword(),n.isScrollable())||
+            n.getChildCount()>3||(deposit&&depth>0&&n.isClickable()))return false;
+        android.graphics.Rect b=new android.graphics.Rect();n.getBoundsInScreen(b);android.graphics.Rect w=f.rootBounds;
+        if(!HeaderChrome.headerBounds(deposit,w.width(),w.height(),b.left-w.left,b.top-w.top,b.right-w.left,b.bottom-w.top)||
+            !VisualContext.outsideCrop(w.left,w.top,w.right,w.bottom,b.left,b.top,b.right,b.bottom,s.left,s.top,s.right,s.bottom))return false;
+        String id=Labels.safeId(n.getViewIdResourceName(),State.target),name=id.isEmpty()?"":id.substring(id.indexOf(":id/")+4),role=Vision.role(id,State.target);
+        if(!HeaderChrome.benignName(name))return false;
+        Set<String> categories=ChartPixels.sensitiveResourceCategories(name,n.isClickable());
+        if(deposit){
+            for(String category:categories)if(!category.startsWith("DEPOSITO_"))return false;
+            if(Vision.OMIT.equals(role)&&!HeaderChrome.depositName(name))return false;
+            if(!HeaderChrome.depositLabels(n.getText(),n.getContentDescription()))return false;
+            if(HeaderChrome.depositLabel(n.getText())||HeaderChrome.depositLabel(n.getContentDescription()))shape.labels++;
+        }else{
+            if(!categories.isEmpty()||name.toLowerCase(Locale.ROOT).contains("deposit"))return false;
+            if(Vision.BALANCE.equals(role)){
+                if(n.getChildCount()!=0||n.isClickable())return false;
+                shape.balance++; // Do not read the balance's text or description.
+            }else if(Vision.ACCOUNT.equals(role)){
+                if(n.getChildCount()!=0||n.isClickable()||!Vision.DEMO.equals(Vision.account(n.getText(),n.getContentDescription())))return false;
+                shape.practice++;
+            }else{
+                if(Vision.OMIT.equals(role)&&!HeaderChrome.accountName(name))return false;
+                if(!HeaderChrome.selectorLabels(n.getText(),n.getContentDescription()))return false;
+                if(HeaderChrome.selectorLabel(n.getText())||HeaderChrome.selectorLabel(n.getContentDescription()))shape.selector++;
+                if(depth>0&&n.isClickable()&&!HeaderChrome.selectorName(name)&&!HeaderChrome.selectorLabel(n.getContentDescription())&&!HeaderChrome.selectorLabel(n.getText()))return false;
+            }
+        }
+        for(int i=0;i<n.getChildCount();i++){
+            AccessibilityNodeInfo child=n.getChild(i);
+            if(child==null)return false;
+            try{android.graphics.Rect cb=new android.graphics.Rect();child.getBoundsInScreen(cb);
+                if(!b.contains(cb)||!inspectChrome(child,f,s,deposit,depth+1,shape))return false;
+            }finally{child.recycle();}
+        }
+        return true;
+    }
+    private void resolveAccountChrome(Frame f){
+        if(f.accountChrome.isEmpty())return;
+        android.graphics.Rect w=f.rootBounds,a=f.knownAccountHeader;
+        if(f.accountChrome.size()>2||!f.accountSeen||!f.balanceSeen||!f.accountBounds||a.isEmpty()){
+            f.accountChromeInvalid=true;
+        }else for(android.graphics.Rect b:f.accountChrome){
+            if(!HeaderChrome.adjacentAccount(w.width(),w.height(),b.left-w.left,b.top-w.top,b.right-w.left,b.bottom-w.top,a.left-w.left,a.top-w.top,a.right-w.left,a.bottom-w.top)){f.accountChromeInvalid=true;break;}
+        }
+        if(f.accountChromeInvalid){f.privateOther=true;f.privacyDetails.add("SELETOR_CONTA_NAO_VALIDADO");}
+        else{f.standardAccount=f.accountChrome.size();f.privacyDetails.add("SELETOR_CONTA_PADRAO_FORA_RECORTE");}
+    }
     private void walk(AccessibilityNodeInfo n,int depth,Frame f) throws JSONException{
         if(f.password||!State.active())return;
         if(depth>35||f.visited>=600){f.truncated=true;return;}
@@ -209,7 +269,18 @@ public final class ObserveService extends AccessibilityService {
                         boolean stateSafe=n.isEnabled()&&!n.isSelected()&&!n.isCheckable()&&!n.isLongClickable();
                         boolean outside=s!=null&&VisualContext.outsideCrop(window.left,window.top,window.right,window.bottom,bounds.left,bounds.top,bounds.right,bounds.bottom,s.left,s.top,s.right,s.bottom);
                         boolean safe=consent&&recognized&&stateSafe&&outside;
-                        if(safe)f.safeDepositNodes++;
+                        // Semantic fallback for a version-specific deposit resource name:
+                        // exact deposit label, compact upper-right geometry, and an entirely static subtree.
+                        if(consent&&stateSafe&&outside&&HeaderChrome.depositName(name)&&State.chartProbe==null){
+                            ChromeShape shape=new ChromeShape();
+                            if(HeaderChrome.depositAccepted(name,inspectChrome(n,f,s,true,0,shape),shape.labels,shape.nodes)){
+                                f.safeDepositNodes++;f.standardDeposit++;f.sensitive+=shape.nodes;f.visited+=shape.nodes-1;
+                                if(f.visited>600)f.truncated=true;
+                                // Every descendant was inspected and is outside the crop. Do not export it or reclassify its fixed label as a funds screen.
+                                f.privacyDetails.add("DEPOSITO_PADRAO_FORA_RECORTE");return;
+                            }
+                        }
+                        if(safe){f.safeDepositNodes++;f.standardDeposit++;}
                         else{
                             f.privateOther=true;
                             f.privacyDetails.add("DEPOSITO_NAO_VALIDADO");
@@ -225,6 +296,17 @@ public final class ObserveService extends AccessibilityService {
                         }
                     }else{f.privateOther=true;f.privacyDetails.add("OUTRO_RECURSO_PRIVADO");}
                 }else if(Vision.OMIT.equals(role)){
+                    LiveVision.Session live=LiveVision.active();
+                    boolean standard=false;
+                    String name=id.substring(id.indexOf(":id/")+4);
+                    if(live!=null&&live.projection&&live.contextConsent&&State.chartProbe==null&&HeaderChrome.accountName(name)){
+                        ChromeShape shape=new ChromeShape();
+                        if(HeaderChrome.accountAccepted(name,inspectChrome(n,f,live,false,0,shape),shape.nodes,shape.balance,shape.practice,shape.selector)){
+                            android.graphics.Rect bounds=new android.graphics.Rect();n.getBoundsInScreen(bounds);
+                            if(f.accountChrome.size()<3){f.accountChrome.add(bounds);standard=true;}
+                        }
+                    }
+                    if(!standard){
                     f.privateOther=true;
                     f.privacyDetails.add("RECURSO_OMITIDO_NAO_CLASSIFICADO");f.probeBlock("RECURSO_OMITIDO_NAO_CLASSIFICADO");
                     // Fixed category only; never record omitted resource names, text or coordinates.
@@ -237,6 +319,7 @@ public final class ObserveService extends AccessibilityService {
                         f.privacyDetails.add(VisualContext.outsideCrop(w.left,w.top,w.right,w.bottom,bounds.left,bounds.top,bounds.right,bounds.bottom,visual.left,visual.top,visual.right,visual.bottom)?"RECURSO_OMITIDO_FORA_RECORTE":"RECURSO_OMITIDO_POSICAO_NAO_VALIDADA");
                     }
                     if(State.chartProbe!=null)f.probeBlock(family);
+                    }
                 }
             }
             if("LISTA_ATIVOS".equals(role))f.assetMenu=true;
@@ -249,6 +332,7 @@ public final class ObserveService extends AccessibilityService {
                 LiveVision.Session s=LiveVision.active();
                 if(s!=null){
                     android.graphics.Rect b=new android.graphics.Rect();n.getBoundsInScreen(b);android.graphics.Rect w=f.rootBounds;
+                    f.knownAccountHeader.union(b);
                     if(!VisualContext.outsideCrop(w.left,w.top,w.right,w.bottom,b.left,b.top,b.right,b.bottom,s.left,s.top,s.right,s.bottom))f.accountBounds=false;
                 }
             }

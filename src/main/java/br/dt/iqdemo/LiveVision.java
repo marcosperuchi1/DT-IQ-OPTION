@@ -25,7 +25,7 @@ final class LiveVision {
         String projectionEnd="NAO_INICIADO",projectionStartupPhase="NAO_INICIADO",projectionStartupError="NENHUM";
         long projectionLimitMs=PROJECTION_LIMIT_MS;
         ChartPixels.Result previous;
-        final TreeMap<String,Integer> contextChecks=new TreeMap<>(),privacyChecks=new TreeMap<>();
+        final TreeMap<String,Integer> contextChecks=new TreeMap<>(),privacyChecks=new TreeMap<>(),chromeChecks=new TreeMap<>();
         void contextDiagnostics(int nodes,int safe,boolean chart,boolean directions,boolean bounds,boolean other){
             String[] flags={nodes==1?"UM_CONTROLE_DEPOSITO":nodes==2?"DOIS_CONTROLES_DEPOSITO":"NUMERO_CONTROLES_INCOMPATIVEL",nodes>0&&nodes<=2&&safe==nodes?"NAVEGACAO_CANDIDATA":"NAVEGACAO_NAO_CONFIRMADA",chart?"CONTROLE_GRAFICO_PRESENTE":"CONTROLE_GRAFICO_AUSENTE",directions?"DUAS_DIRECOES_PRESENTES":"DIRECOES_INCOMPLETAS",bounds?"CONTA_FORA_DA_REGIAO":"LIMITES_CONTA_INDEFINIDOS",other?"OUTRO_BLOQUEIO":"SEM_OUTRO_BLOQUEIO"};
             for(String key:flags)contextChecks.put(key,contextChecks.getOrDefault(key,0)+1);
@@ -111,7 +111,7 @@ final class LiveVision {
             j.put("quadros_descartados",s.discarded);j.put("bloqueios_pre_captura",s.blocked);j.put("erros_android",s.errors);j.put("janelas_protegidas",s.secureErrors);j.put("ultimo_estado",s.last);
             j.put("bloqueios_por_motivo",new JSONObject(s.blockReasons));
             j.put("categorias_recursos_em_quadros_bloqueados",new JSONObject(s.resourceCategories));
-            j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: até dois controles de navegação estática reconhecidos, fora da região, sem outros campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");
+            j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: até dois controles de depósito estáticos reconhecidos e até dois seletores de conta fechados validados, fora da região, sem outros campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");
             j.put("metodo",s.projection?"MEDIA_PROJECTION_APP_ONLY_API37":"SCREENSHOT_OF_WINDOW_API34");
             if(s.projection){j.put("fluxo_inicio","AUTOMATICO_APOS_AUTORIZACAO_IQ_OPTION");j.put("limite_sessao_ms",s.projectionLimitMs);j.put("etapa_inicializacao",s.projectionStartupPhase);j.put("categoria_erro_inicializacao",s.projectionStartupError);j.put("consentimento_sistema",s.projectionConsent);j.put("projecao_iniciada",s.projectionStarted);j.put("callback_dimensoes_recebido",s.projectionResize);j.put("callback_visibilidade_recebido",s.projectionVisibilitySeen);j.put("janela_visivel_alguma_vez",s.projectionVisible);j.put("janela_visivel_ultimo_callback",s.projectionVisibleNow);j.put("callbacks_dimensoes",s.resizeCallbacks);j.put("callbacks_visibilidade",s.visibilityCallbacks);j.put("verificacoes_projecao",s.projectionTicks);j.put("verificacoes_sem_dimensoes",s.waitingResizeTicks);j.put("verificacoes_sem_visibilidade",s.waitingVisibilityTicks);j.put("fim_projecao",s.projectionEnd);j.put("pacote_da_fonte_confirmado_pelo_token",false);j.put("nota_projecao","O usuário escolhe o aplicativo no diálogo do sistema; DT solicita apenas fonte APP, confere janela ativa, indicação de prática, recorte e dimensões antes e depois de pedir quadro. A API não autentica a conta nem confirma o pacote da fonte ao DT. Sem áudio, sem arquivo de imagem, sem fallback para tela inteira.");}
             if(s.projection){
@@ -132,6 +132,7 @@ final class LiveVision {
                 j.put("inicializacao_superficie",output);
             }
             j.put("consentimento_contextual",s.contextConsent);j.put("solicitacoes_contextuais",s.contextRequests);j.put("diagnostico_contexto",new JSONObject(s.contextChecks));
+            j.put("controles_padrao_candidatos",new JSONObject(s.chromeChecks));
             j.put("detalhes_privacidade_por_categoria",new JSONObject(s.privacyChecks));j.put("amostras",s.samples);a.put(j);
         }
         result.put("sessoes",a);return result;

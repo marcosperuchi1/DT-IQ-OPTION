@@ -190,7 +190,7 @@ public final class WindowProjectionService extends Service {
     }
     private void receive(ImageReader source){
         if(ending||source!=reader)return;
-        String stop=null;Image frame=null;int[] pixels=null;
+        String stop=null;Image frame=null;int[] pixels=null;byte[] pooled=null;
         try{
             ObserveService.ProjectionGate before=ObserveService.checkProjection(session);
             if(LiveVision.active()!=session||!before.ok||!visible||!resizeSeen||pendingWindow!=before.window||!ProjectionChecks.match(contentW,contentH,before.width,before.height)){
@@ -205,17 +205,18 @@ public final class WindowProjectionService extends Service {
                 stop="FORMATO_QUADRO_INCOMPATIVEL";
             }else{
                 Image.Plane plane=frame.getPlanes()[0];
-                ProjectionChecks.Sample sample=ProjectionChecks.sample(plane.getBuffer(),contentW,contentH,plane.getRowStride(),plane.getPixelStride(),session.left,session.top,session.right,session.bottom);pixels=sample.pixels;
+                ProjectionChecks.Sample sample=ProjectionChecks.sample(plane.getBuffer(),contentW,contentH,plane.getRowStride(),plane.getPixelStride(),session.left,session.top,session.right,session.bottom);pixels=sample.pixels;pooled=sample.pooledColors;
                 if(sample.dark){stop="QUADRO_ESCURECIDO_OU_INDISPONIVEL";}
                 else{
                     ChartPixels.Result geometry=ChartPixels.analyze(pixels,sample.width,sample.height);
-                    LiveVision.record(session,geometry,Vision.DEMO,"ROTULO_UNICO_COMPATIVEL_NAO_VERIFICADO",java.time.Instant.now().toString());
+                    LiveVision.record(session,geometry,Vision.DEMO,"ROTULO_UNICO_COMPATIVEL_NAO_VERIFICADO",java.time.Instant.now().toString(),WickRefinement.refine(geometry,pooled));
                     if(!geometry.pattern)stop="SEM_PADRAO_GEOMETRICO";
                 }
             }
         }catch(Exception|OutOfMemoryError e){stop="ERRO_PROCESSAMENTO_QUADRO";}
         finally{
             if(pixels!=null)Arrays.fill(pixels,0);
+            if(pooled!=null)Arrays.fill(pooled,(byte)0);
             if(frame!=null){frame.close();detach();}
         }
         if(stop!=null){if(session!=null)LiveVision.discarded(session,stop);end(stop);}

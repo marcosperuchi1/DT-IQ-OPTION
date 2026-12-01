@@ -30,7 +30,8 @@ final class ProjectionChecks {
     }
     static final class Sample {
         final int width,height;final int[] pixels;final boolean dark;
-        Sample(int w,int h,int[] p,boolean dark){width=w;height=h;pixels=p;this.dark=dark;}
+        final byte[] pooledColors;
+        Sample(int w,int h,int[] p,boolean dark,byte[] pooled){width=w;height=h;pixels=p;this.dark=dark;pooledColors=pooled;}
     }
     static Sample sample(ByteBuffer b,int width,int height,int rowStride,int pixelStride,int l,int t,int r,int bottom){
         if(!dimensions(width,height)||pixelStride!=4||rowStride<width*4||(long)rowStride*(height-1)+4L*width>b.remaining()||
@@ -40,12 +41,27 @@ final class ProjectionChecks {
         int w=(int)(cw*scale),h=(int)(ch*scale);
         if(w<96||h<80)throw new IllegalArgumentException("REGIAO_PEQUENA");
         int[] pixels=new int[w*h];int dark=0,offset=b.position();
+        // Preserve the original nearest-neighbour sample for the existing recognizer.
+        // A separate bounded colour mask retains thin traces inside the SAME authorized crop.
+        byte[] pooled=(cw>w||ch>h)&&(long)cw*ch<=4000000L?new byte[w*h]:null;
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
             int k=offset+(y0+y*ch/h)*rowStride+(x0+x*cw/w)*4;
             int rr=b.get(k)&255,g=b.get(k+1)&255,bb=b.get(k+2)&255,a=b.get(k+3)&255;
             pixels[y*w+x]=(a<<24)|(rr<<16)|(g<<8)|bb;
             if(a<16||(rr<=4&&g<=4&&bb<=4))dark++;
+            if(pooled!=null){
+                int flags=0;
+                for(int sy=y*ch/h;sy<(y+1)*ch/h;sy++){
+                    int row=offset+(y0+sy)*rowStride;
+                    for(int sx=x*cw/w;sx<(x+1)*cw/w;sx++){
+                        int i=row+(x0+sx)*4;
+                        int argb=((b.get(i+3)&255)<<24)|((b.get(i)&255)<<16)|((b.get(i+1)&255)<<8)|(b.get(i+2)&255);
+                        flags|=ChartPixels.color(argb);
+                    }
+                }
+                pooled[y*w+x]=(byte)flags; // 3 means mixed colours, not a usable trace.
+            }
         }
-        return new Sample(w,h,pixels,dark*200L>=pixels.length*199L);
+        return new Sample(w,h,pixels,dark*200L>=pixels.length*199L,pooled);
     }
 }

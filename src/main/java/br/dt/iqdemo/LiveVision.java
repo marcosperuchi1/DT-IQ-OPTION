@@ -68,6 +68,9 @@ final class LiveVision {
     }
     static int norm(int v,int max){return (int)Math.round(v*1000.0/Math.max(1,max-1));}
     static void record(Session s,ChartPixels.Result r,String account,String selection,String timestamp)throws JSONException{
+        record(s,r,account,selection,timestamp,null);
+    }
+    static void record(Session s,ChartPixels.Result r,String account,String selection,String timestamp,WickRefinement.Result wick)throws JSONException{
         if(s!=active())return;
         s.received++;s.last=r.reason;
         JSONObject j=new JSONObject();
@@ -80,6 +83,11 @@ final class LiveVision {
         j.put("grade_visual",CalibrationReport.grid(grid));
         int recovered=0;for(ChartPixels.Body b:r.bodies)if(b.small)recovered++;
         j.put("formas_pequenas_recuperadas_candidatas",recovered);
+        if(wick!=null){
+            JSONObject q=new JSONObject();q.put("formas_avaliadas",wick.evaluated);q.put("formas_com_extensao_candidata",wick.extended);
+            q.put("nota","Amostragem adicional por cores dentro do mesmo recorte, sem alterar os corpos, grade ou alinhamento. Extremos adicionais exigem traco continuo da mesma cor no corredor central. Podem conter ruido. Nao confirmam maxima ou minima.");
+            j.put("refinamento_pavios_candidato",q);
+        }
         ChartMotion.Result motion=ChartMotion.compare(s.previous,r);
         if(s.previous!=null){if(motion.full())s.fullAlignments++;else if("CORRESPONDENCIA_PARCIAL_CANDIDATA".equals(motion.state))s.partialAlignments++;else s.rejectedAlignments++;}
         JSONObject comparison=new JSONObject();comparison.put("estado",motion.state);comparison.put("formas_correspondentes",motion.matches);comparison.put("deslocamento_relativo_posicoes",motion.shift);comparison.put("residuo_px",motion.residual);comparison.put("formas_comuns_avaliadas",motion.common);comparison.put("deslocamento_horizontal_px_candidato",motion.matches>0?motion.horizontalShift:JSONObject.NULL);comparison.put("residuo_horizontal_px",motion.matches>0?motion.horizontalResidual:JSONObject.NULL);comparison.put("deslocamento_vertical_px_candidato",motion.matches>0?motion.verticalShift:JSONObject.NULL);comparison.put("modelo_alinhamento",motion.matches>0?motion.model:JSONObject.NULL);comparison.put("fator_escala_vertical_candidato",motion.matches>0?motion.verticalScale:JSONObject.NULL);comparison.put("formas_com_ao_menos_uma_extremidade_compativel",motion.endpointMatches);comparison.put("alinhamento_completo_candidato",motion.full());comparison.put("nota","Translacao estrita ou modelo afim vertical limitado. Correspondencia parcial exige pelo menos 90% com uma extremidade e 60% com ambas, e nao equivale a alinhamento completo. Pavios preservados. Nao confirma fechamento, horario ou preco.");comparison.put("fechamento_confirmado",false);j.put("comparacao_quadro_anterior",comparison);
@@ -97,7 +105,12 @@ final class LiveVision {
                 body.put("cor",b.color==2?"VERDE":"VERMELHO");body.put("corpo_pequeno_recuperado_candidato",b.small);
                 body.put("x_relativo_0_1000",norm((b.left+b.right)/2,r.width));
                 body.put("extremo_superior_y",norm(b.top,r.height));body.put("extremo_inferior_y",norm(b.bottom,r.height));
-                body.put("corpo_superior_y",norm(b.bodyTop,r.height));body.put("corpo_inferior_y",norm(b.bodyBottom,r.height));bodies.put(body);
+                body.put("corpo_superior_y",norm(b.bodyTop,r.height));body.put("corpo_inferior_y",norm(b.bodyBottom,r.height));
+                if(wick!=null&&wick.valid[i]){
+                    body.put("extremo_superior_refinado_candidato_y",norm(wick.top[i],r.height));
+                    body.put("extremo_inferior_refinado_candidato_y",norm(wick.bottom[i],r.height));
+                }
+                bodies.put(body);
             }
             j.put("formas_normalizadas_candidatas",bodies);
         }

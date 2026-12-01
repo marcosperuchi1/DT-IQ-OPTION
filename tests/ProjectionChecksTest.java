@@ -44,6 +44,18 @@ public final class ProjectionChecksTest{
         bad(()->ProjectionChecks.sample(ByteBuffer.allocate(20),w,h,stride,4,6,25,80,65));
         bad(()->ProjectionChecks.sample(p,w,h,w*4-1,4,6,25,80,65));
         ByteBuffer dark=ByteBuffer.allocate(stride*h);ProjectionChecks.Sample z=ProjectionChecks.sample(dark,w,h,stride,4,6,25,80,65);ok(z.dark);
+        int ww=1280,hh=800,ss=ww*4;
+        ByteBuffer fine=ByteBuffer.allocate(ss*hh);
+        int xx=64+18,yy=80+18,k=yy*ss+xx*4;
+        fine.put(k,(byte)32);fine.put(k+1,(byte)186);fine.put(k+2,(byte)125);fine.put(k+3,(byte)255);
+        // Red pixel immediately outside the permitted region must not enter either sample.
+        k=yy*ss+63*4;fine.put(k,(byte)220);fine.put(k+3,(byte)255);
+        ProjectionChecks.Sample pooled=ProjectionChecks.sample(fine,ww,hh,ss,4,5,10,85,85);
+        ok(pooled.width==640&&pooled.height==375&&pooled.pooledColors!=null);
+        ok(ChartPixels.color(pooled.pixels[11*640+11])==0);
+        ok(pooled.pooledColors[11*640+11]==2);
+        for(byte v:pooled.pooledColors)if(v==1||v==3)throw new AssertionError("Pooled outside crop");
+        ok(s.pooledColors==null);
         System.out.println(n+" projection checks passed");
     }
 }

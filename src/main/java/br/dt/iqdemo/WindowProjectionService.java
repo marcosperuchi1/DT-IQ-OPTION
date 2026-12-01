@@ -29,12 +29,13 @@ public final class WindowProjectionService extends Service {
         @Override public void onStop(){end("COMPARTILHAMENTO_ENCERRADO_PELO_ANDROID");}
         @Override public void onCapturedContentResize(int w,int height){
             if(ending)return;
+            if(session!=null)session.resizeCallbacks++;
             if(!ProjectionChecks.dimensions(w,height)){end("DIMENSOES_COMPARTILHADAS_INVALIDAS");return;}
             if(resizeSeen&&(w!=contentW||height!=contentH)&&session!=null&&session.attempts>0){end("DIMENSOES_ALTERADAS");return;}
             contentW=w;contentH=height;resizeSeen=true;if(session!=null)session.projectionResize=true;
         }
         @Override public void onCapturedContentVisibilityChanged(boolean shown){
-            visible=shown;if(session!=null&&shown)session.projectionVisible=true;
+            visible=shown;if(session!=null){session.visibilityCallbacks++;session.projectionVisibilitySeen=true;session.projectionVisibleNow=shown;if(shown)session.projectionVisible=true;}
             if(!shown&&session!=null&&session.attempts>0)end("JANELA_COMPARTILHADA_NAO_VISIVEL");
         }
     };
@@ -45,7 +46,7 @@ public final class WindowProjectionService extends Service {
         Intent open=new Intent(this,IqVisualActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent view=PendingIntent.getActivity(this,385,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentTitle("DT: janela compartilhada por até 45 s").setContentText("Somente diagnóstico local, sem áudio ou ordens")
+            .setContentTitle("DT: janela compartilhada por até 180 s").setContentText("Somente diagnóstico local, sem áudio ou ordens")
             .setContentIntent(view).addAction(new Notification.Action.Builder(null,"Encerrar",off).build()).setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_SERVICE).build();
     }
@@ -65,7 +66,7 @@ public final class WindowProjectionService extends Service {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,"DT - Compartilhamento de janela",NotificationManager.IMPORTANCE_LOW));
             if(!nm.areNotificationsEnabled()||nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)throw new IllegalStateException();
             startForeground(NOTICE,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
-            State.stopIfActive("Nova sessão de janela autorizada");State.clear();State.start(pkg,mode);
+            State.stopIfActive("Nova sessão de janela autorizada");State.clear();State.startProjection(pkg,mode);
             LiveVision.beginProjection(asset,mode,period,crop[0],crop[1],crop[2],crop[3]);session=LiveVision.active();
             begin=SystemClock.elapsedRealtime();
             session.projectionConsent=true;
@@ -85,8 +86,11 @@ public final class WindowProjectionService extends Service {
     }
     private void tick(){
         if(ending||session==null)return;
-        if(SystemClock.elapsedRealtime()-begin>=45000||LiveVision.active()!=session){end("SESSAO_ENCERRADA");return;}
+        if(SystemClock.elapsedRealtime()-begin>=LiveVision.PROJECTION_LIMIT_MS||LiveVision.active()!=session){end("SESSAO_ENCERRADA");return;}
         if(session.attempts>=LiveVision.MAX_ATTEMPTS&&reader==null){end("LIMITE_DE_QUADROS");return;}
+        session.projectionTicks++;
+        if(!resizeSeen)session.waitingResizeTicks++;
+        if(!visible)session.waitingVisibilityTicks++;
         ObserveService.ProjectionGate gate=ObserveService.checkProjection(session);
         if(!gate.ok){
             if(gate.fatal||session.attempts>0){end(gate.reason);return;}

@@ -1,11 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.dt.iqdemo" android:versionCode="24" android:versionName="0.10.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.dt.iqdemo" android:versionCode="25" android:versionName="0.10.1">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+    <queries>
+        <package android:name="com.iqoption"/>
+        <package android:name="com.iqoption.twa"/>
+    </queries>
     <application android:label="DT - Pesquisa M1" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true">
         <activity android:name=".RecentM1Activity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".IqVisualActivity" android:exported="false"/>
+        <activity android:name=".ProjectionActivity" android:exported="false"/>
+        <service android:name=".ObserveService" android:exported="true" android:label="DT — Observação somente leitura"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/observer"/>
+        </service>
+        <service android:name=".WindowProjectionService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
         <provider android:name=".ReportProvider" android:authorities="br.dt.iqdemo.reports"
             android:exported="false" android:grantUriPermissions="true"/>
     </application>

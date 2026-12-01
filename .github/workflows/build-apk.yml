@@ -85,8 +85,7 @@ jobs:
           for p in root.rglob("*.java"):
               s=p.read_text()
               assert "dispatchGesture(" not in s and "performGlobalAction(" not in s, p
-              if ".performAction(" in s:
-                  assert p.name == "ObserveService.java" and s.count(".performAction(")==1 and s.count("b.performAction(AccessibilityNodeInfo.ACTION_CLICK)")==1 and 'final String pkg="br.dt.iqdemo";' in s, p
+              assert ".performAction(" not in s, p
           PY
           "$bt/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
           mkdir -p "$work/generated"
@@ -104,7 +103,7 @@ jobs:
           import re
           from pathlib import Path
           permissions = set(re.findall(r"uses-permission: name='([^']+)'", Path("dist/permissoes.txt").read_text()))
-          expected = {"android.permission.INTERNET"}
+          expected = {"android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"}
           assert permissions == expected, "Permissoes inesperadas: " + str(permissions)
           PY
           unzip -t "$work/aligned.apk"
@@ -230,4 +229,4 @@ jobs:
             oldcode="$(jq -r .versionCode "$old/version.json")"
             [[ "$oldcode" =~ ^[0-9]+$ && "$code" -gt "$oldcode" ]]
           fi
-          gh release create "$tag" DT_IQ_OPTION.apk SHA256SUMS.txt SIGNER_SHA256.txt version.json permissoes.txt --target "$GITHUB_SHA" --title "DT Market Vision $version" --notes "Pesquisa M1 publica; carteiras virtuais persistentes, diagnostico por lote, pesquisa adaptativa retrospectiva e coleta automatica em primeiro plano. Sem acessibilidade, captura de tela ou ordens na corretora. Instalacao pelo Android com confirmacao. Mantenha Play Protect ativo." --latest
+          gh release create "$tag" DT_IQ_OPTION.apk SHA256SUMS.txt SIGNER_SHA256.txt version.json permissoes.txt --target "$GITHUB_SHA" --title "DT Market Vision $version" --notes "Pesquisa M1 publica; carteiras virtuais persistentes, diagnostico por lote, pesquisa adaptativa retrospectiva e coleta automatica em primeiro plano. Diagnostico IQ Option de leitura voluntaria, com compartilhamento autorizado apenas de aplicativo no Android 17; sem gestos, cliques, gravacao de imagem ou ordens. Instalacao pelo Android com confirmacao. Mantenha Play Protect ativo." --latest

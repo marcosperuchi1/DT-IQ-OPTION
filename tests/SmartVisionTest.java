@@ -23,6 +23,16 @@ public final class SmartVisionTest {
         ok(!VisualContext.outsideCrop(0,0,1000,600,799,180,820,220,6,25,80,65));
         ok(!VisualContext.outsideCrop(0,0,1000,600,-1,0,10,20,6,25,80,65));
         ok(VisualContext.allowNavigation(true,true,true,true,true,true,false,true,1,1));
+        ok(VisualContext.headerNavigation("buttonDeposit","android.widget.Button","+DEPOSITAR",null,1600,738,1365,20,1580,78));
+        ok(!VisualContext.headerNavigation("depositPayment","android.widget.Button","+DEPOSITAR",null,1600,738,1365,20,1580,78));
+        ok(!VisualContext.headerNavigation("buttonDeposit","android.widget.Button","Deposit 100",null,1600,738,1365,20,1580,78));
+        ok(!VisualContext.headerNavigation("buttonDeposit","android.widget.EditText","Deposit",null,1600,738,1365,20,1580,78));
+        ok(!VisualContext.headerNavigation("buttonDeposit","android.widget.Button","Deposit",null,1600,738,1365,200,1580,250));
+        ok(VisualContext.allowProjectionNavigation(true,true,true,true,true,true,false,true,2,2));
+        ok(!VisualContext.allowProjectionNavigation(true,true,true,true,true,true,false,true,2,1));
+        ok(!VisualContext.allowProjectionNavigation(true,true,true,true,true,true,true,true,2,2));
+        ok(!VisualContext.allowProjectionNavigation(true,false,true,true,true,true,false,true,2,2));
+        ok(!VisualContext.allowProjectionNavigation(true,true,true,true,true,true,false,true,3,3));
         for(int i=0;i<8;i++){
             boolean[] f={true,true,true,true,true,true,false,true};f[i]=!f[i];
             ok(!VisualContext.allowNavigation(f[0],f[1],f[2],f[3],f[4],f[5],f[6],f[7],1,1));

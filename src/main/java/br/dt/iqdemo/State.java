@@ -110,8 +110,8 @@ final class State {
         active();
         JSONObject j=new JSONObject();
         try{
-            j.put("app","DT Demo Android 0.9.5 - Market Vision somente leitura");
-            j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
+            j.put("app","DT 0.10.1 - IQ Option diagnóstico somente leitura");
+            j.put("origem","IQ_OPTION_JANELA_SELECIONADA_DIAGNOSTICO_VISUAL");j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status);j.put("servico_conectado",connected);
             j.put("modalidade_declarada_usuario",modality);
             j.put("duracao_ms",elapsedMs());j.put("limite_ms",chartProbe==null?SESSION_MS:ChartClickProbe.MAX_MS);

@@ -1,0 +1,11 @@
+DT 0.10.1 — Diagnóstico de leitura IQ Option
+
+- Mantém pacote, assinatura, históricos e botão de atualização. Binance fica como laboratório separado.
+- Nova tela IQ Option com instruções, acesso às configurações de observação, permissão de notificações, compartilhamento autorizado e exportação do último diagnóstico.
+- Android 17/API 37: somente seleção de aplicativo pelo MediaProjectionConfig público. Sem fallback para tela inteira, sem áudio, sem desbloqueio de capturas protegidas.
+- Serviço de acessibilidade exclusivamente de leitura, limitado a pacotes IQ Option durante diagnóstico iniciado pelo usuário. Removido o único caminho ACTION_CLICK legado (inclusive o local); removida a alternativa de captura por acessibilidade.
+- Primeiro diagnóstico fixado em EUR/USD Blitz, velas declaradas de 60 segundos, orientação horizontal e recorte padrão 8/16/68/85%. Até 45 segundos e 8 quadros. Valida contexto antes e depois do quadro.
+- Reconhecimento contextual estrito de navegação de depósito: só rótulo estático conhecido no cabeçalho ou ícone/container já reconhecido, fora do recorte, até dois controles e todos compatíveis. Não autoriza formulário, edição, pagamento, senha, conta real, conta desconhecida ou conflito. Nomes/estrutura desconhecidos continuam bloqueados.
+- Geometria candidata e motivos de bloqueio, sem OHLC confirmados, sem classificação de operações, sem sinais prospectivos, sem conexão autenticada, sem cliques ou ordens.
+- Somente o último diagnóstico de leitura é persistido atomicamente em arquivo privado separado. Imagens não salvas; exportação manual via Android.
+- Teste inicial de compatibilidade, não sessão de estratégia. Instalação sobre o APK anterior.

@@ -27,7 +27,7 @@ final class ProgressNotice {
         return nm!=null&&nm.areNotificationsEnabled()&&(Build.VERSION.SDK_INT<33||context.checkSelfPermission("android.permission.POST_NOTIFICATIONS")==android.content.pm.PackageManager.PERMISSION_GRANTED);
     }
     private Notification.Builder base(String channel){
-        Intent i=new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent i=new Intent(context,IqVisualActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent p=PendingIntent.getActivity(context,0,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(context,channel).setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentIntent(p).setVisibility(Notification.VISIBILITY_PRIVATE);

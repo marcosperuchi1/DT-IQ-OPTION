@@ -21,7 +21,7 @@ final class LiveVision {
         ChartPixels.Result previous;
         final TreeMap<String,Integer> contextChecks=new TreeMap<>();
         void contextDiagnostics(int nodes,int safe,boolean chart,boolean directions,boolean bounds,boolean other){
-            String[] flags={nodes==1?"UM_CONTROLE_DEPOSITO":"NUMERO_CONTROLES_INCOMPATIVEL",safe==1?"ICONE_CANDIDATO":"ICONE_NAO_CONFIRMADO",chart?"CONTROLE_GRAFICO_PRESENTE":"CONTROLE_GRAFICO_AUSENTE",directions?"DUAS_DIRECOES_PRESENTES":"DIRECOES_INCOMPLETAS",bounds?"CONTA_FORA_DA_REGIAO":"LIMITES_CONTA_INDEFINIDOS",other?"OUTRO_BLOQUEIO":"SEM_OUTRO_BLOQUEIO"};
+            String[] flags={nodes==1?"UM_CONTROLE_DEPOSITO":nodes==2?"DOIS_CONTROLES_DEPOSITO":"NUMERO_CONTROLES_INCOMPATIVEL",nodes>0&&nodes<=2&&safe==nodes?"NAVEGACAO_CANDIDATA":"NAVEGACAO_NAO_CONFIRMADA",chart?"CONTROLE_GRAFICO_PRESENTE":"CONTROLE_GRAFICO_AUSENTE",directions?"DUAS_DIRECOES_PRESENTES":"DIRECOES_INCOMPLETAS",bounds?"CONTA_FORA_DA_REGIAO":"LIMITES_CONTA_INDEFINIDOS",other?"OUTRO_BLOQUEIO":"SEM_OUTRO_BLOQUEIO"};
             for(String key:flags)contextChecks.put(key,contextChecks.getOrDefault(key,0)+1);
         }
         long lastAttempt=-1;
@@ -92,7 +92,7 @@ final class LiveVision {
         return "\nSessões visuais: "+sessions.size()+"/"+MAX_SESSIONS+" | quadros analisados: "+frames+" | padrões candidatos: "+patterns;
     }
     static JSONObject report()throws JSONException{
-        JSONObject result=new JSONObject();result.put("metodo","Android takeScreenshotOfWindow API >=34 ou MediaProjection app-only API >=37; ver metodo por sessao");
+        JSONObject result=new JSONObject();result.put("metodo","MediaProjection app-only API >=37; diagnóstico somente leitura");
         result.put("nota","Diagnóstico visual experimental. Região indicada pelo usuário, processamento local de cores e componentes, sem OCR. Formas podem ser controles ou indicadores. Coordenadas relativas à região (0–1000, y cresce para baixo), não preços nem horários dos candles. Nenhuma imagem salva ou exportada. Não confirma conta, ativo, modalidade, escala, candle encerrado ou OHLC. Não alimenta estratégias.");
         result.put("precos_confirmados",false);result.put("ohlc_confirmados",false);result.put("imagens_exportadas",0);result.put("ordens_enviadas",0);
         JSONArray a=new JSONArray();
@@ -104,7 +104,7 @@ final class LiveVision {
             j.put("quadros_descartados",s.discarded);j.put("bloqueios_pre_captura",s.blocked);j.put("erros_android",s.errors);j.put("janelas_protegidas",s.secureErrors);j.put("ultimo_estado",s.last);
             j.put("bloqueios_por_motivo",new JSONObject(s.blockReasons));
             j.put("categorias_recursos_em_quadros_bloqueados",new JSONObject(s.resourceCategories));
-            j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: ícone de navegação reconhecível, único, fora da região e sem campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");
+            j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: até dois controles de navegação estática reconhecidos, fora da região, sem outros campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");
             j.put("metodo",s.projection?"MEDIA_PROJECTION_APP_ONLY_API37":"SCREENSHOT_OF_WINDOW_API34");
             if(s.projection){j.put("consentimento_sistema",s.projectionConsent);j.put("projecao_iniciada",s.projectionStarted);j.put("callback_dimensoes_recebido",s.projectionResize);j.put("callback_visibilidade_recebido",s.projectionVisible);j.put("fim_projecao",s.projectionEnd);j.put("pacote_da_fonte_confirmado_pelo_token",false);j.put("nota_projecao","O usuário escolhe o aplicativo no diálogo do sistema; DT solicita apenas fonte APP, confere janela ativa, indicação de prática, recorte e dimensões antes e depois de pedir quadro. A API não autentica a conta nem confirma o pacote da fonte ao DT. Sem áudio, sem arquivo de imagem, sem fallback para tela inteira.");}
             j.put("consentimento_contextual",s.contextConsent);j.put("solicitacoes_contextuais",s.contextRequests);j.put("diagnostico_contexto",new JSONObject(s.contextChecks));

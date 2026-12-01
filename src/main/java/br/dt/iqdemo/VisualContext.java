@@ -23,6 +23,22 @@ final class VisualContext {
     static boolean smallIcon(int w,int h,int iw,int ih){
         return w>=96&&h>=80&&iw>0&&ih>0&&iw<=w*.18&&ih<=h*.18;
     }
+    // Only a known, exact static deposit-navigation label in the upper right header.
+    // A form, payment resource, unknown label, or control inside the crop is never accepted.
+    private static boolean headerLabel(CharSequence s){
+        if(s==null||s.length()==0||s.length()>40)return false;
+        String x=s.toString().trim().toLowerCase(Locale.ROOT).replaceFirst("^\\+\\s*","");
+        return Arrays.asList("depositar","deposit","depósito","deposito").contains(x);
+    }
+    static boolean headerNavigation(String name,String cls,CharSequence text,CharSequence description,int w,int h,int l,int t,int r,int b){
+        if(!navigationId(name)||!(cls.equals("android.widget.Button")||cls.equals("android.widget.TextView")||cls.equals("android.widget.ImageButton")))return false;
+        boolean hasText=text!=null&&text.length()>0,hasDescription=description!=null&&description.length()>0;
+        if(!hasText&&!hasDescription||hasText&&!headerLabel(text)||hasDescription&&!headerLabel(description))return false;
+        return w>=96&&h>=80&&l>=w*.70&&t>=0&&r<=w&&b<=h*.14&&r>l&&b>t&&(r-l)<=w*.23;
+    }
+    static boolean allowProjectionNavigation(boolean consent,boolean practice,boolean complete,boolean chart,boolean directions,boolean matchingLabels,boolean privateOther,boolean safeAccountBounds,int depositNodes,int safeDepositNodes){
+        return consent&&practice&&complete&&chart&&directions&&matchingLabels&&!privateOther&&safeAccountBounds&&depositNodes>=1&&depositNodes<=2&&depositNodes==safeDepositNodes;
+    }
     static boolean allowNavigation(boolean consent,boolean practice,boolean complete,boolean chart,boolean directions,boolean matchingLabels,boolean privateOther,boolean safeAccountBounds,int depositNodes,int safeDepositNodes){
         return consent&&practice&&complete&&chart&&directions&&matchingLabels&&!privateOther&&safeAccountBounds&&depositNodes==1&&safeDepositNodes==1;
     }

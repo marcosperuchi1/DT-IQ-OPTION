@@ -42,7 +42,7 @@ public final class WindowProjectionService extends Service {
     private Notification notification(){
         Intent stop=new Intent(this,WindowProjectionService.class).setAction(STOP);
         PendingIntent off=PendingIntent.getService(this,384,stop,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        Intent open=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        Intent open=new Intent(this,IqVisualActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent view=PendingIntent.getActivity(this,385,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentTitle("DT: janela compartilhada por até 45 s").setContentText("Somente diagnóstico local, sem áudio ou ordens")
@@ -57,7 +57,7 @@ public final class WindowProjectionService extends Service {
         int period=i.getIntExtra("period",0);int[] crop=i.getIntArrayExtra("crop");
         Intent token=i.getParcelableExtra("permission",Intent.class);
         int result=i.getIntExtra("resultCode",Activity.RESULT_CANCELED);
-        if(Build.VERSION.SDK_INT<37||!Labels.allowed(pkg)||asset==null||Vision.value("ATIVO",asset).isEmpty()||mode==null||Vision.value("MODALIDADE",mode).isEmpty()||period<1||period>3600||crop==null||crop.length!=4||!ChartPixels.validCrop(crop[0],crop[1],crop[2],crop[3])||result!=Activity.RESULT_OK||token==null||!State.connected||!LiveVision.room()){
+        if(Build.VERSION.SDK_INT<37||!Labels.allowed(pkg)||asset==null||Vision.value("ATIVO",asset).isEmpty()||mode==null||Vision.value("MODALIDADE",mode).isEmpty()||period<1||period>3600||crop==null||crop.length!=4||!ChartPixels.validCrop(crop[0],crop[1],crop[2],crop[3])||result!=Activity.RESULT_OK||token==null||!State.connected||crop[0]<8||crop[1]<14||crop[2]>80||crop[3]>85){
             end("PARAMETROS_OU_AUTORIZACAO_INVALIDOS");return START_NOT_STICKY;
         }
         try{
@@ -65,7 +65,7 @@ public final class WindowProjectionService extends Service {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,"DT - Compartilhamento de janela",NotificationManager.IMPORTANCE_LOW));
             if(!nm.areNotificationsEnabled()||nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)throw new IllegalStateException();
             startForeground(NOTICE,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
-            State.stopIfActive("Nova sessão de janela autorizada");State.start(pkg,mode);
+            State.stopIfActive("Nova sessão de janela autorizada");State.clear();State.start(pkg,mode);
             LiveVision.beginProjection(asset,mode,period,crop[0],crop[1],crop[2],crop[3]);session=LiveVision.active();
             begin=SystemClock.elapsedRealtime();
             session.projectionConsent=true;
@@ -149,11 +149,12 @@ public final class WindowProjectionService extends Service {
     }
     private void end(String reason){
         if(ending)return;ending=true;h.removeCallbacks(pulse);
-        if(session!=null){session.projectionEnd=reason;if(LiveVision.active()==session)State.stop(reason);}else if(!State.active()){State.status=reason;}
+        if(session!=null){session.projectionEnd=reason;if(LiveVision.current==session)State.stop(reason);}else if(!State.active()){State.status=reason;}
         detach();
         VirtualDisplay d=display;display=null;if(d!=null)d.release();
         MediaProjection p=projection;projection=null;
         if(p!=null){try{p.unregisterCallback(callback);}catch(RuntimeException ignored){}try{p.stop();}catch(RuntimeException ignored){}}
+        if(session!=null&&LiveVision.current==session){try{IqVisualStore.save(this,State.report());}catch(Exception e){State.status+=" | relatório não persistido";}}
         stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
     }
     @Override public void onDestroy(){end("SERVICO_ENCERRADO");super.onDestroy();}

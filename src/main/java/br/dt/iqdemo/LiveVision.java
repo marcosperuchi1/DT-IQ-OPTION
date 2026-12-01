@@ -6,7 +6,7 @@ import android.os.SystemClock;
 
 final class LiveVision {
     static final int MAX_SESSIONS=8,MAX_ATTEMPTS=8;
-    static final long INTERVAL=5000L;
+    static final long INTERVAL=5000L,PROJECTION_INTERVAL=20000L,PROJECTION_LIMIT_MS=180000L;
     static final ArrayList<Session> sessions=new ArrayList<>();
     static Session current;
     static final class Session {
@@ -16,10 +16,11 @@ final class LiveVision {
         final TreeMap<String,Integer> blockReasons=new TreeMap<>(),resourceCategories=new TreeMap<>();
         int attempts,received,accepted,discarded,blocked,secureErrors,errors,contextRequests;
         final boolean contextConsent;
-        boolean projection,projectionConsent,projectionStarted,projectionResize,projectionVisible;
+        boolean projection,projectionConsent,projectionStarted,projectionResize,projectionVisible,projectionVisibilitySeen,projectionVisibleNow;
+        int resizeCallbacks,visibilityCallbacks,projectionTicks,waitingResizeTicks,waitingVisibilityTicks;
         String projectionEnd="NAO_INICIADO";
         ChartPixels.Result previous;
-        final TreeMap<String,Integer> contextChecks=new TreeMap<>();
+        final TreeMap<String,Integer> contextChecks=new TreeMap<>(),privacyChecks=new TreeMap<>();
         void contextDiagnostics(int nodes,int safe,boolean chart,boolean directions,boolean bounds,boolean other){
             String[] flags={nodes==1?"UM_CONTROLE_DEPOSITO":nodes==2?"DOIS_CONTROLES_DEPOSITO":"NUMERO_CONTROLES_INCOMPATIVEL",nodes>0&&nodes<=2&&safe==nodes?"NAVEGACAO_CANDIDATA":"NAVEGACAO_NAO_CONFIRMADA",chart?"CONTROLE_GRAFICO_PRESENTE":"CONTROLE_GRAFICO_AUSENTE",directions?"DUAS_DIRECOES_PRESENTES":"DIRECOES_INCOMPLETAS",bounds?"CONTA_FORA_DA_REGIAO":"LIMITES_CONTA_INDEFINIDOS",other?"OUTRO_BLOQUEIO":"SEM_OUTRO_BLOQUEIO"};
             for(String key:flags)contextChecks.put(key,contextChecks.getOrDefault(key,0)+1);
@@ -45,11 +46,12 @@ final class LiveVision {
     }
     static void clear(){current=null;sessions.clear();}
     static boolean due(Session s){
-        return s==active()&&s.attempts<MAX_ATTEMPTS&&(s.lastAttempt<0||SystemClock.elapsedRealtime()-s.lastAttempt>=INTERVAL);
+        return s==active()&&s.attempts<MAX_ATTEMPTS&&(s.lastAttempt<0||SystemClock.elapsedRealtime()-s.lastAttempt>=(s.projection?PROJECTION_INTERVAL:INTERVAL));
     }
     static void attempted(Session s){s.attempts++;s.lastAttempt=SystemClock.elapsedRealtime();s.last="CAPTURA_SOLICITADA";}
     static void blocked(Session s,String reason){s.blocked++;s.last=reason;s.previous=null;s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
     static void resourceDetails(Session s,Set<String> categories){for(String c:categories)s.resourceCategories.put(c,s.resourceCategories.getOrDefault(c,0)+1);}
+    static void privacyDetails(Session s,Set<String> categories){for(String c:categories)s.privacyChecks.put(c,s.privacyChecks.getOrDefault(c,0)+1);}
     static void discarded(Session s,String reason){s.discarded++;s.last=reason;s.previous=null;}
     static void failure(Session s,int error){
         s.errors++;if(error==6)s.secureErrors++;
@@ -106,9 +108,9 @@ final class LiveVision {
             j.put("categorias_recursos_em_quadros_bloqueados",new JSONObject(s.resourceCategories));
             j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: até dois controles de navegação estática reconhecidos, fora da região, sem outros campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");
             j.put("metodo",s.projection?"MEDIA_PROJECTION_APP_ONLY_API37":"SCREENSHOT_OF_WINDOW_API34");
-            if(s.projection){j.put("consentimento_sistema",s.projectionConsent);j.put("projecao_iniciada",s.projectionStarted);j.put("callback_dimensoes_recebido",s.projectionResize);j.put("callback_visibilidade_recebido",s.projectionVisible);j.put("fim_projecao",s.projectionEnd);j.put("pacote_da_fonte_confirmado_pelo_token",false);j.put("nota_projecao","O usuário escolhe o aplicativo no diálogo do sistema; DT solicita apenas fonte APP, confere janela ativa, indicação de prática, recorte e dimensões antes e depois de pedir quadro. A API não autentica a conta nem confirma o pacote da fonte ao DT. Sem áudio, sem arquivo de imagem, sem fallback para tela inteira.");}
+            if(s.projection){j.put("consentimento_sistema",s.projectionConsent);j.put("projecao_iniciada",s.projectionStarted);j.put("callback_dimensoes_recebido",s.projectionResize);j.put("callback_visibilidade_recebido",s.projectionVisibilitySeen);j.put("janela_visivel_alguma_vez",s.projectionVisible);j.put("janela_visivel_ultimo_callback",s.projectionVisibleNow);j.put("callbacks_dimensoes",s.resizeCallbacks);j.put("callbacks_visibilidade",s.visibilityCallbacks);j.put("verificacoes_projecao",s.projectionTicks);j.put("verificacoes_sem_dimensoes",s.waitingResizeTicks);j.put("verificacoes_sem_visibilidade",s.waitingVisibilityTicks);j.put("fim_projecao",s.projectionEnd);j.put("pacote_da_fonte_confirmado_pelo_token",false);j.put("nota_projecao","O usuário escolhe o aplicativo no diálogo do sistema; DT solicita apenas fonte APP, confere janela ativa, indicação de prática, recorte e dimensões antes e depois de pedir quadro. A API não autentica a conta nem confirma o pacote da fonte ao DT. Sem áudio, sem arquivo de imagem, sem fallback para tela inteira.");}
             j.put("consentimento_contextual",s.contextConsent);j.put("solicitacoes_contextuais",s.contextRequests);j.put("diagnostico_contexto",new JSONObject(s.contextChecks));
-            j.put("amostras",s.samples);a.put(j);
+            j.put("detalhes_privacidade_por_categoria",new JSONObject(s.privacyChecks));j.put("amostras",s.samples);a.put(j);
         }
         result.put("sessoes",a);return result;
     }

@@ -67,6 +67,8 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.ProjectionChecksTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/CandleCsv.java" "$main/java/br/dt/iqdemo/ShortDemo.java" "$project/tests/ShortDemoTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ShortDemoTest
+          javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/DemoJournal.java" "$project/tests/DemoJournalTest.java"
+          java -cp "$work/tests" br.dt.iqdemo.DemoJournalTest
           # Enforce the action boundary: exactly one external-accessibility action call in source.
           python3 - <<'PY'
           from pathlib import Path

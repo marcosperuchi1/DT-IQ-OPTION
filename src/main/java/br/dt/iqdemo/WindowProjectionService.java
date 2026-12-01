@@ -22,7 +22,8 @@ public final class WindowProjectionService extends Service {
     private LiveVision.Session session;
     private boolean ending,visible,resizeSeen;
     private int contentW,contentH,density;
-    private long pendingSince,begin;
+    private long pendingSince,begin,limitMs;
+    private String startupPhase="NAO_INICIADO",startupError="NENHUM";
     private int pendingWindow=-1;
     private final Runnable pulse=new Runnable(){public void run(){tick();if(!ending)h.postDelayed(this,500);}};
     private final MediaProjection.Callback callback=new MediaProjection.Callback(){
@@ -46,7 +47,7 @@ public final class WindowProjectionService extends Service {
         Intent open=new Intent(this,IqVisualActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent view=PendingIntent.getActivity(this,385,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentTitle("DT: janela compartilhada por até 180 s").setContentText("Somente diagnóstico local, sem áudio ou ordens")
+            .setContentTitle("DT: janela compartilhada por até "+(limitMs/1000L)+" s").setContentText("Somente diagnóstico local, sem áudio ou ordens")
             .setContentIntent(view).addAction(new Notification.Action.Builder(null,"Encerrar",off).build()).setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_SERVICE).build();
     }
@@ -56,9 +57,10 @@ public final class WindowProjectionService extends Service {
         if(session!=null||projection!=null){end("SESSAO_DUPLICADA");return START_NOT_STICKY;}
         String pkg=i.getStringExtra("pkg"),asset=i.getStringExtra("asset"),mode=i.getStringExtra("mode");
         int period=i.getIntExtra("period",0);int[] crop=i.getIntArrayExtra("crop");
+        limitMs=i.getLongExtra("durationMs",0L);
         Intent token=i.getParcelableExtra("permission",Intent.class);
         int result=i.getIntExtra("resultCode",Activity.RESULT_CANCELED);
-        if(Build.VERSION.SDK_INT<37||!Labels.allowed(pkg)||asset==null||Vision.value("ATIVO",asset).isEmpty()||mode==null||Vision.value("MODALIDADE",mode).isEmpty()||period<1||period>3600||crop==null||crop.length!=4||!ChartPixels.validCrop(crop[0],crop[1],crop[2],crop[3])||result!=Activity.RESULT_OK||token==null||!State.connected||crop[0]<8||crop[1]<14||crop[2]>80||crop[3]>85){
+        if(!ProjectionChecks.validSessionLimit(limitMs)||Build.VERSION.SDK_INT<37||!Labels.allowed(pkg)||asset==null||Vision.value("ATIVO",asset).isEmpty()||mode==null||Vision.value("MODALIDADE",mode).isEmpty()||period<1||period>3600||crop==null||crop.length!=4||!ChartPixels.validCrop(crop[0],crop[1],crop[2],crop[3])||result!=Activity.RESULT_OK||token==null||!State.connected||crop[0]<8||crop[1]<14||crop[2]>80||crop[3]>85){
             end("PARAMETROS_OU_AUTORIZACAO_INVALIDOS");return START_NOT_STICKY;
         }
         try{
@@ -66,27 +68,29 @@ public final class WindowProjectionService extends Service {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,"DT - Compartilhamento de janela",NotificationManager.IMPORTANCE_LOW));
             if(!nm.areNotificationsEnabled()||nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)throw new IllegalStateException();
             startForeground(NOTICE,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
-            State.stopIfActive("Nova sessão de janela autorizada");State.clear();State.startProjection(pkg,mode);
+            State.stopIfActive("Nova sessão de janela autorizada");State.clear();State.startProjection(pkg,mode,limitMs);
             LiveVision.beginProjection(asset,mode,period,crop[0],crop[1],crop[2],crop[3]);session=LiveVision.active();
             begin=SystemClock.elapsedRealtime();
-            session.projectionConsent=true;
+            session.projectionConsent=true;session.projectionLimitMs=limitMs;
+            startupPhase="OBTER_MEDIA_PROJECTION";
             projection=getSystemService(MediaProjectionManager.class).getMediaProjection(result,token);
             if(projection==null)throw new IllegalStateException();
-            projection.registerCallback(callback,h);
+            startupPhase="REGISTRAR_CALLBACK";projection.registerCallback(callback,h);
             density=getResources().getDisplayMetrics().densityDpi;
             Rect bounds=getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
             // A display without an output surface does not give DT access to frames.
             int w=bounds.width(),height=bounds.height();
             if(!ProjectionChecks.dimensions(w,height))throw new IllegalStateException();
+            startupPhase="CRIAR_DISPLAY_SEM_SUPERFICIE";
             display=projection.createVirtualDisplay("DT-local-window",w,height,density,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,null,null,h);
             if(display==null)throw new IllegalStateException();
-            session.projectionStarted=true;h.post(pulse);
-        }catch(RuntimeException|LinkageError e){end("FALHA_INICIO_PROJECAO_ANDROID");}
+            session.projectionStarted=true;startupPhase="PROJECAO_ATIVA";h.post(pulse);
+        }catch(RuntimeException|LinkageError e){startupError=ProbeTiming.errorCategory(e);end("FALHA_INICIO_PROJECAO_ANDROID");}
         return START_NOT_STICKY;
     }
     private void tick(){
         if(ending||session==null)return;
-        if(SystemClock.elapsedRealtime()-begin>=LiveVision.PROJECTION_LIMIT_MS||LiveVision.active()!=session){end("SESSAO_ENCERRADA");return;}
+        if(SystemClock.elapsedRealtime()-begin>=limitMs||LiveVision.active()!=session){end("SESSAO_ENCERRADA");return;}
         if(session.attempts>=LiveVision.MAX_ATTEMPTS&&reader==null){end("LIMITE_DE_QUADROS");return;}
         session.projectionTicks++;
         if(!resizeSeen)session.waitingResizeTicks++;
@@ -153,7 +157,7 @@ public final class WindowProjectionService extends Service {
     }
     private void end(String reason){
         if(ending)return;ending=true;h.removeCallbacks(pulse);
-        if(session!=null){session.projectionEnd=reason;if(LiveVision.current==session)State.stop(reason);}else if(!State.active()){State.status=reason;}
+        if(session!=null){session.projectionEnd=reason;session.projectionStartupPhase=startupPhase;session.projectionStartupError=startupError;if(LiveVision.current==session)State.stop(reason);}else if(!State.active()){State.status=reason;}
         detach();
         VirtualDisplay d=display;display=null;if(d!=null)d.release();
         MediaProjection p=projection;projection=null;

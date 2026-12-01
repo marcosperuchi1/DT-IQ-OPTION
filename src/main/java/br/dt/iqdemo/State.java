@@ -25,7 +25,7 @@ final class State {
     static TreeMap<String,Integer> valueCounts=new TreeMap<>();
 
     static synchronized void start(String pkg,String selectedMode){startBounded(pkg,selectedMode,SESSION_MS);}
-    static synchronized void startProjection(String pkg,String selectedMode){startBounded(pkg,selectedMode,LiveVision.PROJECTION_LIMIT_MS);}
+    static synchronized void startProjection(String pkg,String selectedMode,long limit){if(!ProjectionChecks.validSessionLimit(limit))throw new IllegalArgumentException("Duração incompatível");startBounded(pkg,selectedMode,limit);}
     private static void startBounded(String pkg,String selectedMode,long limit){
         if(!Labels.allowed(pkg)||!connected)throw new IllegalStateException("Serviço ou aplicativo indisponível");
         reset();target=pkg;

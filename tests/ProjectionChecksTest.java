@@ -5,6 +5,9 @@ public final class ProjectionChecksTest{
     static int n;static void ok(boolean b){n++;if(!b)throw new AssertionError("Projection check "+n);}
     static void bad(Runnable r){n++;try{r.run();throw new AssertionError("Expected rejection");}catch(IllegalArgumentException expected){}}
     public static void main(String[] args){
+        ok(ProjectionChecks.sessionLimitForIndex(0)==15000L);ok(ProjectionChecks.sessionLimitForIndex(1)==45000L);ok(ProjectionChecks.sessionLimitForIndex(2)==180000L);
+        ok(ProjectionChecks.validSessionLimit(15000L));ok(ProjectionChecks.validSessionLimit(45000L));ok(ProjectionChecks.validSessionLimit(180000L));
+        ok(!ProjectionChecks.validSessionLimit(0L));ok(!ProjectionChecks.validSessionLimit(180001L));ok(!ProjectionChecks.validSessionLimit(ProjectionChecks.sessionLimitForIndex(-1)));
         ok(ProjectionChecks.appOnly(37,8));ok(ProjectionChecks.appOnly(38,8));ok(!ProjectionChecks.appOnly(36,8));ok(!ProjectionChecks.appOnly(37,10));ok(!ProjectionChecks.appOnly(37,24));ok(!ProjectionChecks.appOnly(37,0));
         ok(ProjectionChecks.dimensions(1080,2400));ok(!ProjectionChecks.dimensions(5000,5000));ok(!ProjectionChecks.dimensions(0,240));ok(!ProjectionChecks.dimensions(6000,100));
         ok(ProjectionChecks.match(1080,2200,1080,2200));ok(!ProjectionChecks.match(1080,2200,1080,2400));

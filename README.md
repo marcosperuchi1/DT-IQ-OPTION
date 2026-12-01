@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versão 0.10.7 — Fluxo principal IQ Option sem retorno ao DT
+
+O botão principal destaca o diagnóstico IQ Option com início automático após consentimento Android e duração explícita de 15, 45 ou 180 segundos. O autoteste neutro fica separado no fim da tela, não devendo selecionar a corretora. O relatório da IQ Option registra o fluxo, o limite escolhido e a etapa/categoria fixa de inicialização. A contagem regressiva acompanha a duração escolhida. Permanecem a seleção exclusiva de aplicativo, as validações de privacidade e conta prática, a superfície desconectada antes de validação, os limites de quadros e a ausência de cliques externos e ordens. Esta versão não garante a obtenção de pixels; os bloqueios anteriores continuam aplicáveis.
+
 ## Versão 0.10.6 — Diagnóstico de falha de inicialização
 
 O autoteste da tela neutra identifica a etapa exata e categoria fixa de falha na inicialização de MediaProjection, callback, textura, superfície e display virtual. Não registra mensagem de exceção, pilha, dados privados ou pixels. Nenhuma tentativa automática adicional, reutilização de token, mudança de permissões ou alteração dos bloqueios da IQ Option. Os testes Java verificam a classificação de erros; não substituem o teste Android.

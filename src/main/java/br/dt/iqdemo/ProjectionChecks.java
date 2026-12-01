@@ -5,6 +5,8 @@ import java.util.*;
 // Pure validation and bounded RGBA sampling. No storage, network or input actions.
 final class ProjectionChecks {
     static final int APP_SOURCE=8, MAX_PIXELS=12000000;
+    static long sessionLimitForIndex(int index){return index==0?15000L:index==1?45000L:index==2?180000L:0L;}
+    static boolean validSessionLimit(long ms){return ms==15000L||ms==45000L||ms==180000L;}
     static boolean appOnly(int api,int sources){return api>=37&&sources==APP_SOURCE;}
     static boolean dimensions(int w,int h){return w>=96&&h>=80&&w<=5000&&h<=5000&&(long)w*h<=MAX_PIXELS;}
     static boolean match(int w,int h,int windowW,int windowH){return dimensions(w,h)&&w==windowW&&h==windowH;}

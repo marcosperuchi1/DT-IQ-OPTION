@@ -24,7 +24,7 @@ public final class IqVisualActivity extends Activity {
         super.onCreate(b);
         ScrollView sc=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(20),dp(45),dp(20),dp(28));sc.addView(p);
         text(p,"DT "+AppVersion.display()+" • IQ Option",25);
-        text(p,"Diagnóstico de leitura • EUR/USD Blitz • até 180 segundos",18);
+        text(p,"Diagnóstico IQ Option • início automático • 15, 45 ou 180 segundos",18);
         text(p,"Abra a conta de prática, gráfico horizontal, uma aba, velas e expiração de 1 minuto. Feche menus e tendências. Não abra depósitos ou conta real durante o teste. O DT não clica, não envia ordens e não armazena imagens.",15);
         text(p,"O serviço de leitura reconhece somente rótulos de contexto durante a sessão. Nenhuma ação de acessibilidade está habilitada pelo DT. O compartilhamento visual requer uma segunda autorização do Android para cada teste, sem captura de tela inteira.",14);
         access=button(p,"1. Configurar observação somente leitura",v->{
@@ -39,12 +39,14 @@ public final class IqVisualActivity extends Activity {
                 requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},842);
             }else try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(Exception e){status.setText("Configuração de notificações indisponível.");}
         });
-        button(p,"Autoteste Android • somente tela do DT (15 s)",v->{if(!State.active())startActivity(new Intent(this,ProjectionProbeActivity.class));});
-        start=button(p,"3. Compartilhar janela IQ Option (até 180 s)",v->startActivity(new Intent(this,ProjectionActivity.class)));
+        start=button(p,"3. Iniciar diagnóstico IQ Option automaticamente",v->startActivity(new Intent(this,ProjectionActivity.class)));
+        text(p,"Após autorizar a janela IQ Option no Android, permaneça na corretora até o aviso de encerramento. Não volte ao DT para iniciar o cronômetro.",15);
         status=text(p,"Verificando requisitos...",15);
         export=button(p,"4. Exportar diagnóstico visual JSON",v->share());
         button(p,"Voltar à tela principal",v->finish());
         text(p,"A geometria dos candles é experimental. O relatório inclui contagens, motivos de bloqueio e formas candidatas, sem imagens, saldo ou credenciais. Não valida preços OHLC nem alimenta estratégias. Os históricos Binance permanecem separados.",14);
+        text(p,"Ferramentas técnicas (não necessárias para o diagnóstico acima)",14);
+        button(p,"Autoteste técnico — somente tela do próprio DT",v->{if(!State.active())startActivity(new Intent(this,ProjectionProbeActivity.class));});
         setContentView(sc);
     }
     private boolean notices(){

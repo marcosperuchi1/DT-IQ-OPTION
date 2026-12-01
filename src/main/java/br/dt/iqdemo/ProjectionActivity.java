@@ -10,7 +10,7 @@ import android.widget.*;
 public final class ProjectionActivity extends Activity {
     private static final int PICK=841;
     private EditText asset,period,left,top,right,bottom;
-    private Spinner mode,variant;
+    private Spinner mode,variant,duration;
     private CheckBox consent;
     private TextView status;
     private Intent request;
@@ -27,6 +27,8 @@ public final class ProjectionActivity extends Activity {
         ScrollView scroll=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(22),dp(48),dp(22),dp(30));scroll.addView(p);
         text(p,"IQ Option • diagnóstico visual "+AppVersion.display(),24);
         text(p,"Experimento Android 17 (API 37) ou superior. Deixe a IQ Option na conta de prática, EUR/USD Blitz, velas de 1 minuto, expiração de 1 minuto, orientação horizontal, apenas uma aba aberta e menus fechados. Não use conta real, formulários de depósito, credenciais ou outras telas privadas.",16);
+        text(p,"O teste começa automaticamente após a autorização, sem segundo toque. Permaneça na IQ Option até a notificação de encerramento. Voltar ao DT encerra a sessão.",16);
+        duration=spinner(p,"Duração do diagnóstico",new String[]{"15 segundos (verificação curta)","45 segundos","180 segundos (sessão completa)"});
         text(p,"Na caixa do Android escolha exclusivamente a janela da IQ Option indicada abaixo. Se aparecer captura da tela inteira, cancele. Não será solicitado áudio. A janela escolhida pode passar temporariamente pela memória do Android; o DT só lê pixels do recorte em quadros aceitos. Nenhuma gravação de imagem ou envio automático.",15);
         variant=spinner(p,"Aplicativo que será compartilhado",new String[]{"IQ Option (aplicativo principal)","IQ Option (Trading Online)"});
         asset=field(p,"Único ativo aberto (declarado)","EUR/USD",false);
@@ -36,8 +38,8 @@ public final class ProjectionActivity extends Activity {
         left=field(p,"Esquerda (%)","8",true);top=field(p,"Superior (%)","16",true);right=field(p,"Direita (%)","68",true);bottom=field(p,"Inferior (%)","85",true);
         button(p,"Restaurar recorte horizontal (8 / 16 / 68 / 85)",v->{left.setText("8");top.setText("16");right.setText("68");bottom.setText("85");});
         text(p,"Este primeiro teste é de compatibilidade e geometria, não confirma preços OHLC e não gera sinais operacionais. Não altere ativo, conta, zoom ou período enquanto o compartilhamento estiver ativo.",14);
-        consent=new CheckBox(this);consent.setText("Confirmo que escolhi a conta de prática e autorizo uma sessão local de até 180 segundos, até 8 quadros (intervalo mínimo de 20 s), somente da janela escolhida. Se o DT não identificar contexto compatível, deverá parar ou não ler pixels. Não autorizo ordens.");p.addView(consent);
-        button(p,"Solicitar compartilhamento ao Android",v->choose());
+        consent=new CheckBox(this);consent.setText("Confirmo que escolhi a conta de prática e autorizo uma sessão local pela duração escolhida (15, 45 ou 180 segundos), até 8 quadros (intervalo mínimo de 20 s), somente da janela escolhida. Se o DT não identificar contexto compatível, deverá parar ou não ler pixels. Não autorizo ordens.");p.addView(consent);
+        button(p,"Autorizar IQ Option e iniciar automaticamente",v->choose());
         status=new TextView(this);status.setTextSize(15);p.addView(status);
         button(p,"Cancelar / voltar",v->{pending=false;request=null;finish();});setContentView(scroll);
         if(state!=null)status.setText("Sessão anterior não restaurada. É necessária nova autorização.");
@@ -55,7 +57,9 @@ public final class ProjectionActivity extends Activity {
             int s=Integer.parseInt(period.getText().toString().trim()),l=Integer.parseInt(left.getText().toString().trim()),t=Integer.parseInt(top.getText().toString().trim()),r=Integer.parseInt(right.getText().toString().trim()),b=Integer.parseInt(bottom.getText().toString().trim());
             if(symbol.isEmpty()||s<1||s>3600||!ChartPixels.validCrop(l,t,r,b)||l<8||t<14||r>80||b>85)throw new IllegalArgumentException();
             if(getPackageManager().getLaunchIntentForPackage(pkg)==null){status.setText("Aplicativo indicado não está instalado.");return;}
-            request=new Intent(this,WindowProjectionService.class).putExtra("pkg",pkg).putExtra("asset",symbol).putExtra("mode",m).putExtra("period",s).putExtra("crop",new int[]{l,t,r,b});
+            long limit=ProjectionChecks.sessionLimitForIndex(duration.getSelectedItemPosition());
+            if(!ProjectionChecks.validSessionLimit(limit))throw new IllegalArgumentException();
+            request=new Intent(this,WindowProjectionService.class).putExtra("durationMs",limit).putExtra("pkg",pkg).putExtra("asset",symbol).putExtra("mode",m).putExtra("period",s).putExtra("crop",new int[]{l,t,r,b});
         }catch(Exception e){status.setText("Confira ativo reconhecível, intervalo e recorte interno.");return;}
         try{
             Intent i=AppOnlyProjection.intent(getSystemService(MediaProjectionManager.class));

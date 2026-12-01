@@ -12,7 +12,7 @@ import org.json.*;
 public final class RecentM1Activity extends Activity{
     private final Handler h=new Handler(Looper.getMainLooper());
     private Spinner symbol;
-    private Button start,cancel,share,history,details;
+    private Button start,cancel,share,history,details,updates;
     private TextView status,summary;
     private ProgressBar progress;
     private Thread worker;
@@ -26,7 +26,9 @@ public final class RecentM1Activity extends Activity{
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         ScrollView sc=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(20),dp(48),dp(20),dp(28));sc.addView(p);
-        text(p,"DT 0.9.7",28);text(p,"Pesquisa M1 • carteira virtual",18);
+        text(p,"DT 0.9.8",28);
+        updates=button(p,"Baixar versão mais recente (navegador)",v->openRelease());
+        text(p,"Pesquisa M1 • carteira virtual",18);
         text(p,"Simulação histórica local. Sem conexão à corretora, cliques externos ou ordens. Fonte: candles públicos Binance Spot.",14);
         text(p,"Ativo da pesquisa",14);symbol=spinner(p,RecentM1.SYMBOLS);
         text(p,"Replay M1 em blocos de 5 minutos • até 240 candles por pesquisa • apenas candles novos afetam o saldo",14);
@@ -46,6 +48,22 @@ public final class RecentM1Activity extends Activity{
             public void onNothingSelected(android.widget.AdapterView<?> parent){}
         });
         loadSelected();
+    }
+    private void openRelease(){
+        if(worker!=null)return;
+        final String base="https://github.com/marcosperuchi1/DT-IQ-OPTION/releases/latest";
+        new AlertDialog.Builder(this).setTitle("Atualizações do DT")
+            .setMessage("Versão instalada: 0.9.8. O navegador abrirá a distribuição oficial no GitHub. Confira a versão publicada e instale sobre o DT existente, sem desinstalá-lo, para preservar os históricos. O Android solicitará confirmação da instalação.")
+            .setPositiveButton("Baixar APK",(d,w)->openReleaseUrl(base+"/download/DT_IQ_OPTION.apk"))
+            .setNeutralButton("Ver versões",(d,w)->openReleaseUrl(base))
+            .setNegativeButton("Cancelar",null).show();
+    }
+    private void openReleaseUrl(String url){
+        try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
+        catch(ActivityNotFoundException|SecurityException e){
+            new AlertDialog.Builder(this).setTitle("Navegador indisponível")
+                .setMessage(url).setPositiveButton("Fechar",null).show();
+        }
     }
     private String selected(){return RecentM1.SYMBOLS[symbol.getSelectedItemPosition()];}
     private void loadSelected(){
@@ -130,7 +148,7 @@ public final class RecentM1Activity extends Activity{
             .setNegativeButton("Cancelar",null).setPositiveButton("Baixar e pesquisar",(d,w)->runStudy(s,m)).show();
     }
     private void setBusy(boolean busy){
-        start.setEnabled(!busy&&current!=null);symbol.setEnabled(!busy);cancel.setEnabled(busy);
+        updates.setEnabled(!busy);start.setEnabled(!busy&&current!=null);symbol.setEnabled(!busy);cancel.setEnabled(busy);
         share.setEnabled(!busy&&!report.isEmpty());history.setEnabled(!busy&&current!=null);details.setEnabled(!busy&&current!=null);
         progress.setVisibility(busy?View.VISIBLE:View.GONE);
     }
@@ -165,7 +183,7 @@ public final class RecentM1Activity extends Activity{
     @Override protected void onDestroy(){cancel("Pesquisa interrompida.");h.removeCallbacksAndMessages(null);super.onDestroy();}
     private static String usd(double cents){return String.format(new Locale("pt","BR"),"US$ %,.2f",cents/100.0);}
     private static JSONObject json(RecentM1.Result r)throws JSONException{
-        JSONObject j=new JSONObject().put("app","DT 0.9.7 - Pesquisa M1").put("motor",RecentM1.VERSION).put("motor_sinais",ShortDemo.VERSION)
+        JSONObject j=new JSONObject().put("app","DT 0.9.8 - Pesquisa M1").put("motor",RecentM1.VERSION).put("motor_sinais",ShortDemo.VERSION)
           .put("origem","BINANCE_SPOT_DADOS_PUBLICOS_REPLAY_ENCERRADO").put("ativo",r.data.symbol).put("fonte",RecentM1.url(r.data.symbol,r.data.serverMs))
           .put("horario_fonte_utc",Instant.ofEpochMilli(r.data.serverMs).toString()).put("relatorio_utc",Instant.now().toString())
           .put("inicio_amostra_utc",r.data.series.rows.get(0).time.toString()).put("inicio_avaliacao_utc",r.data.series.rows.get(RecentM1.WARMUP).time.toString()).put("fim_exclusivo_utc",Instant.ofEpochMilli(r.data.end).toString())

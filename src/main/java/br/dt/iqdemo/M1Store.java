@@ -139,7 +139,7 @@ final class M1Store {
         JSONArray newer=new JSONArray();
         for(int i=Math.max(0,history.length()-KEEP+1);i<history.length();i++)newer.put(history.getJSONObject(i));
         newer.put(entry);
-        full.put("app","DT 0.9.7 - Pesquisa M1")
+        full.put("app","DT 0.9.8 - Pesquisa M1")
             .put("diagnostico_lote",batchReport(x)).put("pesquisa_adaptativa_replay",researchReport())
             .put("carteiras_persistentes",wallets()).put("capital_virtual_inicial_por_carteira_usd",10000)
             .put("limite_perda_e_drawdown_acumulado_usd",200)

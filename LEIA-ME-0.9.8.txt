@@ -1,0 +1,10 @@
+DT 0.9.8 - Restauração de acesso às atualizações
+
+- Restaura o botão "Baixar versão mais recente (navegador)" na tela principal.
+- Permite abrir o APK mais recente ou a página oficial de versões do repositório.
+- Botão fica desabilitado durante uma pesquisa para não interrompê-la.
+- Nenhuma instalação automática ou permissão adicional.
+- Mesmo pacote, assinatura permanente pelo fluxo existente e schema de armazenamento.
+- Motor M1, carteiras, pesquisa adaptativa e arquivos locais permanecem inalterados.
+- Relatórios anteriores preservam sua versão de origem; novos relatórios identificam 0.9.8.
+- Instale sobre a versão existente, sem desinstalar.

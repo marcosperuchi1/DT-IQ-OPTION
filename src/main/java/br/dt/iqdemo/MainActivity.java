@@ -30,7 +30,7 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(52),dp(22),dp(34));box.setBackgroundColor(Color.rgb(245,248,249));scroll.addView(box);
         box.addView(text("DT DEMO / ANDROID",12,teal,true));
         box.addView(text("Market Vision",27,ink,true));
-        box.addView(text("Versão 0.9.3 • teste de clique na IQ Option • nenhuma ordem na corretora",14,muted,false));
+        box.addView(text("Versão 0.9.4 • teste de clique na IQ Option • nenhuma ordem na corretora",14,muted,false));
         button(box,"Testar 1 clique na IQ Option (seletor de gráfico)",true,v->startChartProbe());
         button(box,"Diário DEMO IQ Option - saldo e estudo de Gale",true,v->{State.stopIfActive("Diário DEMO");startActivity(new Intent(this,DemoJournalActivity.class));});
         button(box,"Auto Trader DEMO LOCAL - M1 (5, 10 ou 15 min)",true,v->{State.stopIfActive("Laboratório de execução local");startActivity(new Intent(this,ShortDemoActivity.class));});

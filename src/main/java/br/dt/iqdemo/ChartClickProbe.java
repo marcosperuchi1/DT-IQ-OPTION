@@ -8,6 +8,34 @@ final class ChartClickProbe {
     final long start;
     long requestedAt=-1,readyAt=-1;
     int loadingFrames;
+    int maxSelectorNodes,maxSelectorActionNodes,maxUpLabels,maxDownLabels,maxUpActionNodes,maxDownActionNodes,maxPassiveAccountContainers;
+    final java.util.TreeMap<String,Integer> blockerFrames=new java.util.TreeMap<>();
+    void recordStructure(int selectors,int selectorActions,int up,int down,int upActions,int downActions,int accountContainers,java.util.Set<String> blockers){
+        maxSelectorNodes=Math.max(maxSelectorNodes,selectors);
+        maxSelectorActionNodes=Math.max(maxSelectorActionNodes,selectorActions);
+        maxUpLabels=Math.max(maxUpLabels,up);maxDownLabels=Math.max(maxDownLabels,down);
+        maxUpActionNodes=Math.max(maxUpActionNodes,upActions);maxDownActionNodes=Math.max(maxDownActionNodes,downActions);
+        maxPassiveAccountContainers=Math.max(maxPassiveAccountContainers,accountContainers);
+        for(String reason:blockers)blockerFrames.put(reason,blockerFrames.getOrDefault(reason,0)+1);
+    }
+    // This rule is confined to nonfinancial chart navigation. No balance read or image capture.
+    static boolean accountContainerId(String id){
+        if(id==null||!id.startsWith(PKG+":id/"))return false;
+        String n=id.substring((PKG+":id/").length()).replace("_","").toLowerCase(java.util.Locale.ROOT);
+        return n.matches("(?:account|balance)(?:container|layout|view|panel|wrapper|root|block|section|holder|content|group|info|area|header|selector|switcher)");
+    }
+    static boolean accountContainerClass(String cls){
+        return java.util.Arrays.asList("android.widget.LinearLayout","android.widget.FrameLayout","android.widget.RelativeLayout","android.view.ViewGroup","androidx.constraintlayout.widget.ConstraintLayout").contains(cls);
+    }
+    static boolean passiveAccountContainer(boolean idOK,boolean classOK,boolean ownWindow,boolean plain,boolean hasChildren,int accountDesc,int balanceDesc,boolean noSelector,boolean noTradeLabels,boolean noExtraBlock){
+        return idOK&&classOK&&ownWindow&&plain&&hasChildren&&accountDesc==1&&balanceDesc==1&&noSelector&&noTradeLabels&&noExtraBlock;
+    }
+    static boolean navigationBlocked(boolean hardUnsafe,int accountLabels,int balanceNodes,int passiveContainers){
+        return hardUnsafe||passiveContainers>0&&(accountLabels!=1||balanceNodes!=1);
+    }
+    static boolean labelAction(boolean visible,boolean enabled,boolean clickable,boolean hasClick,boolean editable,boolean password,boolean up,boolean down){
+        return visible&&enabled&&clickable&&hasClick&&!editable&&!password&&(up!=down);
+    }
     final java.util.TreeMap<String,Integer> diagnostics=new java.util.TreeMap<>();
     void note(String reason){diagnostics.put(reason,diagnostics.getOrDefault(reason,0)+1);}
     long deadline(){return readyAt<0?start+LOAD_MS:Math.min(start+MAX_MS,readyAt+TEST_MS);}

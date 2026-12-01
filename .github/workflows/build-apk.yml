@@ -85,11 +85,18 @@ jobs:
           DT_SIGNING_CERT_SHA256: ${{ secrets.DT_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          if [[ -z "$DT_SIGNING_P12_B64" || -z "$DT_SIGNING_PASSWORD" || -z "$DT_SIGNING_CERT_SHA256" ]]; then
+          # A release must never be published with an incomplete signing configuration.
+          if [[ -z "$DT_SIGNING_P12_B64" && -z "$DT_SIGNING_PASSWORD" && -z "$DT_SIGNING_CERT_SHA256" ]]; then
             echo "signed=false" >> "$GITHUB_OUTPUT"
             echo '### Validacao concluida; assinatura permanente pendente.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          for secret_name in DT_SIGNING_P12_B64 DT_SIGNING_PASSWORD DT_SIGNING_CERT_SHA256; do
+            if [[ -z "${!secret_name}" ]]; then
+              echo "::error::Configuracao incompleta: $secret_name ausente."
+              exit 1
+            fi
+          done
           umask 077
           work="$(mktemp -d "$RUNNER_TEMP/dt-sign.XXXXXXXX")"
           trap 'rm -rf "$work"' EXIT
@@ -104,7 +111,10 @@ jobs:
           cat "$work/verify.txt"
           actual="$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' "$work/verify.txt" | tr 'A-F' 'a-f')"
           expected="$(printf '%s' "$DT_SIGNING_CERT_SHA256" | tr -d ':[:space:]' | tr 'A-F' 'a-f')"
-          [[ "$actual" =~ ^[a-f0-9]{64}$ && "$actual" == "$expected" ]]
+          if [[ ! "$actual" =~ ^[a-f0-9]{64}$ || "$actual" != "$expected" ]]; then
+            echo '::error::Certificado de assinatura nao corresponde a configuracao protegida.'
+            exit 1
+          fi
           test "$(grep -Ec '^Signer #[0-9]+ certificate SHA-256 digest:' "$work/verify.txt")" -eq 1
           printf '%s\n' "$actual" > dist/SIGNER_SHA256.txt
           "$bt/zipalign" -c 4 "$apk"

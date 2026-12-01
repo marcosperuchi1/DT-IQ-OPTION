@@ -5,8 +5,9 @@ import java.util.*;
 final class ChartPixels {
     static final int MAX_W=640,MAX_H=480,MIN_BARS=8,MAX_BARS=120;
     static final class Body {
-        final int color,left,right,top,bottom,bodyTop,bodyBottom;
-        Body(int color,int l,int r,int t,int b,int bt,int bb){this.color=color;left=l;right=r;top=t;bottom=b;bodyTop=bt;bodyBottom=bb;}
+        final int color,left,right,top,bottom,bodyTop,bodyBottom;final boolean small;
+        Body(int color,int l,int r,int t,int b,int bt,int bb){this(color,l,r,t,b,bt,bb,false);}
+        Body(int color,int l,int r,int t,int b,int bt,int bb,boolean small){this.color=color;left=l;right=r;top=t;bottom=b;bodyTop=bt;bodyBottom=bb;this.small=small;}
         double center(){return (left+right)/2.0;}
     }
     static final class Result {
@@ -50,7 +51,7 @@ final class ChartPixels {
         if(w<96||h<80||w>MAX_W||h>MAX_H||pixels.length!=w*h)throw new IllegalArgumentException("Dimensões visuais inválidas");
         byte[] mask=new byte[pixels.length];int colored=0;
         for(int i=0;i<pixels.length;i++){mask[i]=(byte)color(pixels[i]);if(mask[i]!=0)colored++;}
-        List<Body> out=new ArrayList<>();
+        List<Body> out=new ArrayList<>(),small=new ArrayList<>();boolean excessSmall=false;
         if(colored==0||colored>pixels.length/3)return new Result(w,h,0,0,0,false,colored==0?"SEM_CORES_CANDIDATAS":"CORES_EXCESSIVAS",out);
         int[] queue=new int[pixels.length],rows=new int[h];int components=0,green=0,red=0;
         for(int i=0;i<mask.length;i++){
@@ -72,9 +73,13 @@ final class ChartPixels {
                 if(rows[y]>=threshold){run++;if(run>best){best=run;bestTop=y-run+1;}}else run=0;
                 rows[y]=0;
             }
-            if(width<2||width>Math.max(3,w/12)||height<3||height>h*3/4||tail<6||tail<width*height*.15||best<2||max<2)continue;
             // Exclude components clipped by the user-selected region.
             if(l==0||r==w-1||t==0||b==h-1)continue;
+            if(best==1&&max>=3&&width>=3&&height>=2&&height<=h/4&&tail>=5&&tail>=width*height*.15){
+                if(small.size()<240)small.add(new Body(c,l,r,t,b,bestTop,bestTop,true));else excessSmall=true;
+                continue;
+            }
+            if(width<2||width>Math.max(3,w/12)||height<3||height>h*3/4||tail<6||tail<width*height*.15||best<2||max<2)continue;
             out.add(new Body(c,l,r,t,b,bestTop,bestTop+best-1));if(c==2)green++;else red++;
             if(out.size()>MAX_BARS)return new Result(w,h,green,red,components,false,"MUITOS_CORPOS",Collections.emptyList());
         }
@@ -89,7 +94,11 @@ final class ChartPixels {
         int regular=0;for(double gap:gaps)if(gap>=median*.55&&gap<=median*1.55)regular++;
         if(overlap||median<3||regular*10<gaps.length*7)
             return new Result(w,h,green,red,components,false,"ESPACAMENTO_INCONSISTENTE",Collections.emptyList());
-        return new Result(w,h,green,red,components,true,"PADRAO_GEOMETRICO_CANDIDATO",out);
+        Result base=new Result(w,h,green,red,components,true,"PADRAO_GEOMETRICO_CANDIDATO",out);
+        List<Body> recovered=excessSmall?Collections.emptyList():SmallCandleRecovery.recover(base,small);
+        for(Body b:recovered){out.add(b);if(b.color==2)green++;else red++;}
+        out.sort(Comparator.comparingDouble(Body::center));
+        return new Result(w,h,green,red,components,true,base.reason,out);
     }
     static boolean allow(boolean practice,boolean sameTarget,boolean truncated,boolean menu,boolean sensitive,boolean contradiction){
         return practice&&sameTarget&&!truncated&&!menu&&!sensitive&&!contradiction;

@@ -109,7 +109,7 @@ final class State {
         active();
         JSONObject j=new JSONObject();
         try{
-            j.put("app","DT Demo Android 0.8.2 - Market Vision somente leitura");
+            j.put("app","DT Demo Android 0.8.3 - Market Vision somente leitura");
             j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status);j.put("servico_conectado",connected);
             j.put("modalidade_declarada_usuario",modality);

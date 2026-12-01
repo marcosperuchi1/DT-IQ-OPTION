@@ -26,7 +26,7 @@ final class CalibrationReport {
         for(int i=0;i<r.bodies.size();i++){
             double[] v=ChartCalibration.estimate(r.bodies.get(i),p,y0,ch,r.height);
             JSONObject b=new JSONObject();b.put("posicao_relativa",g.slots[i]);b.put("abertura_estimada",v[0]);b.put("maxima_estimada",v[1]);b.put("minima_estimada",v[2]);b.put("fechamento_geometrico_estimado",v[3]);
-            b.put("candle_encerrado_confirmado",false);b.put("ultima_forma",i==r.bodies.size()-1);a.put(b);
+            b.put("corpo_pequeno_recuperado_candidato",r.bodies.get(i).small);b.put("candle_encerrado_confirmado",false);b.put("ultima_forma",i==r.bodies.size()-1);a.put(b);
         }
         j.put("formas_com_precos_estimados",a);return j;
     }

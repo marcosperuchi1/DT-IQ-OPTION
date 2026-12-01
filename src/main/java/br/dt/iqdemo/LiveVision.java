@@ -16,6 +16,7 @@ final class LiveVision {
         final TreeMap<String,Integer> blockReasons=new TreeMap<>(),resourceCategories=new TreeMap<>();
         int attempts,received,accepted,discarded,blocked,secureErrors,errors,contextRequests;
         final boolean contextConsent;
+        ChartPixels.Result previous;
         final TreeMap<String,Integer> contextChecks=new TreeMap<>();
         void contextDiagnostics(int nodes,int safe,boolean chart,boolean directions,boolean bounds,boolean other){
             String[] flags={nodes==1?"UM_CONTROLE_DEPOSITO":"NUMERO_CONTROLES_INCOMPATIVEL",safe==1?"ICONE_CANDIDATO":"ICONE_NAO_CONFIRMADO",chart?"CONTROLE_GRAFICO_PRESENTE":"CONTROLE_GRAFICO_AUSENTE",directions?"DUAS_DIRECOES_PRESENTES":"DIRECOES_INCOMPLETAS",bounds?"CONTA_FORA_DA_REGIAO":"LIMITES_CONTA_INDEFINIDOS",other?"OUTRO_BLOQUEIO":"SEM_OUTRO_BLOQUEIO"};
@@ -42,9 +43,9 @@ final class LiveVision {
         return s==active()&&s.attempts<MAX_ATTEMPTS&&(s.lastAttempt<0||SystemClock.elapsedRealtime()-s.lastAttempt>=INTERVAL);
     }
     static void attempted(Session s){s.attempts++;s.lastAttempt=SystemClock.elapsedRealtime();s.last="CAPTURA_SOLICITADA";}
-    static void blocked(Session s,String reason){s.blocked++;s.last=reason;s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
+    static void blocked(Session s,String reason){s.blocked++;s.last=reason;s.previous=null;s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
     static void resourceDetails(Session s,Set<String> categories){for(String c:categories)s.resourceCategories.put(c,s.resourceCategories.getOrDefault(c,0)+1);}
-    static void discarded(Session s,String reason){s.discarded++;s.last=reason;}
+    static void discarded(Session s,String reason){s.discarded++;s.last=reason;s.previous=null;}
     static void failure(Session s,int error){
         s.errors++;if(error==6)s.secureErrors++;
         s.last=error==6?"JANELA_PROTEGIDA":"ERRO_ANDROID_"+error;
@@ -61,13 +62,18 @@ final class LiveVision {
         j.put("componentes_coloridos",r.components);j.put("corpos_verdes_candidatos",r.green);j.put("corpos_vermelhos_candidatos",r.red);
         j.put("largura_amostra_px",r.width);j.put("altura_amostra_px",r.height);
         j.put("grade_visual",CalibrationReport.grid(ChartCalibration.fit(r)));
+        int recovered=0;for(ChartPixels.Body b:r.bodies)if(b.small)recovered++;
+        j.put("formas_pequenas_recuperadas_candidatas",recovered);
+        ChartMotion.Result motion=ChartMotion.compare(s.previous,r);
+        JSONObject comparison=new JSONObject();comparison.put("estado",motion.state);comparison.put("formas_correspondentes",motion.matches);comparison.put("deslocamento_relativo_posicoes",motion.shift);comparison.put("residuo_px",motion.residual);comparison.put("fechamento_confirmado",false);j.put("comparacao_quadro_anterior",comparison);
+        s.previous=r.pattern?r:null;
         if(r.pattern){
             s.accepted++;
             JSONArray bodies=new JSONArray();
             for(int i=Math.max(0,r.bodies.size()-60);i<r.bodies.size();i++){
                 ChartPixels.Body b=r.bodies.get(i);
                 JSONObject body=new JSONObject();
-                body.put("cor",b.color==2?"VERDE":"VERMELHO");
+                body.put("cor",b.color==2?"VERDE":"VERMELHO");body.put("corpo_pequeno_recuperado_candidato",b.small);
                 body.put("x_relativo_0_1000",norm((b.left+b.right)/2,r.width));
                 body.put("extremo_superior_y",norm(b.top,r.height));body.put("extremo_inferior_y",norm(b.bottom,r.height));
                 body.put("corpo_superior_y",norm(b.bodyTop,r.height));body.put("corpo_inferior_y",norm(b.bodyBottom,r.height));bodies.put(body);

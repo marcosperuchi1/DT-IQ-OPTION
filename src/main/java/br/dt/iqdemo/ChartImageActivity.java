@@ -38,7 +38,7 @@ public final class ChartImageActivity extends Activity {
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);State.stopIfActive("Observação encerrada antes do laboratório visual");
         ScrollView scroll=new ScrollView(this);LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(20),dp(42),dp(20),dp(30));scroll.addView(box);
-        box.addView(text("Laboratório visual • V0.8.2",24));
+        box.addView(text("Laboratório visual • V0.8.3",24));
         box.addView(text("Escolha um print que você obteve normalmente, já recortado para mostrar o gráfico sem saldo, conta, nome ou dados pessoais. Apenas processamento local. Se a captura original estiver bloqueada, respeite o bloqueio. Este laboratório não acessa a tela da corretora.",15));
         button(box,"Escolher print do gráfico",v->pick());
         box.addView(text("Calibração opcional: selecione um marcador e toque na linha correspondente do gráfico (não no texto).",14));
@@ -202,7 +202,7 @@ public final class ChartImageActivity extends Activity {
                 for(int x=0;x<w;x++)p[y*w+x]=row[x*cw/w];
             }
             ChartPixels.Result result=ChartPixels.analyze(p,w,h);
-            JSONObject j=new JSONObject();j.put("app","DT 0.8.2 - Laboratório visual");j.put("origem","IMAGEM_LOCAL_SELECIONADA_NAO_VERIFICADA");
+            JSONObject j=new JSONObject();j.put("app","DT 0.8.3 - Laboratório visual");j.put("origem","IMAGEM_LOCAL_SELECIONADA_NAO_VERIFICADA");
             j.put("nota","Reconhecimento geométrico experimental. O ativo, o horário, a conta e a escala não foram verificados. Componentes podem ser indicadores ou controles. Não são preços OHLC. Não executa backtest ou ordens.");
             j.put("precos_confirmados",false);j.put("ohlc_confirmados",false);j.put("conta_demo_confirmada",false);j.put("ordens_enviadas",0);j.put("imagens_exportadas",0);
             j.put("largura_imagem_decodificada",width);j.put("altura_imagem_decodificada",height);j.put("regiao_percentual_ltrb",new JSONArray(new int[]{l,t,r,b}));
@@ -210,12 +210,15 @@ public final class ChartImageActivity extends Activity {
             j.put("componentes_coloridos",result.components);j.put("corpos_verdes_candidatos",result.green);j.put("corpos_vermelhos_candidatos",result.red);
             JSONArray forms=new JSONArray();
             if(result.pattern)for(ChartPixels.Body body:result.bodies){
-                JSONObject q=new JSONObject();q.put("cor",body.color==2?"VERDE":"VERMELHO");
+                JSONObject q=new JSONObject();q.put("cor",body.color==2?"VERDE":"VERMELHO");q.put("corpo_pequeno_recuperado_candidato",body.small);
                 q.put("x_relativo_0_1000",LiveVision.norm((body.left+body.right)/2,w));
                 q.put("extremo_superior_y",LiveVision.norm(body.top,h));q.put("extremo_inferior_y",LiveVision.norm(body.bottom,h));
                 q.put("corpo_superior_y",LiveVision.norm(body.bodyTop,h));q.put("corpo_inferior_y",LiveVision.norm(body.bodyBottom,h));forms.put(q);
             }
             j.put("formas_normalizadas_candidatas",forms);
+            int recovered=0;for(ChartPixels.Body body:result.bodies)if(body.small)recovered++;
+            j.put("formas_pequenas_recuperadas_candidatas",recovered);
+            j.put("nota_recuperacao","Formas de corpo de um pixel só são aceitas se corresponderem unicamente a uma posição ausente em grade válida. Podem ser ruído; não são candles confirmados.");
             ChartCalibration.Grid fitted=ChartCalibration.fit(result);j.put("grade_visual",CalibrationReport.grid(fitted));
             geometryReport=j;lastGeometry=result;lastGrid=fitted;sampleX0=x0;sampleY0=y0;sampleWidth=cw;sampleHeight=ch;report=j.toString(2);geometry.set(result);
             info.setText(result.reason+"\nFormas candidatas: "+result.green+" verdes, "+result.red+" vermelhas.\n"+(result.pattern?"Padrão geométrico encontrado. Confira visualmente a reconstrução.":"Padrão não aceito. Ajuste a região ou escolha um gráfico de velas.")+(fitted.valid?"\nGrade estimada: "+(fitted.slots[fitted.slots.length-1]+1)+" posições; "+fitted.missing.length+" ausentes.":"\nGrade não confirmada: "+fitted.reason)+"\nNão são candles OHLC confirmados.");

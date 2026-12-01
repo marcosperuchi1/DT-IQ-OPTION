@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versão 0.10.6 — Diagnóstico de falha de inicialização
+
+O autoteste da tela neutra identifica a etapa exata e categoria fixa de falha na inicialização de MediaProjection, callback, textura, superfície e display virtual. Não registra mensagem de exceção, pilha, dados privados ou pixels. Nenhuma tentativa automática adicional, reutilização de token, mudança de permissões ou alteração dos bloqueios da IQ Option. Os testes Java verificam a classificação de erros; não substituem o teste Android.
+
 ## Versão 0.10.5 — Autoteste com início explícito e contador
 
 Corrige a corrida entre retorno da autorização e pausa da tela: autorize exclusivamente a tela neutra do DT, retorne a ela e toque Iniciar 15 s. A autorização fica somente em memória, expira após 60 s e não é reutilizada. A projeção só começa com a tela de teste ativa e focada; sair, perder foco ou revogar a autorização encerra imediatamente. O contador de 15 s começa após criar a projeção; há progresso na tela, notificação de contagem e aviso final separado, sujeito às configurações Android. O JSON distingue duração, eventos de ciclo de vida, motivo de fim, callbacks e solicitação das notificações. Não adquire pixels nem altera o diagnóstico IQ Option, permissões ou bloqueios de privacidade.

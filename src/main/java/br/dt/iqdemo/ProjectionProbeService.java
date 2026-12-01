@@ -27,6 +27,8 @@ public final class ProjectionProbeService extends Service {
     private int resultCode,resizeEvents,visibilityEvents,frameEvents,noticeUpdates;
     private long began,projectionBegan;
     private int lastSecond=-1;
+    private String phase="NAO_INICIADO",errorKind="NENHUM";
+    private boolean tokenAccepted,callbackRegistered,textureCreated,surfaceCreated,displayCreated;
     private boolean ending,started,visibleEver,completionRequested;
     static boolean projectionReady(){return current!=null&&current.started;}
     static long remainingMs(){return current==null||!current.started?ProbeTiming.LIMIT_MS:ProbeTiming.remaining(SystemClock.elapsedRealtime(),current.projectionBegan);}
@@ -71,30 +73,41 @@ public final class ProjectionProbeService extends Service {
         resultCode=i.getIntExtra("resultCode",Activity.RESULT_CANCELED);token=i.getParcelableExtra("permission",Intent.class);
         if(resultCode!=Activity.RESULT_OK||token==null){stopSelf();return START_NOT_STICKY;}
         began=SystemClock.elapsedRealtime();running=true;current=this;
+        phase="PREPARAR_NOTIFICACOES";
         try{
             NotificationManager nm=getSystemService(NotificationManager.class);
             NotificationChannel progress=new NotificationChannel(CHANNEL,"DT • Contagem do autoteste",NotificationManager.IMPORTANCE_DEFAULT);progress.setSound(null,null);progress.enableVibration(false);nm.createNotificationChannel(progress);
             NotificationChannel done=new NotificationChannel(DONE,"DT • Autoteste concluído",NotificationManager.IMPORTANCE_DEFAULT);done.enableVibration(true);nm.createNotificationChannel(done);nm.cancel(FINAL_NOTICE);
             if(!nm.areNotificationsEnabled()||nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)throw new IllegalStateException();
+            phase="INICIAR_SERVICO_FOREGROUND";
             startForeground(NOTICE,notification(ProbeTiming.LIMIT_MS,false),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
             noticeUpdates++;
             h.post(pulse);
-        }catch(RuntimeException e){end("FALHA_INICIO_AUTOTESTE");}
+        }catch(RuntimeException e){errorKind=ProbeTiming.errorCategory(e);end("FALHA_INICIO_AUTOTESTE");}
         return START_NOT_STICKY;
     }
     private void beginProjection(){
         if(!ProbeTiming.mayStart(ProjectionProbeActivity.armed(),State.active())){end("TELA_DT_NAO_ATIVA");return;}
         try{
+            phase="OBTER_MEDIA_PROJECTION";
             projection=getSystemService(MediaProjectionManager.class).getMediaProjection(resultCode,token);token=null;
-            if(projection==null)throw new IllegalStateException();
-            projection.registerCallback(callbacks,h);
-            texture=new SurfaceTexture(false);texture.setDefaultBufferSize(320,240);
+            if(projection==null){errorKind="RETORNO_NULO";end("FALHA_PROJECAO_AUTOTESTE");return;}
+            tokenAccepted=true;
+            phase="REGISTRAR_CALLBACK";
+            projection.registerCallback(callbacks,h);callbackRegistered=true;
+            phase="CRIAR_SURFACE_TEXTURE";
+            texture=new SurfaceTexture(false);textureCreated=true;
+            phase="CONFIGURAR_BUFFER_E_LISTENER";
+            texture.setDefaultBufferSize(320,240);
             texture.setOnFrameAvailableListener(t->{if(!ending&&ProjectionProbeActivity.armed()&&frameEvents<1000)frameEvents++;},h);
-            surface=new Surface(texture);
+            phase="CRIAR_SURFACE";
+            surface=new Surface(texture);surfaceCreated=true;
+            phase="CRIAR_DISPLAY_VIRTUAL";
             display=projection.createVirtualDisplay("DT-neutral-probe",320,240,160,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,surface,null,h);
-            if(display==null)throw new IllegalStateException();
+            if(display==null){errorKind="RETORNO_NULO";end("FALHA_PROJECAO_AUTOTESTE");return;}
+            displayCreated=true;phase="PROJECAO_ATIVA";
             projectionBegan=SystemClock.elapsedRealtime();started=true;
-        }catch(RuntimeException|LinkageError e){end("FALHA_PROJECAO_AUTOTESTE");}
+        }catch(RuntimeException|LinkageError e){errorKind=ProbeTiming.errorCategory(e);end("FALHA_PROJECAO_AUTOTESTE");}
     }
     private void end(String reason){
         if(ending)return;ending=true;h.removeCallbacks(pulse);token=null;
@@ -123,6 +136,8 @@ public final class ProjectionProbeService extends Service {
                 j.put("limite_projecao_ms",ProbeTiming.LIMIT_MS);j.put("duracao_ms",elapsed);j.put("duracao_projecao_ms",duration);j.put("projecao_iniciada",started);
                 j.put("callbacks_dimensoes",resizeEvents);j.put("callbacks_visibilidade",visibilityEvents);j.put("visibilidade_observada",visibleEver);j.put("avisos_buffer_disponivel",frameEvents);
                 j.put("atualizacoes_notificacao_solicitadas",noticeUpdates);j.put("notificacao_final_solicitada",completionRequested);
+                j.put("etapa_final",phase);j.put("categoria_erro",errorKind);
+                j.put("token_aceito",tokenAccepted);j.put("callback_registrado",callbackRegistered);j.put("textura_criada",textureCreated);j.put("superficie_criada",surfaceCreated);j.put("display_virtual_criado",displayCreated);
                 j.put("fim",reason);j.put("pixels_lidos",0);j.put("imagens_exportadas",0);j.put("ordens_enviadas",0);j.put("pacote_fonte_confirmado_pelo_token",false);j.put("nota","Autoteste em tela neutra, iniciado por segundo toque após autorização. Notificação solicitada não prova exibição pelo Android. Não autentica fonte, conteúdo ou preços.");
                 getSharedPreferences("projection_probe_v1",MODE_PRIVATE).edit().putString("report",j.toString(2)).apply();
             }catch(Exception ignored){}

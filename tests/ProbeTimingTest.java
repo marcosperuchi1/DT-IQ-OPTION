@@ -21,6 +21,11 @@ public final class ProbeTimingTest {
         ok("LIMITE_AUTOTESTE".equals(ProbeTiming.completion(1,1,false,1)));
         ok("LIMITE_AUTOTESTE".equals(ProbeTiming.completion(0,1,true,1)));
         ok("LIMITE_AUTOTESTE".equals(ProbeTiming.completion(1,1,true,0)));
+        ok("SEGURANCA_ANDROID".equals(ProbeTiming.errorCategory(new SecurityException("private"))));
+        ok("ESTADO_INVALIDO".equals(ProbeTiming.errorCategory(new IllegalStateException())));
+        ok("ARGUMENTO_INVALIDO".equals(ProbeTiming.errorCategory(new IllegalArgumentException())));
+        ok("API_INCOMPATIVEL".equals(ProbeTiming.errorCategory(new NoSuchMethodError())));
+        ok("OUTRA_FALHA_EXECUCAO".equals(ProbeTiming.errorCategory(new RuntimeException())));
         System.out.println("ProbeTimingTest OK");
     }
 }

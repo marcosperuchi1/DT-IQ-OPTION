@@ -28,7 +28,7 @@ public final class ProjectionActivity extends Activity {
         text(p,"IQ Option • diagnóstico visual "+AppVersion.display(),24);
         text(p,"Experimento Android 17 (API 37) ou superior. Deixe a IQ Option na conta de prática, EUR/USD Blitz, velas de 1 minuto, expiração de 1 minuto, orientação horizontal, apenas uma aba aberta e menus fechados. Não use conta real, formulários de depósito, credenciais ou outras telas privadas.",16);
         text(p,"O teste começa automaticamente após a autorização, sem segundo toque. Permaneça na IQ Option até a notificação de encerramento. Voltar ao DT encerra a sessão.",16);
-        duration=spinner(p,"Duração do diagnóstico",new String[]{"15 segundos (verificação curta)","45 segundos","180 segundos (sessão completa)"});
+        duration=spinner(p,"Duração do diagnóstico visual experimental",new String[]{"15 segundos (verificação curta)","45 segundos","180 segundos (sessão completa)"});duration.setSelection(1);
         text(p,"Na caixa do Android escolha exclusivamente a janela da IQ Option indicada abaixo. Se aparecer captura da tela inteira, cancele. Não será solicitado áudio. A janela escolhida pode passar temporariamente pela memória do Android; o DT só lê pixels do recorte em quadros aceitos. Nenhuma gravação de imagem ou envio automático.",15);
         variant=spinner(p,"Aplicativo que será compartilhado",new String[]{"IQ Option (aplicativo principal)","IQ Option (Trading Online)"});
         asset=field(p,"Único ativo aberto (declarado)","EUR/USD",false);

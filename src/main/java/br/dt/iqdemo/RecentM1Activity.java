@@ -49,7 +49,7 @@ public final class RecentM1Activity extends Activity{
         text(p,"Versão lida diretamente do Android • "+getPackageName(),13);
         updates=button(p,"Baixar versão mais recente (navegador)",v->openRelease());
         text(p,"IQ Option • diagnóstico de leitura",18);
-        iqVisual=button(p,"Diagnosticar gráfico da conta de prática",v->{if(worker==null&&auto==null)startActivity(new Intent(this,IqVisualActivity.class));});
+        iqVisual=button(p,"Diagnosticar conta de prática IQ Option",v->{if(worker==null&&auto==null)startActivity(new Intent(this,IqVisualActivity.class));});
         text(p,"Laboratório Binance • histórico separado",18);
         text(p,"Simulação histórica local. Sem conexão à corretora, cliques externos ou ordens. Fonte: candles públicos Binance Spot.",14);
         text(p,"Pesquisa automática M1",20);

@@ -43,7 +43,7 @@ final class ProgressNotice {
             lastSecond=seconds;lastPhase=phase;
             try{
                 nm.notify(RUN,base(QUIET).setCategory(Notification.CATEGORY_PROGRESS).setContentTitle("DT - Restam "+seconds+" segundos")
-                    .setContentText((State.chartProbe==null?"Somente leitura":"Diagnóstico de controles")+" • "+State.snapshots+" leituras")
+                    .setContentText((State.structuralOnly?"Leitura estrutural IQ Option":State.chartProbe==null?"Somente leitura":"Diagnóstico de controles")+" • "+State.snapshots+" leituras")
                     .setSubText(State.chartProbe==null?"Diagnóstico de "+total+" s":State.chartProbe.readyAt<0?"Carregamento • até 30 s":"Estrutura • até 15 s")
                     .setWhen(System.currentTimeMillis()+remaining).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
                     .setProgress(State.chartProbe==null?total:State.chartProbe.readyAt<0?30:15,Math.max(0,(State.chartProbe==null?total:State.chartProbe.readyAt<0?30:15)-seconds),false).setOngoing(true).setOnlyAlertOnce(true).build());

@@ -12,12 +12,12 @@ public final class ObserveService extends AccessibilityService {
     private final Handler h=new Handler(Looper.getMainLooper());
     private ProgressNotice notices;
     private static ObserveService instance;
-    private final Runnable pulse=new Runnable(){public void run(){if(State.active())inspect();if(notices!=null)notices.tick();h.postDelayed(this,750);}};
+    private final Runnable pulse=new Runnable(){public void run(){if(State.active())inspect();State.persistStructuralIfEnded(ObserveService.this);if(notices!=null)notices.tick();h.postDelayed(this,750);}};
     @Override protected void onServiceConnected(){super.onServiceConnected();instance=this;State.connected=true;notices=new ProgressNotice(this);h.removeCallbacks(pulse);h.post(pulse);}
     @Override public void onAccessibilityEvent(AccessibilityEvent e){/* No actions. Explicitly authorized polling only. */}
-    @Override public void onInterrupt(){State.stopIfActive("Serviço interrompido");if(notices!=null)notices.tick();}
-    @Override public boolean onUnbind(android.content.Intent i){State.stopIfActive("Serviço desconectado");State.connected=false;if(instance==this)instance=null;if(notices!=null)notices.tick();h.removeCallbacks(pulse);return super.onUnbind(i);}
-    @Override public void onDestroy(){State.stopIfActive("Serviço encerrado");State.connected=false;if(instance==this)instance=null;if(notices!=null)notices.tick();h.removeCallbacks(pulse);super.onDestroy();}
+    @Override public void onInterrupt(){State.stopIfActive("Serviço interrompido");State.persistStructuralIfEnded(this);if(notices!=null)notices.tick();}
+    @Override public boolean onUnbind(android.content.Intent i){State.stopIfActive("Serviço desconectado");State.connected=false;State.persistStructuralIfEnded(this);if(instance==this)instance=null;if(notices!=null)notices.tick();h.removeCallbacks(pulse);return super.onUnbind(i);}
+    @Override public void onDestroy(){State.stopIfActive("Serviço encerrado");State.connected=false;State.persistStructuralIfEnded(this);if(instance==this)instance=null;if(notices!=null)notices.tick();h.removeCallbacks(pulse);super.onDestroy();}
     // Legacy internal entrypoint retained for compilation only. No accessibility actions.
     static boolean clickLocalDemo(int direction){return false;}
     private static String str(CharSequence s){return s==null?"":s.toString();}

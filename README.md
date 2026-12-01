@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versão 0.10.8 — Recuperação da leitura estrutural independente
+
+Restaura o caminho de 45 s de observação estrutural voluntária que existia antes da interface exclusiva de projeção: autorização explícita no DT, abertura da IQ Option, contagem nativa e relatório persistido no encerramento. Não exige MediaProjection, não utiliza pixels e não altera a filtragem de dados ou os bloqueios de conta real e senha. O modo visual continua separado, com duração padrão de 45 s e proteções inalteradas. JSON identifica origem, modo, versão e início da sessão; a tela identifica o último relatório efetivamente salvo para evitar confusão com sessões anteriores. Não há confirmação de OHLC, ações externas ou ordens. A compilação não substitui o teste de aparelho.
+
 ## Versão 0.10.7 — Fluxo principal IQ Option sem retorno ao DT
 
 O botão principal destaca o diagnóstico IQ Option com início automático após consentimento Android e duração explícita de 15, 45 ou 180 segundos. O autoteste neutro fica separado no fim da tela, não devendo selecionar a corretora. O relatório da IQ Option registra o fluxo, o limite escolhido e a etapa/categoria fixa de inicialização. A contagem regressiva acompanha a duração escolhida. Permanecem a seleção exclusiva de aplicativo, as validações de privacidade e conta prática, a superfície desconectada antes de validação, os limites de quadros e a ausência de cliques externos e ordens. Esta versão não garante a obtenção de pixels; os bloqueios anteriores continuam aplicáveis.

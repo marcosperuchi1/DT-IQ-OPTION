@@ -9,6 +9,8 @@ final class State {
     static ChartClickProbe chartProbe;
     static long until, began, ended;
     static long sessionLimitMs=45000L;
+    static boolean structuralOnly,structuralPersistAttempted;
+    static String sessionStartedUtc="";
     static final long SESSION_MS=45000L;
     static String lastSelection="NAO_IDENTIFICADA", lastAsset="", lastMode="";
     static String lastVisibleAsset="",lastVisibleMode="";
@@ -25,14 +27,23 @@ final class State {
     static TreeMap<String,Integer> valueCounts=new TreeMap<>();
 
     static synchronized void start(String pkg,String selectedMode){startBounded(pkg,selectedMode,SESSION_MS);}
+    static synchronized void startStructural(String pkg,String selectedMode){
+        startBounded(pkg,selectedMode,DiagnosticMode.STRUCTURAL_MS);LiveVision.clear();structuralOnly=true;
+    }
+    static synchronized void persistStructuralIfEnded(android.content.Context context){
+        if(!structuralOnly||structuralPersistAttempted||began==0||active())return;
+        structuralPersistAttempted=true;
+        try{IqVisualStore.save(context,report());}catch(Exception e){status+=" | relatório estrutural não persistido";}
+    }
     static synchronized void startProjection(String pkg,String selectedMode,long limit){if(!ProjectionChecks.validSessionLimit(limit))throw new IllegalArgumentException("Duração incompatível");startBounded(pkg,selectedMode,limit);}
     private static void startBounded(String pkg,String selectedMode,long limit){
         if(!Labels.allowed(pkg)||!connected)throw new IllegalStateException("Serviço ou aplicativo indisponível");
         reset();target=pkg;
         modality=Arrays.asList("Digital","Blitz","Forex","Commodities","Perpétuo","Binária","CFD").contains(selectedMode)?selectedMode:"Não informada";
-        sessionLimitMs=limit;began=SystemClock.elapsedRealtime();until=began+sessionLimitMs;status="Observação autorizada por até "+(sessionLimitMs/1000)+" segundos";
+        sessionLimitMs=limit;sessionStartedUtc=java.time.Instant.now().toString();began=SystemClock.elapsedRealtime();until=began+sessionLimitMs;status="Observação autorizada por até "+(sessionLimitMs/1000)+" segundos";
     }
     private static void reset(){
+        structuralOnly=structuralPersistAttempted=false;sessionStartedUtc="";
         chartProbe=null;sessionLimitMs=SESSION_MS;until=began=ended=0;lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";selectionMatch=selectionMismatch=selectionUnknown=menuFrames=marketBlocked=0;target="";modality="Não informada";lastAccount=Vision.UNKNOWN;
         lastVisibleAsset=lastVisibleMode="";uniqueVisiblePairs=0;
         snapshots=missing=visibleNodes=ignoredSensitive=privateScreens=limitedFrames=0;
@@ -113,7 +124,7 @@ final class State {
                 +"\nIndicação de prática: "+demoFrames+" | indefinidas: "+unknownFrames
                 +"\nCampos de mercado reconhecidos: "+valueCounts.size()
                 +"\nValidação de modalidade: "+lastSelection+" | ativo: "+(lastAsset.isEmpty()?"indefinido":lastAsset)
-                +"\nConta demo confirmada: NÃO | Ordens: 0"+(chartProbe==null?"":"\nCarregamento: "+chartProbe.loadingFrames+" leituras reconhecidas\nDiagnóstico: "+chartProbe.result+" • cliques externos 0")+LiveVision.summary();
+                +"\nConta demo confirmada: NÃO | Ordens: 0"+(chartProbe==null?"":"\nCarregamento: "+chartProbe.loadingFrames+" leituras reconhecidas\nDiagnóstico: "+chartProbe.result+" • cliques externos 0")+(structuralOnly?"\nLeitura estrutural independente • sem projeção de tela":LiveVision.summary());
     }
     static synchronized String report(){
         active();
@@ -121,7 +132,7 @@ final class State {
         try{
             j.put("app","DT "+AppVersion.name()+" - IQ Option diagnóstico somente leitura");
             j.put("versao_instalada",AppVersion.name());j.put("codigo_versao_instalada",AppVersion.code());
-            j.put("origem","IQ_OPTION_JANELA_SELECIONADA_DIAGNOSTICO_VISUAL");j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
+            j.put("origem",DiagnosticMode.origin(structuralOnly));j.put("modo_diagnostico",structuralOnly?"ESTRUTURAL":"VISUAL_EXPERIMENTAL");j.put("inicio_sessao_utc",sessionStartedUtc);j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status);j.put("servico_conectado",connected);
             j.put("modalidade_declarada_usuario",modality);
             j.put("duracao_ms",elapsedMs());j.put("limite_ms",chartProbe==null?sessionLimitMs:ChartClickProbe.MAX_MS);
@@ -145,7 +156,7 @@ final class State {
             a.put("ambigua",ambiguousFrames);a.put("nao_identificada",unknownFrames);
             a.put("nota","Heurística de rótulo visível, não autenticação. Nenhuma autorização de ordens.");
             j.put("evidencia_tipo_conta",a);
-            j.put("nota","Diagnóstico estrutural somente leitura, sem saldo, credenciais, texto bruto ou cliques externos. O teste visual voluntário processa pixels de uma região em memória; não salva ou exporta imagens. Formas normalizadas não são preços.");
+            j.put("nota",structuralOnly?"Leitura estrutural voluntária independente, sem projeção, pixels, saldo, credenciais, texto bruto ou ações externas. Rótulos candidatos não são preços confirmados.":"Diagnóstico estrutural somente leitura, sem saldo, credenciais, texto bruto ou cliques externos. O teste visual voluntário processa pixels de uma região em memória; não salva ou exporta imagens. Formas normalizadas não são preços.");
             if(chartProbe!=null){
                 JSONObject q=new JSONObject();q.put("modo","SOMENTE_LEITURA");q.put("consentimento_teste",true);q.put("limite_ms",ChartClickProbe.MAX_MS);q.put("estado",chartProbe.result);
                 q.put("quadros_carregamento_reconhecido",chartProbe.loadingFrames);q.put("leituras_pratica_sem_restricao",chartProbe.observations);q.put("leituras_estaveis",chartProbe.stable);
@@ -156,7 +167,9 @@ final class State {
                 q.put("nota","Somente contagens e categorias fixas. Elementos omitidos permanecem omitidos. Contagens não provam identidade de controles, execução, autenticação ou conta prática. Nenhuma ação externa.");
                 j.put("diagnostico_navegacao",q);
             }
-            j.put("diagnostico_visual",LiveVision.report());
+            if(structuralOnly){
+                JSONObject visual=new JSONObject();visual.put("metodo","NAO_SOLICITADO");visual.put("nota","Sessão exclusivamente estrutural. Não houve solicitação de projeção ou leitura de pixels.");visual.put("precos_confirmados",false);visual.put("ohlc_confirmados",false);visual.put("imagens_exportadas",0);visual.put("ordens_enviadas",0);visual.put("sessoes",new JSONArray());j.put("diagnostico_visual",visual);
+            }else j.put("diagnostico_visual",LiveVision.report());
             j.put("inventario_excedentes",discardedInventory);j.put("amostras_ou_campos_excedentes",discardedSamples);
             JSONArray c=new JSONArray();for(JSONObject n:found.values())c.put(n);j.put("controles_candidatos",c);
             JSONArray inv=new JSONArray();for(JSONObject n:inventory.values())inv.put(n);j.put("inventario_estrutura",inv);

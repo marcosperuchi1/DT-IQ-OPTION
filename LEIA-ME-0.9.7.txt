@@ -1,0 +1,12 @@
+DT 0.9.7 - Diagnóstico por lote e pesquisa adaptativa experimental
+
+- Mantém o mesmo pacote, o mesmo arquivo de carteira por ativo e o schema 1.
+- Não reinicia saldos, não desbloqueia carteiras interrompidas, não reprocessa candles.
+- O painel mostra candles novos, sem sinal, sinais por regra, operações virtuais e bloqueios por modelo.
+- JSON inclui diagnóstico do último lote e pesquisa adaptativa de candles inéditos após atualização.
+- O motor adaptativo observa todos os sinais de oito regras fixas, mesmo se a respectiva carteira virtual estiver bloqueada.
+- Seleção histórica em ordem cronológica, usando resultados anteriores. Mínimo de 50 sinais resolvidos, resultado positivo e score nominal Wilson acima do equilíbrio. O score é heurístico, não garantia estatística.
+- Pesquisa adaptativa tem início vazio e separado das carteiras antigas. Não há importação retroativa da amostra 0.9.6.
+- Resultados descritivos sem limite não representam uma carteira, operação real ou instrução de negociação.
+- Sem otimização automática de parâmetros ou criação de regras, sem execução ao vivo, sem ordens, sem acessibilidade ou captura de tela.
+- A interface continua simplificada. Exporte o último relatório depois de novos candles.

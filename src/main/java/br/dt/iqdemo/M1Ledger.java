@@ -7,6 +7,7 @@ final class M1Ledger {
     static final int SCHEMA=1;
     final String symbol;
     final RecentM1.Trial[][] books=new RecentM1.Trial[8][3];
+    final M1Research research=new M1Research();
     long next, batches, minutes, gaps;
     M1Ledger(String symbol){
         if(!RecentM1.allowed(symbol))throw new IllegalArgumentException("Ativo inválido");
@@ -15,6 +16,8 @@ final class M1Ledger {
     }
     static final class Change {
         final long start,end,gap; final int count,skipped;
+        int signals,noSignal;
+        final int[] ops=new int[3],blocks=new int[3],wins=new int[3],losses=new int[3],ties=new int[3];
         Change(long start,long end,long gap,int count,int skipped){
             this.start=start;this.end=end;this.gap=gap;this.count=count;this.skipped=skipped;
         }
@@ -29,16 +32,31 @@ final class M1Ledger {
         int skip=(int)((start-first)/RecentM1.MINUTE);
         if(skip<0||skip>=RecentM1.EVAL)throw new IllegalArgumentException("Janela inválida");
         if(gap>0)for(RecentM1.Trial[] row:books)for(RecentM1.Trial t:row)t.book.step=0;
+        Change change=new Change(start,r.data.end,gap,RecentM1.EVAL-skip,skip);
         for(int i=skip;i<RecentM1.EVAL;i++){
             CandleCsv.Candle bar=r.data.series.rows.get(RecentM1.WARMUP+i);
             int actual=Integer.signum(bar.c.compareTo(bar.o));
+            research.observe(bar.time.toEpochMilli(),r.directions[i],actual);
+            boolean any=false;
             for(int s=0;s<8;s++){
                 int d=r.directions[i][s];
-                if(d!=0)for(RecentM1.Trial t:books[s])t.accept(actual*d);
+                if(d==0)continue;
+                any=true;change.signals++;
+                for(int g=0;g<3;g++){
+                    RecentM1.Trial t=books[s][g];DemoJournal.Study b=t.book;
+                    int before=b.processed, blocked=b.blocked;
+                    t.accept(actual*d);
+                    change.ops[g]+=b.processed-before;change.blocks[g]+=b.blocked-blocked;
+                    if(b.processed>before){
+                        if(actual*d>0)change.wins[g]++;else if(actual*d<0)change.losses[g]++;else change.ties[g]++;
+                    }
+                }
             }
+            if(!any)change.noSignal++;
         }
         int count=RecentM1.EVAL-skip;
         minutes+=count;gaps+=gap;batches++;next=r.data.end;
-        return new Change(start,next,gap,count,skip);
+        research.validate(minutes,next);
+        return change;
     }
 }

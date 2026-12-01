@@ -26,17 +26,17 @@ public final class RecentM1Activity extends Activity{
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         ScrollView sc=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(20),dp(48),dp(20),dp(28));sc.addView(p);
-        text(p,"DT 0.9.6",28);text(p,"Pesquisa M1 • carteira virtual",18);
+        text(p,"DT 0.9.7",28);text(p,"Pesquisa M1 • carteira virtual",18);
         text(p,"Simulação histórica local. Sem conexão à corretora, cliques externos ou ordens. Fonte: candles públicos Binance Spot.",14);
         text(p,"Ativo da pesquisa",14);symbol=spinner(p,RecentM1.SYMBOLS);
-        text(p,"Sessões de 5 minutos • 240 candles avaliados por lote • 8 estratégias fixas",14);
+        text(p,"Replay M1 em blocos de 5 minutos • até 240 candles por pesquisa • apenas candles novos afetam o saldo",14);
         start=button(p,"Pesquisar candles recentes",v->confirm());
         cancel=button(p,"Cancelar pesquisa",v->cancel("Pesquisa cancelada"));cancel.setEnabled(false);
         progress=new ProgressBar(this);p.addView(progress);progress.setVisibility(View.GONE);
         status=text(p,"Pronto.",15);
         share=button(p,"Exportar último relatório JSON",v->share());
         history=button(p,"Histórico de pesquisas",v->showHistory());
-        details=button(p,"Comparar G0 / G1 / G2 (simulação)",v->showDetails());
+        details=button(p,"Comparar modelos e pesquisa adaptativa",v->showDetails());
         text(p,"Carteiras G0 • saldo persistente",20);
         summary=text(p,"Carregando histórico...",15);
         text(p,"Cada estratégia e modelo começa com US$ 10.000 fictícios. Limite acumulado de perda e drawdown de US$ 200 por carteira. Candles repetidos não alteram o saldo. Payout e custo são hipóteses. Não somar carteiras, nem interpretar como rendimento real.",14);
@@ -52,7 +52,7 @@ public final class RecentM1Activity extends Activity{
         current=null;report="";
         try{
             current=new M1Store(this,selected());report=current.report;
-            summary.setText(overview(current,false));status.setText(current.ledger.batches==0?"Pronto para primeira pesquisa deste ativo.":"Histórico local restaurado.");
+            summary.setText(overview(current,false));status.setText(current.ledger.batches==0?"Pronto para primeira pesquisa deste ativo.":"Histórico local restaurado.\n"+lastBatch(current));
         }catch(Exception e){summary.setText("Histórico indisponível. Nenhum saldo foi reiniciado.");status.setText("Falha ao carregar histórico; pesquisa bloqueada para preservar os dados.");}
         setBusy(false);
     }
@@ -75,14 +75,49 @@ public final class RecentM1Activity extends Activity{
         ScrollView sc=new ScrollView(this);TextView t=new TextView(this);t.setText(body);t.setTextSize(15);t.setPadding(dp(20),dp(12),dp(20),dp(12));sc.addView(t);
         new AlertDialog.Builder(this).setTitle(title).setView(sc).setPositiveButton("Fechar",null).show();
     }
-    private void showDetails(){if(current!=null)dialog("Comparação virtual acumulada",overview(current,true)+"\nG1/G2 são cenários contrafactuais: não aumentam a probabilidade de acerto. Nenhuma execução na corretora.");}
+    private static String batchText(JSONObject d){
+        if(d==null)return "Diagnóstico detalhado disponível nos lotes novos da versão 0.9.7.";
+        StringBuilder b=new StringBuilder();
+        b.append("Candles novos: ").append(d.optInt("candles_novos"))
+            .append(" | sem sinal: ").append(d.optInt("candles_sem_sinal"))
+            .append("\nSinais por regra: ").append(d.optInt("sinais_por_regra"));
+        JSONArray a=d.optJSONArray("modelos");
+        if(a!=null)for(int g=0;g<a.length();g++){
+            JSONObject m=a.optJSONObject(g);if(m==null)continue;
+            b.append("\n").append(m.optString("modelo")).append(": ").append(m.optInt("novas_operacoes_virtuais"))
+                .append(" ops virtuais | ").append(m.optInt("bloqueios_risco")).append(" bloqueios");
+        }return b.toString();
+    }
+    private static String lastBatch(M1Store s){
+        if(s.history.length()==0)return "";
+        JSONObject j=s.history.optJSONObject(s.history.length()-1);
+        return j==null?"":batchText(j.optJSONObject("diagnostico_lote"));
+    }
+    private static String researchText(M1Research r){
+        StringBuilder b=new StringBuilder("\nPESQUISA ADAPTATIVA EXPERIMENTAL\n");
+        b.append(r.candles).append(" candles inéditos desde a atualização; ").append(r.picked.n())
+            .append(" seleções históricas sem execução.\n");
+        b.append("Aquecimento: mínimo de 50 sinais por regra. Escolha retrospectiva usa somente resultados anteriores. Sem alteração das carteiras, nem ordens.\n");
+        for(int s=0;s<8;s++){
+            M1Research.Stats t=r.rules[s];
+            b.append("\n").append(ShortDemo.NAMES[s]).append(": ").append(t.n()).append(" sinais | ")
+                .append(t.win).append("V/").append(t.loss).append("D/").append(t.tie).append("E")
+                .append(" | ").append(t.eligible()?"heurística elegível":t.n()<M1Research.MIN_SIGNALS?"coletando amostra":"heurística não atingida")
+                .append(" | seleções: ").append(r.selections[s]);
+        }
+        b.append("\nResultado descritivo das seleções (sem limite, não é saldo): ").append(usd(r.picked.net()))
+            .append("\nA avaliação não prova rentabilidade futura.");
+        return b.toString();
+    }
+    private void showDetails(){if(current!=null)dialog("Comparação e pesquisa",researchText(current.ledger.research)+"\n\nCARTEIRAS VIRTUAIS\n"+overview(current,true)+"\nG1/G2 são cenários contrafactuais. Nenhuma execução na corretora.");}
     private void showHistory(){
         if(current==null)return;StringBuilder b=new StringBuilder("Últimos 100 lotes resumidos por ativo. O relatório mais recente contém os detalhes.\n");
         for(int i=current.history.length()-1;i>=0;i--){
             JSONObject j=current.history.optJSONObject(i);if(j==null)continue;
             b.append("\n").append(j.optString("inicio_utc")).append(" até ").append(j.optString("fim_exclusivo_utc"))
                 .append("\nNovos: ").append(j.optInt("candles_novos")).append(" | repetidos: ").append(j.optInt("candles_duplicados_ignorados"))
-                .append(" | lacuna: ").append(j.optLong("minutos_sem_cobertura")).append(" min\n");
+                .append(" | lacuna: ").append(j.optLong("minutos_sem_cobertura")).append(" min\n")
+                .append(batchText(j.optJSONObject("diagnostico_lote"))).append("\n");
         }
         if(current.history.length()==0)b.append("\nNenhuma pesquisa registrada.");
         dialog("Histórico de "+selected(),b.toString());
@@ -115,7 +150,7 @@ public final class RecentM1Activity extends Activity{
                     try{
                         if(change.count>0)staged.record(r,change,full);
                         current=staged;report=staged.report;summary.setText(overview(staged,false));setBusy(false);
-                        status.setText(change.count==0?"Sem candles novos. Saldo preservado.":("Pesquisa salva: "+change.count+" candles novos; "+change.skipped+" repetidos ignorados. Nenhuma ordem."));
+                        status.setText(change.count==0?"Sem candles novos. Saldo preservado; o JSON continua sendo o último lote salvo.":("Pesquisa salva. "+change.skipped+" candles repetidos ignorados.\n"+lastBatch(staged)+"\n"+(change.signals==0?"Nenhuma das regras gerou sinal nos candles novos.":"Sinais analisados; as carteiras bloqueadas permanecem interrompidas.")+"\nNenhuma ordem na corretora."));
                     }catch(Exception e){loadSelected();status.setText("Falha ao salvar; verifique o histórico antes de repetir.");}
                 });
             }catch(Exception e){
@@ -130,7 +165,7 @@ public final class RecentM1Activity extends Activity{
     @Override protected void onDestroy(){cancel("Pesquisa interrompida.");h.removeCallbacksAndMessages(null);super.onDestroy();}
     private static String usd(double cents){return String.format(new Locale("pt","BR"),"US$ %,.2f",cents/100.0);}
     private static JSONObject json(RecentM1.Result r)throws JSONException{
-        JSONObject j=new JSONObject().put("app","DT 0.9.6 - Pesquisa M1").put("motor",RecentM1.VERSION).put("motor_sinais",ShortDemo.VERSION)
+        JSONObject j=new JSONObject().put("app","DT 0.9.7 - Pesquisa M1").put("motor",RecentM1.VERSION).put("motor_sinais",ShortDemo.VERSION)
           .put("origem","BINANCE_SPOT_DADOS_PUBLICOS_REPLAY_ENCERRADO").put("ativo",r.data.symbol).put("fonte",RecentM1.url(r.data.symbol,r.data.serverMs))
           .put("horario_fonte_utc",Instant.ofEpochMilli(r.data.serverMs).toString()).put("relatorio_utc",Instant.now().toString())
           .put("inicio_amostra_utc",r.data.series.rows.get(0).time.toString()).put("inicio_avaliacao_utc",r.data.series.rows.get(RecentM1.WARMUP).time.toString()).put("fim_exclusivo_utc",Instant.ofEpochMilli(r.data.end).toString())

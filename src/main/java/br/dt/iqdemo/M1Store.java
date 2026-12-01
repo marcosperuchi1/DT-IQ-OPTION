@@ -41,10 +41,71 @@ final class M1Store {
                 ||b.processed!=b.win+b.loss+b.tie||b.processed<0||b.maxRisk<0||t.costs<0)
                 throw new IOException("Carteira inválida");
         }
+        if(state.has("research"))restoreResearch(state.getJSONObject("research"));
         history=state.getJSONArray("history");
         if(history.length()==0||history.length()>KEEP)throw new IOException("Histórico inválido");
         report=state.getString("latest_report");
         if(!new JSONObject(report).getString("ativo").equals(symbol))throw new IOException("Relatório incompatível");
+    }
+    private static JSONObject stats(M1Research.Stats s)throws JSONException{
+        return new JSONObject().put("win",s.win).put("loss",s.loss).put("tie",s.tie);
+    }
+    private static void readStats(JSONObject j,M1Research.Stats s)throws JSONException{
+        s.win=j.getLong("win");s.loss=j.getLong("loss");s.tie=j.getLong("tie");
+    }
+    private JSONObject rawResearch()throws JSONException{
+        M1Research r=ledger.research;
+        JSONArray a=new JSONArray();
+        for(int s=0;s<8;s++)a.put(stats(r.rules[s]).put("id",s).put("selected",r.selections[s]));
+        return new JSONObject().put("version",M1Research.VERSION).put("first",r.first).put("end",r.end)
+            .put("candles",r.candles).put("noSignal",r.noSignal).put("noEligible",r.noEligible)
+            .put("rules",a).put("picked",stats(r.picked));
+    }
+    private void restoreResearch(JSONObject j)throws Exception{
+        M1Research r=ledger.research;
+        if(!M1Research.VERSION.equals(j.getString("version")))throw new IOException("Pesquisa adaptativa incompatível");
+        r.first=j.getLong("first");r.end=j.getLong("end");r.candles=j.getLong("candles");
+        r.noSignal=j.getLong("noSignal");r.noEligible=j.getLong("noEligible");
+        JSONArray a=j.getJSONArray("rules");
+        if(a.length()!=8)throw new IOException("Regras adaptativas inválidas");
+        for(int s=0;s<8;s++){
+            JSONObject row=a.getJSONObject(s);
+            if(row.getInt("id")!=s)throw new IOException("Ordem adaptativa inválida");
+            readStats(row,r.rules[s]);r.selections[s]=row.getLong("selected");
+        }
+        readStats(j.getJSONObject("picked"),r.picked);r.validate(ledger.minutes,ledger.next);
+    }
+    JSONObject researchReport()throws JSONException{
+        M1Research r=ledger.research;JSONArray a=new JSONArray();
+        for(int s=0;s<8;s++){
+            M1Research.Stats t=r.rules[s];
+            a.put(new JSONObject().put("estrategia",ShortDemo.NAMES[s]).put("sinais_resolvidos",t.n())
+                .put("vitorias",t.win).put("derrotas",t.loss).put("empates",t.tie)
+                .put("taxa_acerto_pct",t.n()==0?JSONObject.NULL:100.0*t.win/t.n())
+                .put("resultado_descritivo_sem_limite_usd",t.net()/100.0)
+                .put("score_nominal_pct",100*t.score()).put("elegivel_heuristica",t.eligible())
+                .put("selecoes_historicas",r.selections[s]));
+        }
+        return new JSONObject().put("versao",M1Research.VERSION)
+            .put("inicio_utc",r.first==0?JSONObject.NULL:Instant.ofEpochMilli(r.first).toString())
+            .put("fim_exclusivo_utc",r.end==0?JSONObject.NULL:Instant.ofEpochMilli(r.end).toString())
+            .put("candles_novos_desde_atualizacao",r.candles).put("candles_sem_sinal",r.noSignal)
+            .put("candles_com_sinal_sem_regra_elegivel",r.noEligible)
+            .put("minimo_sinais_por_regra",M1Research.MIN_SIGNALS)
+            .put("ponto_equilibrio_pct",100*M1Research.BREAK_EVEN)
+            .put("regras",a)
+            .put("selecao_historica_sem_execucao",new JSONObject().put("n",r.picked.n())
+                .put("vitorias",r.picked.win).put("derrotas",r.picked.loss).put("empates",r.picked.tie)
+                .put("resultado_descritivo_sem_limite_usd",r.picked.net()/100.0))
+            .put("nota","Pesquisa retrospectiva em ordem cronológica, separada das carteiras com limite de risco. Sem reprocessar candles anteriores à atualização. Classificação usa resultados de sinais já encerrados; seleção de no máximo uma regra por candle antes de incorporar seu resultado. Mínimo de 50 sinais, resultado descritivo positivo e score nominal de Wilson acima do equilíbrio; heurística conservadora, não intervalo de confiança validado para séries dependentes. Todos os sinais são observados inclusive das carteiras interrompidas; não autoriza reativação. Resultado descritivo sem limite não é saldo nem ordem. Regras fixas, sem otimização automática de parâmetros, sem dados ao vivo.");
+    }
+    private static JSONObject batchReport(M1Ledger.Change x)throws JSONException{
+        JSONArray a=new JSONArray();
+        for(int g=0;g<3;g++)a.put(new JSONObject().put("modelo","G"+g)
+            .put("novas_operacoes_virtuais",x.ops[g]).put("bloqueios_risco",x.blocks[g])
+            .put("vitorias",x.wins[g]).put("derrotas",x.losses[g]).put("empates",x.ties[g]));
+        return new JSONObject().put("candles_novos",x.count).put("candles_sem_sinal",x.noSignal)
+            .put("sinais_por_regra",x.signals).put("modelos",a);
     }
     private JSONArray rawBooks()throws JSONException{
         JSONArray a=new JSONArray();
@@ -74,22 +135,23 @@ final class M1Store {
             .put("fim_exclusivo_utc",Instant.ofEpochMilli(x.end).toString())
             .put("candles_novos",x.count).put("candles_duplicados_ignorados",x.skipped)
             .put("minutos_sem_cobertura",x.gap).put("sha256_csv",r.data.digest)
-            .put("carteiras_apos_lote",wallets());
+            .put("carteiras_apos_lote",wallets()).put("diagnostico_lote",batchReport(x));
         JSONArray newer=new JSONArray();
         for(int i=Math.max(0,history.length()-KEEP+1);i<history.length();i++)newer.put(history.getJSONObject(i));
         newer.put(entry);
-        full.put("app","DT 0.9.6 - Pesquisa M1")
+        full.put("app","DT 0.9.7 - Pesquisa M1")
+            .put("diagnostico_lote",batchReport(x)).put("pesquisa_adaptativa_replay",researchReport())
             .put("carteiras_persistentes",wallets()).put("capital_virtual_inicial_por_carteira_usd",10000)
             .put("limite_perda_e_drawdown_acumulado_usd",200)
             .put("lotes_acumulados",ledger.batches).put("candles_unicos_avaliados",ledger.minutes)
             .put("minutos_sem_cobertura_acumulados",ledger.gaps).put("ultimo_lote_persistido",entry)
             .put("historico_resumido_ultimos_100_lotes",newer)
-            .put("nota_persistencia","Carteiras independentes por ativo, regra e modelo. Saldo virtual contínuo; candles sobrepostos ignorados. Lacunas registradas, sem preenchimento; etapa hipotética G1/G2 zerada após lacuna. Limite de perda e drawdown acumulado por carteira, sem reinício automático. Histórico: últimos 100 resumos e relatório completo mais recente. Comparação e janelas acima continuam sendo replay descritivo reiniciado. Sem aprendizagem automática, sem ordens.");
+            .put("nota_persistencia","Carteiras independentes por ativo, regra e modelo. Saldo virtual contínuo; candles sobrepostos ignorados. Lacunas registradas, sem preenchimento; etapa hipotética G1/G2 zerada após lacuna. Limite de perda e drawdown acumulado por carteira, sem reinício automático. Histórico: últimos 100 resumos e relatório completo mais recente. Comparação e janelas acima continuam sendo replay descritivo reiniciado. Pesquisa adaptativa experimental separada a partir dos candles novos; não altera carteiras, sem ordens.");
         String nextReport=full.toString(2);
         JSONObject state=new JSONObject().put("schema",M1Ledger.SCHEMA).put("symbol",ledger.symbol)
             .put("signals",ShortDemo.VERSION).put("next",ledger.next).put("batches",ledger.batches)
             .put("minutes",ledger.minutes).put("gaps",ledger.gaps).put("books",rawBooks())
-            .put("history",newer).put("latest_report",nextReport);
+            .put("history",newer).put("research",rawResearch()).put("latest_report",nextReport);
         FileOutputStream out=null;
         try{
             out=file.startWrite();

@@ -30,14 +30,15 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(52),dp(22),dp(34));box.setBackgroundColor(Color.rgb(245,248,249));scroll.addView(box);
         box.addView(text("DT DEMO / ANDROID",12,teal,true));
         box.addView(text("Market Vision",27,ink,true));
-        box.addView(text("Versão 0.3 • somente leitura • nenhuma ordem",14,muted,false));
+        box.addView(text("Versão 0.4 • somente leitura • nenhuma ordem",14,muted,false));
         box.addView(text("Diagnóstico temporário da interface IQ Option. Registra IDs e categorias de controles e, somente diante de um rótulo candidato de prática, valores de mercado reconhecidos. Não confirma a conta, não lê saldo, senhas ou dados pessoais, não captura imagens e não realiza operações. O relatório fica no aparelho até você decidir compartilhá-lo.",16,ink,false));
         box.addView(text("1. Permissão voluntária",18,ink,true));
         box.addView(text("Nas configurações de acessibilidade, habilite apenas DT Demo se você concordar com a leitura temporária. Se o Android impedir, pare: não desative proteções do aparelho.",14,muted,false));
         button(box,"Abrir configurações de acessibilidade",false,v->{try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception e){toast("Configuração indisponível");}});
         box.addView(text("2. Observar a tela demo",18,ink,true));
-        box.addView(text("O contador aparece nas notificações do Android durante a observação. Autorize as notificações se desejar acompanhar o progresso e receber o aviso final. Não há sobreposição na tela da corretora.",14,muted,false));
+        box.addView(text("Durante os 45 segundos, deslize de cima para baixo para ver o contador na notificação DT - Progresso 0.4. O aviso final permanece. O Android decide a apresentação da notificação: não há contador sobreposto ao gráfico.",14,muted,false));
         button(box,"Permitir notificações / configurar aviso",false,v->permitNotifications());
+        button(box,"Testar contador na tela do DT (sem leitura)",false,v->testTimer());
         elapsed=text("00:00",26,teal,true);box.addView(elapsed);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(45);box.addView(progress);
         box.addView(text("Abra antes o gráfico de negociação na conta de prática. Feche a lista de ativos antes de iniciar. Durante o diagnóstico, mantenha o gráfico aberto. Não alterne para a conta real.",14,muted,false));
@@ -52,11 +53,15 @@ public final class MainActivity extends Activity {
         box.addView(text("3. Relatório local",18,ink,true));
         status=text("",14,teal,true);box.addView(status);
         button(box,"Compartilhar relatório JSON",true,v->share());
-        report=text("",12,ink,false);report.setTypeface(Typeface.MONOSPACE);report.setTextIsSelectable(true);box.addView(report);
+        report=text("",12,ink,false);report.setTypeface(Typeface.MONOSPACE);report.setTextIsSelectable(true);report.setMaxLines(12);box.addView(report);
+        box.addView(text("O relatório completo continua disponível em Compartilhar, Salvar ou Copiar.",12,muted,false));
         button(box,"Salvar relatório JSON",false,v->save());
         button(box,"Copiar relatório",false,v->{if(State.active())State.stop("Observação encerrada para copiar");refresh();((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("DT relatório",State.report()));toast("Relatório copiado");});
         button(box,"Apagar relatório",false,v->{State.clear();ReportProvider.clearFiles(this);refresh();});
-        box.addView(text("4. Atualizações",18,ink,true));
+        box.addView(text("4. Laboratório offline",18,ink,true));
+        box.addView(text("Importe CSV de candles de uma fonte autorizada, teste dados fictícios ou transcreva uma cotação a partir de uma imagem escolhida. O laboratório não precisa de acessibilidade e não envia ordens. Dados externos e manuais não são validados como cotações da IQ Option.",14,muted,false));
+        button(box,"Abrir laboratório de dados",true,v->{State.stopIfActive("Observação encerrada antes do laboratório");startActivity(new Intent(this,LabActivity.class));});
+        box.addView(text("5. Atualizações",18,ink,true));
         box.addView(text("As versões assinadas ficam em Releases. Abra a página para verificar a versão mais recente ou baixar o APK direto pelo navegador. A instalação é confirmada pelo Android. O DT permanece sem internet.",14,muted,false));
         button(box,"Consultar versões disponíveis",false,v->openRelease(false));
         button(box,"Baixar versão mais recente (navegador)",false,v->openRelease(true));
@@ -76,7 +81,23 @@ public final class MainActivity extends Activity {
         }).setNegativeButton("Cancelar",null).show();
     }
     @Override protected void onResume(){super.onResume(); if(State.active())State.stop("Observação encerrada ao voltar ao DT"); if(report!=null)refresh();}
-    private void refresh(){long ms=State.elapsedMs();elapsed.setText(String.format(java.util.Locale.ROOT,"00:%02d / 00:45",Math.min(45,ms/1000)));progress.setProgress((int)Math.min(45,ms/1000));status.setText((State.connected?"Serviço conectado":"Serviço desativado")+" • "+State.status);report.setText(State.summary()+"\n\n"+State.report());}
+    private void refresh(){long ms=State.elapsedMs();elapsed.setText(String.format(java.util.Locale.ROOT,"00:%02d decorridos / 00:45",Math.min(45,ms/1000)));progress.setProgress((int)Math.min(45,ms/1000));status.setText((State.connected?"Serviço conectado":"Serviço desativado")+" • "+State.status);report.setText(State.summary()+"\n\n"+State.report());}
+    private android.os.CountDownTimer demoTimer;
+    private void testTimer(){
+        if(State.active())return;
+        if(demoTimer!=null)demoTimer.cancel();
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(24),dp(12),dp(24),dp(12));
+        TextView count=text("00:45",32,teal,true);panel.addView(count);
+        ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(45);panel.addView(bar);
+        AlertDialog dlg=new AlertDialog.Builder(this).setTitle("Teste de contador - sem leitura").setView(panel).setNegativeButton("Fechar",null).create();
+        dlg.setOnDismissListener(d->{if(demoTimer!=null){demoTimer.cancel();demoTimer=null;}});
+        dlg.show();
+        demoTimer=new android.os.CountDownTimer(45000,200){
+            public void onTick(long ms){int sec=(int)((ms+999)/1000);count.setText(String.format(java.util.Locale.ROOT,"00:%02d",sec));bar.setProgress(45-sec);}
+            public void onFinish(){count.setText("00:00 - Concluído");bar.setProgress(45);}
+        }.start();
+    }
+    @Override protected void onDestroy(){if(demoTimer!=null)demoTimer.cancel();super.onDestroy();}
     private void permitNotifications(){
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},83);return;

@@ -9,7 +9,7 @@ import android.os.Build;
 
 final class ProgressNotice {
     private static final int RUN=301,DONE=302;
-    private static final String QUIET="dt_observation_progress",FINISH="dt_observation_complete";
+    private static final String QUIET="dt_observation_progress_v04",FINISH="dt_observation_complete";
     private final Context context;
     private final NotificationManager nm;
     private long observed=0;
@@ -17,8 +17,8 @@ final class ProgressNotice {
     ProgressNotice(Context c){
         context=c;nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
         if(nm!=null){
-            NotificationChannel progress=new NotificationChannel(QUIET,"DT - Contador",NotificationManager.IMPORTANCE_LOW);
-            progress.setSound(null,null);progress.enableVibration(false);nm.createNotificationChannel(progress);
+            NotificationChannel progress=new NotificationChannel(QUIET,"DT - Progresso 0.4",NotificationManager.IMPORTANCE_DEFAULT);
+            progress.setDescription("Tempo restante do diagnóstico no painel de notificações");progress.setSound(null,null);progress.enableVibration(false);nm.createNotificationChannel(progress);
             NotificationChannel finish=new NotificationChannel(FINISH,"DT - Conclusão do diagnóstico",NotificationManager.IMPORTANCE_DEFAULT);
             finish.enableVibration(true);nm.createNotificationChannel(finish);
         }
@@ -40,8 +40,9 @@ final class ProgressNotice {
             if(!permitted()||seconds==lastSecond)return;
             lastSecond=seconds;
             try{
-                nm.notify(RUN,base(QUIET).setContentTitle("DT Market Vision - "+seconds+" s restantes")
-                    .setContentText("Somente leitura • "+State.snapshots+" capturas • Toque para voltar e encerrar")
+                nm.notify(RUN,base(QUIET).setCategory(Notification.CATEGORY_PROGRESS).setContentTitle("DT - Restam "+seconds+" segundos")
+                    .setContentText("Somente leitura • "+State.snapshots+" capturas")
+                    .setSubText("Diagnóstico de 45 s")
                     .setWhen(System.currentTimeMillis()+remaining).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
                     .setProgress(45,45-seconds,false).setOngoing(true).setOnlyAlertOnce(true).build());
             }catch(RuntimeException ignored){}

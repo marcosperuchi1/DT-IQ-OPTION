@@ -1,6 +1,6 @@
 # DT-IQ-OPTION
 
-## DT IQ Option Android 0.3 — Market Vision
+## DT IQ Option Android 0.4 — Market Vision
 
 Protótipo somente leitura. Não envia ordens, não comprova que a conta demo está selecionada e não possui permissão INTERNET. Não é certificado pela IQ Option. O acesso aos controles é temporário, voluntário e limitado aos pacotes autorizados. Nenhum texto bruto, valor de saldo, senha, imagem ou coordenada é exportado. Apenas valores de mercado reconhecidos por regras restritas podem ser registrados, e somente em capturas com rótulo candidato de prática no campo balanceType. Isso não autentica a conta.
 
@@ -34,3 +34,10 @@ Os testes Java de rótulos não substituem a verificação em um aparelho real. 
 - Notificação nativa com contador regressivo e progresso de 45 segundos; canal silencioso durante a leitura e canal configurável de conclusão. Requer autorização de notificações em Android 13+. Não usa sobreposição nem abre a tela automaticamente. O usuário pode acompanhar no painel de notificações. Voltar ao DT encerra a sessão.
 - Registra o estado selecionado do ativo e modalidade, sem inferir seleção pelo nome. Detecta lista de ativos visível pelos IDs observados. Compara modalidade declarada com candidatos visíveis e selecionados; divergência ou ambiguidade impede exportação de valores não categóricos. Sem dados de preço verificados, sem ordens.
 - O contador é baseado no relógio monotônico; o JSON registra a duração observada. Testes de classificação não validam o funcionamento no aparelho.
+
+## Market Vision 0.4 — Laboratório offline
+
+- Novo canal de progresso silencioso, com texto de segundos restantes e barra no painel de notificações. O Android controla o modo de exibição; não há sobreposição. Aviso final preservado. Botão de teste do contador no DT sem leitura.
+- Laboratório não exportado como Activity, sem internet ou necessidade de acessibilidade. Escolha um CSV UTF-8 (máximo 1 MiB e 5000 candles), com cabeçalho timestamp,open,high,low,close. UTC ISO 8601 em segundos, números positivos com ponto decimal, horários crescentes e intervalo múltiplo do informado. OHLC incoerente, duplicatas, formato inválido ou intervalo incompatível rejeitam o arquivo inteiro. Lacunas são relatadas, não preenchidas. Ativo, modalidade e intervalo são declarados, não autenticados. Fonte externa não verificada. Exemplo incorporado é inteiramente sintético.
+- Imagem recortada escolhida pelo usuário serve apenas para referência visual local (limite 8 MiB, amostragem reduzida). Nenhum OCR ou captura automática. Transcrição manual gera relatório distinto de candles. Imagem não é incluída em exportações; não selecione tela com dados pessoais. Não há acesso amplo ao armazenamento. Dados do laboratório são temporários, compartilhe explicitamente antes de sair.
+- Atualização permanece pelo link de Releases e instalação confirmada pelo Android. Não há download automático em segundo plano nem conexão de dados de mercado. A seleção visual da conta permanece candidata e todas as ordens desativadas.

@@ -23,7 +23,7 @@ final class State {
     static synchronized void start(String pkg,String selectedMode){
         if(!Labels.allowed(pkg)||!connected)throw new IllegalStateException("Serviço ou aplicativo indisponível");
         reset();target=pkg;
-        modality=Arrays.asList("Digital","Blitz","Forex","Commodities","Perpétuo").contains(selectedMode)?selectedMode:"Não informada";
+        modality=Arrays.asList("Digital","Blitz","Forex","Commodities","Perpétuo","Binária","CFD").contains(selectedMode)?selectedMode:"Não informada";
         began=SystemClock.elapsedRealtime();until=began+SESSION_MS;status="Observação autorizada por até 45 segundos";
     }
     private static void reset(){
@@ -40,7 +40,7 @@ final class State {
     static synchronized long remainingMs(){return active()?Math.max(0,until-SystemClock.elapsedRealtime()):0;}
     static synchronized long elapsedMs(){active();return began==0?0:Math.max(0,Math.min(SESSION_MS,(until>0?SystemClock.elapsedRealtime():ended)-began));}
     static synchronized void stopIfActive(String why){if(active())stop(why);}
-    static synchronized void clear(){reset();status="Relatório apagado";}
+    static synchronized void clear(){reset();LiveVision.clear();status="Relatório apagado";}
     static synchronized void frame(String account, int nodes, int sensitive, boolean truncated,
             LinkedHashMap<String,JSONObject> structure,LinkedHashMap<String,JSONObject> candidates,
             LinkedHashMap<String,JSONObject> values, boolean assetMenu) throws JSONException {
@@ -103,13 +103,13 @@ final class State {
                 +"\nIndicação de prática: "+demoFrames+" | indefinidas: "+unknownFrames
                 +"\nCampos de mercado reconhecidos: "+valueCounts.size()
                 +"\nValidação de modalidade: "+lastSelection+" | ativo: "+(lastAsset.isEmpty()?"indefinido":lastAsset)
-                +"\nConta demo confirmada: NÃO | Ordens: 0";
+                +"\nConta demo confirmada: NÃO | Ordens: 0"+LiveVision.summary();
     }
     static synchronized String report(){
         active();
         JSONObject j=new JSONObject();
         try{
-            j.put("app","DT Demo Android 0.7 - Market Vision somente leitura");
+            j.put("app","DT Demo Android 0.8 - Market Vision somente leitura");
             j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status);j.put("servico_conectado",connected);
             j.put("modalidade_declarada_usuario",modality);
@@ -132,7 +132,8 @@ final class State {
             a.put("ambigua",ambiguousFrames);a.put("nao_identificada",unknownFrames);
             a.put("nota","Heurística de rótulo visível, não autenticação. Nenhuma autorização de ordens.");
             j.put("evidencia_tipo_conta",a);
-            j.put("nota","Somente leitura. Sem saldo, credenciais, texto bruto, imagens, coordenadas ou cliques. Campos de mercado são candidatos; dados ausentes não são estimados.");
+            j.put("nota","Somente leitura. Diagnóstico estrutural sem saldo, credenciais, texto bruto ou cliques. O teste visual voluntário processa pixels de uma região em memória; não salva ou exporta imagens. Formas normalizadas não são preços.");
+            j.put("diagnostico_visual",LiveVision.report());
             j.put("inventario_excedentes",discardedInventory);j.put("amostras_ou_campos_excedentes",discardedSamples);
             JSONArray c=new JSONArray();for(JSONObject n:found.values())c.put(n);j.put("controles_candidatos",c);
             JSONArray inv=new JSONArray();for(JSONObject n:inventory.values())inv.put(n);j.put("inventario_estrutura",inv);

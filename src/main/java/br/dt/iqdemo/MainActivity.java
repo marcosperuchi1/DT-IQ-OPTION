@@ -30,14 +30,17 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(52),dp(22),dp(34));box.setBackgroundColor(Color.rgb(245,248,249));scroll.addView(box);
         box.addView(text("DT DEMO / ANDROID",12,teal,true));
         box.addView(text("Market Vision",27,ink,true));
-        box.addView(text("Versão 0.7 • somente leitura • nenhuma ordem",14,muted,false));
+        box.addView(text("Versão 0.8 • somente leitura • nenhuma ordem",14,muted,false));
+        button(box,"Leitura visual IQ Option - 45 s",true,v->startVisual());
+        button(box,"Compartilhar relatório visual",false,v->share());
+        button(box,"Resumo das sessões visuais",false,v->visualSummary());
         button(box,"Histórico FXCM - 3 ativos e teste",true,v->{State.stopIfActive("Observação encerrada antes do scanner");Intent i=new Intent(this,ScannerActivity.class);i.putExtra("load_fxcm",true);startActivity(i);});
         button(box,"Central de oportunidades - Scanner",true,v->{State.stopIfActive("Observação encerrada antes do scanner");startActivity(new Intent(this,ScannerActivity.class));});
         button(box,"Abrir laboratório de dados",false,v->{State.stopIfActive("Observação encerrada antes do laboratório");startActivity(new Intent(this,LabActivity.class));});
         button(box,"Baixar versão mais recente (navegador)",false,v->openRelease(true));
         button(box,"Consultar versões disponíveis",false,v->openRelease(false));
         box.addView(text("O histórico FXCM só utiliza internet após sua confirmação, para obter a amostra pública. O scanner funciona offline após o carregamento. Nenhuma comunicação com a conta da corretora.",14,muted,false));
-        box.addView(text("Diagnóstico temporário da interface IQ Option. Registra IDs e categorias de controles e, somente diante de um rótulo candidato de prática, valores de mercado reconhecidos. Não confirma a conta, não lê saldo, senhas ou dados pessoais, não captura imagens e não realiza operações. O relatório fica no aparelho até você decidir compartilhá-lo.",16,ink,false));
+        box.addView(text("Diagnóstico temporário da interface IQ Option. Registra IDs e categorias de controles e, somente diante de um rótulo candidato de prática, valores de mercado reconhecidos. Não confirma a conta e não realiza operações. O modo estrutural não captura imagens; a leitura visual opcional processa uma região da janela em memória, sem salvar ou enviar imagens. O relatório fica no aparelho até você decidir compartilhá-lo.",16,ink,false));
         box.addView(text("1. Permissão voluntária",18,ink,true));
         box.addView(text("Nas configurações de acessibilidade, habilite apenas DT Demo se você concordar com a leitura temporária. Se o Android impedir, pare: não desative proteções do aparelho.",14,muted,false));
         button(box,"Abrir configurações de acessibilidade",false,v->{try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception e){toast("Configuração indisponível");}});
@@ -66,6 +69,56 @@ public final class MainActivity extends Activity {
         button(box,"Apagar relatório",false,v->{State.clear();ReportProvider.clearFiles(this);refresh();});
         box.addView(text("Quando terminar, desabilite o serviço DT Demo nas configurações de acessibilidade. A confirmação da conta e a autorização da corretora são pré-requisitos para qualquer integração de ordens.",13,muted,false));
         setContentView(scroll);refresh();
+    }
+    private EditText visualField(LinearLayout panel,String label,String value,int type){
+        panel.addView(text(label,14,ink,true));EditText f=new EditText(this);f.setSingleLine(true);f.setText(value);f.setInputType(type);panel.addView(f);return f;
+    }
+    private void visualSummary(){
+        State.stopIfActive("Observação encerrada para consultar sessões");
+        StringBuilder b=new StringBuilder();
+        for(LiveVision.Session s:LiveVision.sessions)b.append(s.mode).append(" | ").append(s.asset).append(" | ").append(s.interval).append(" s declarados\n")
+            .append("Solicitações: ").append(s.attempts).append(" | analisadas: ").append(s.received).append(" | padrões: ").append(s.accepted)
+            .append(" | bloqueios: ").append(s.blocked).append("\n").append(s.last).append("\n\n");
+        if(b.length()==0)b.append("Nenhuma sessão visual nesta execução do DT.");
+        new AlertDialog.Builder(this).setTitle("Sessões visuais (não verificadas)").setMessage(b.toString())
+            .setPositiveButton("Fechar",null).setNeutralButton("Apagar sessões",(d,w)->new AlertDialog.Builder(this).setTitle("Apagar sessões visuais?").setMessage("Os relatórios compartilhados anteriormente não serão apagados.").setNegativeButton("Cancelar",null).setPositiveButton("Apagar",(a,z)->{LiveVision.clear();refresh();}).show()).show();
+    }
+    private void startVisual(){
+        if(Build.VERSION.SDK_INT<34){toast("Leitura visual exige Android 14 ou superior.");return;}
+        if(!State.connected){toast("Habilite voluntariamente o serviço DT nas configurações de acessibilidade. Não desative proteções.");return;}
+        if(!LiveVision.room()){toast("Limite de oito sessões. Compartilhe e apague as sessões antes de iniciar outra.");return;}
+        ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(18),dp(6),dp(18),dp(6));scroll.addView(panel);
+        panel.addView(text("Abra previamente a IQ Option, escolha conta de prática, ativo e gráfico de velas. Feche listas e menus. Não altere ativo, modalidade ou escala durante os 45 s. O DT não toca em nenhum controle da corretora.",14,ink,false));
+        EditText asset=visualField(panel,"Ativo declarado (ex.: EUR/USD)","EUR/USD",android.text.InputType.TYPE_CLASS_TEXT);
+        panel.addView(text("Modalidade declarada",14,ink,true));
+        Spinner modes=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Forex","Digital","Blitz","Binária","Commodities","Perpétuo","CFD"});adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);modes.setAdapter(adapter);panel.addView(modes);
+        int number=android.text.InputType.TYPE_CLASS_NUMBER;
+        EditText seconds=visualField(panel,"Intervalo do candle em segundos (declarado)","60",number);
+        panel.addView(text("Região do gráfico: porcentagens da janela. Ajuste para excluir cabeçalho, saldo, botões, eixo de preços e rodapé. Padrão experimental para tela vertical, não calibrado no seu aparelho.",14,muted,false));
+        EditText left=visualField(panel,"Esquerda (%)","6",number),top=visualField(panel,"Superior (%)","25",number),right=visualField(panel,"Direita (%)","80",number),bottom=visualField(panel,"Inferior (%)","65",number);
+        CheckBox allow=new CheckBox(this);allow.setText("Confirmo que escolhi a conta de prática e autorizo até 8 capturas da janela da IQ Option em 45 segundos. A imagem inteira passa temporariamente pela memória para recortar a região; nenhuma imagem será salva, enviada ou compartilhada. Não autorizo ordens.");panel.addView(allow);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Teste visual voluntário").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Continuar",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            final String symbol;final int period,l,t,r,b;
+            try{
+                String raw=asset.getText().toString().trim().toUpperCase(java.util.Locale.ROOT);
+                String recognized=Vision.value("ATIVO",raw);
+                symbol=recognized.isEmpty()?raw:recognized;
+                if(!symbol.matches("[A-Z][A-Z0-9]{0,11}(?:[/.-][A-Z0-9]{1,12})?(?: OTC)?"))throw new IllegalArgumentException();
+                period=Integer.parseInt(seconds.getText().toString());l=Integer.parseInt(left.getText().toString());t=Integer.parseInt(top.getText().toString());r=Integer.parseInt(right.getText().toString());b=Integer.parseInt(bottom.getText().toString());
+                if(period<1||period>3600||!ChartPixels.validCrop(l,t,r,b))throw new IllegalArgumentException();
+            }catch(Exception e){toast("Confira ativo, intervalo (1 a 3600 s) e região interna do gráfico.");return;}
+            if(!allow.isChecked()){toast("Confirme a autorização temporária.");return;}
+            String mode=String.valueOf(modes.getSelectedItem());dialog.dismiss();
+            final String[] pkgs={"com.iqoption","com.iqoption.twa"};
+            new AlertDialog.Builder(this).setTitle("Abrir janela de prática").setItems(new String[]{"IQ Option (aplicativo principal)","IQ Option (Trading Online)"},(x,which)->{
+                Intent launch=getPackageManager().getLaunchIntentForPackage(pkgs[which]);
+                if(launch==null){toast("Aplicativo não encontrado.");return;}
+                try{State.stopIfActive("Nova sessão autorizada");State.start(pkgs[which],mode);LiveVision.begin(symbol,mode,period,l,t,r,b);refresh();startActivity(launch);}
+                catch(Exception e){State.stop("Não foi possível iniciar leitura visual");refresh();toast("Falha ao iniciar teste.");}
+            }).setNegativeButton("Cancelar",null).show();
+        }));
+        dialog.show();
     }
     private void start(){
         if(modality.getSelectedItemPosition()==0){toast("Selecione a modalidade que está aberta na IQ Option.");return;}
@@ -113,7 +166,7 @@ public final class MainActivity extends Activity {
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private void share(){
         if(State.active())State.stop("Observação encerrada para compartilhar");refresh();
-        if(State.snapshots==0){toast("Realize o diagnóstico antes de compartilhar.");return;}
+        if(State.snapshots==0&&LiveVision.sessions.isEmpty()){toast("Realize o diagnóstico antes de compartilhar.");return;}
         try{
             android.net.Uri uri=ReportProvider.create(this,State.report());
             Intent send=new Intent(Intent.ACTION_SEND);

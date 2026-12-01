@@ -5,6 +5,7 @@
     android:notificationTimeout="250"
     android:accessibilityFlags="flagReportViewIds"
     android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
     android:canPerformGestures="false"
     android:isAccessibilityTool="false"
     android:description="@string/observer_description" />

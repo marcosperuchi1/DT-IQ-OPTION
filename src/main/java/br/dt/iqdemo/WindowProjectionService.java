@@ -109,7 +109,7 @@ public final class WindowProjectionService extends Service {
     private void tick(){
         if(ending||session==null)return;
         if(SystemClock.elapsedRealtime()-begin>=limitMs||LiveVision.active()!=session){end("SESSAO_ENCERRADA");return;}
-        if(session.attempts>=LiveVision.MAX_ATTEMPTS&&reader==null){end("LIMITE_DE_QUADROS");return;}
+        if(session.attempts>=LiveVision.MAX_PROJECTION_ATTEMPTS&&reader==null){end("LIMITE_DE_QUADROS");return;}
         session.projectionTicks++;
         if(!resizeSeen)session.waitingResizeTicks++;
         if(!visible)session.waitingVisibilityTicks++;

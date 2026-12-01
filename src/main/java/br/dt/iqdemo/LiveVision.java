@@ -5,7 +5,7 @@ import java.util.*;
 import android.os.SystemClock;
 
 final class LiveVision {
-    static final int MAX_SESSIONS=8,MAX_ATTEMPTS=8;
+    static final int MAX_SESSIONS=8,MAX_ATTEMPTS=8,MAX_PROJECTION_ATTEMPTS=10;
     static final long INTERVAL=5000L,PROJECTION_INTERVAL=20000L,PROJECTION_LIMIT_MS=180000L;
     static final ArrayList<Session> sessions=new ArrayList<>();
     static Session current;
@@ -51,7 +51,7 @@ final class LiveVision {
     }
     static void clear(){current=null;sessions.clear();}
     static boolean due(Session s){
-        return s==active()&&s.attempts<MAX_ATTEMPTS&&(s.lastAttempt<0||SystemClock.elapsedRealtime()-s.lastAttempt>=(s.projection?PROJECTION_INTERVAL:INTERVAL));
+        return s==active()&&s.attempts<(s.projection?MAX_PROJECTION_ATTEMPTS:MAX_ATTEMPTS)&&(s.lastAttempt<0||SystemClock.elapsedRealtime()-s.lastAttempt>=(s.projection?PROJECTION_INTERVAL:INTERVAL));
     }
     static void attempted(Session s){s.attempts++;s.lastAttempt=SystemClock.elapsedRealtime();s.last="CAPTURA_SOLICITADA";}
     static void blocked(Session s,String reason){s.blocked++;s.last=reason;s.previous=null;s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
@@ -77,7 +77,7 @@ final class LiveVision {
         int recovered=0;for(ChartPixels.Body b:r.bodies)if(b.small)recovered++;
         j.put("formas_pequenas_recuperadas_candidatas",recovered);
         ChartMotion.Result motion=ChartMotion.compare(s.previous,r);
-        JSONObject comparison=new JSONObject();comparison.put("estado",motion.state);comparison.put("formas_correspondentes",motion.matches);comparison.put("deslocamento_relativo_posicoes",motion.shift);comparison.put("residuo_px",motion.residual);comparison.put("fechamento_confirmado",false);j.put("comparacao_quadro_anterior",comparison);
+        JSONObject comparison=new JSONObject();comparison.put("estado",motion.state);comparison.put("formas_correspondentes",motion.matches);comparison.put("deslocamento_relativo_posicoes",motion.shift);comparison.put("residuo_px",motion.residual);comparison.put("formas_comuns_avaliadas",motion.common);comparison.put("deslocamento_horizontal_px_candidato",motion.matches>0?motion.horizontalShift:JSONObject.NULL);comparison.put("residuo_horizontal_px",motion.matches>0?motion.horizontalResidual:JSONObject.NULL);comparison.put("deslocamento_vertical_px_candidato",motion.matches>0?motion.verticalShift:JSONObject.NULL);comparison.put("nota","Similaridade de corpos com tolerancia de 3 px e deslocamento horizontal coerente; pavios preservados na amostra, nao usados como identidade. Nao confirma fechamento, horario ou preco.");comparison.put("fechamento_confirmado",false);j.put("comparacao_quadro_anterior",comparison);
         s.previous=r.pattern?r:null;
         if(r.pattern){
             s.accepted++;
@@ -113,7 +113,7 @@ final class LiveVision {
             j.put("categorias_recursos_em_quadros_bloqueados",new JSONObject(s.resourceCategories));
             j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: até dois controles de depósito estáticos reconhecidos e até dois seletores de conta fechados validados, fora da região, sem outros campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");
             j.put("metodo",s.projection?"MEDIA_PROJECTION_APP_ONLY_API37":"SCREENSHOT_OF_WINDOW_API34");
-            if(s.projection){j.put("fluxo_inicio","AUTOMATICO_APOS_AUTORIZACAO_IQ_OPTION");j.put("limite_sessao_ms",s.projectionLimitMs);j.put("etapa_inicializacao",s.projectionStartupPhase);j.put("categoria_erro_inicializacao",s.projectionStartupError);j.put("consentimento_sistema",s.projectionConsent);j.put("projecao_iniciada",s.projectionStarted);j.put("callback_dimensoes_recebido",s.projectionResize);j.put("callback_visibilidade_recebido",s.projectionVisibilitySeen);j.put("janela_visivel_alguma_vez",s.projectionVisible);j.put("janela_visivel_ultimo_callback",s.projectionVisibleNow);j.put("callbacks_dimensoes",s.resizeCallbacks);j.put("callbacks_visibilidade",s.visibilityCallbacks);j.put("verificacoes_projecao",s.projectionTicks);j.put("verificacoes_sem_dimensoes",s.waitingResizeTicks);j.put("verificacoes_sem_visibilidade",s.waitingVisibilityTicks);j.put("fim_projecao",s.projectionEnd);j.put("pacote_da_fonte_confirmado_pelo_token",false);j.put("nota_projecao","O usuário escolhe o aplicativo no diálogo do sistema; DT solicita apenas fonte APP, confere janela ativa, indicação de prática, recorte e dimensões antes e depois de pedir quadro. A API não autentica a conta nem confirma o pacote da fonte ao DT. Sem áudio, sem arquivo de imagem, sem fallback para tela inteira.");}
+            if(s.projection){j.put("fluxo_inicio","AUTOMATICO_APOS_AUTORIZACAO_IQ_OPTION");j.put("limite_sessao_ms",s.projectionLimitMs);j.put("limite_quadros",MAX_PROJECTION_ATTEMPTS);j.put("intervalo_minimo_captura_ms",PROJECTION_INTERVAL);j.put("etapa_inicializacao",s.projectionStartupPhase);j.put("categoria_erro_inicializacao",s.projectionStartupError);j.put("consentimento_sistema",s.projectionConsent);j.put("projecao_iniciada",s.projectionStarted);j.put("callback_dimensoes_recebido",s.projectionResize);j.put("callback_visibilidade_recebido",s.projectionVisibilitySeen);j.put("janela_visivel_alguma_vez",s.projectionVisible);j.put("janela_visivel_ultimo_callback",s.projectionVisibleNow);j.put("callbacks_dimensoes",s.resizeCallbacks);j.put("callbacks_visibilidade",s.visibilityCallbacks);j.put("verificacoes_projecao",s.projectionTicks);j.put("verificacoes_sem_dimensoes",s.waitingResizeTicks);j.put("verificacoes_sem_visibilidade",s.waitingVisibilityTicks);j.put("fim_projecao",s.projectionEnd);j.put("pacote_da_fonte_confirmado_pelo_token",false);j.put("nota_projecao","O usuário escolhe o aplicativo no diálogo do sistema; DT solicita apenas fonte APP, confere janela ativa, indicação de prática, recorte e dimensões antes e depois de pedir quadro. A API não autentica a conta nem confirma o pacote da fonte ao DT. Sem áudio, sem arquivo de imagem, sem fallback para tela inteira.");}
             if(s.projection){
                 JSONObject output=new JSONObject();
                 output.put("verificacoes_contexto_aprovado",s.gateAllowedTicks);

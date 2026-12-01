@@ -13,6 +13,22 @@ public final class SmartVisionTest {
         }
         return new ChartPixels.Result(240,140,9,9,18,true,"TEST",bodies);
     }
+    static ChartPixels.Result scroll(ChartPixels.Result base,boolean different){
+        List<ChartPixels.Body> bodies=new ArrayList<>();
+        for(int i=1;i<base.bodies.size();i++){
+            ChartPixels.Body x=base.bodies.get(i);
+            int dt=i%4==0?2:0;
+            // Simulate partial wick recognition and a horizontal sub-slot movement.
+            bodies.add(new ChartPixels.Body(different?3-x.color:x.color,x.left-3,x.right-3,
+                x.top-3,x.bottom+4,x.bodyTop+dt,x.bodyBottom+dt));
+        }
+        return new ChartPixels.Result(base.width,base.height,9,9,bodies.size(),true,"TEST",bodies);
+    }
+    static ChartPixels.Result repetitive(){
+        List<ChartPixels.Body> bodies=new ArrayList<>();
+        for(int i=0;i<18;i++)bodies.add(new ChartPixels.Body(2,8+10*i,12+10*i,25,45,30,40));
+        return new ChartPixels.Result(240,140,18,0,18,true,"TEST",bodies);
+    }
     public static void main(String[] args){
         ok(VisualContext.navigationId("buttonDeposit"));ok(VisualContext.navigationId("left_panel_deposit"));ok(!VisualContext.navigationId("depositForm"));ok(!VisualContext.navigationId("depositAmount"));ok(!VisualContext.navigationId("depositPayment"));
         ok(VisualContext.icon("android.widget.ImageView"));ok(!VisualContext.icon("android.widget.EditText"));ok(!VisualContext.icon("android.widget.LinearLayout"));
@@ -59,7 +75,14 @@ public final class SmartVisionTest {
         ChartPixels.Result image=ChartPixels.analyze(px,w,h);
         ok(image.pattern);ok(image.bodies.size()==18);ok(image.bodies.get(6).small);ok(ChartCalibration.fit(image).missing.length==0);
         ChartMotion.Result m=ChartMotion.compare(shapes(-1,false),shapes(-1,true));
-        ok(m.state.equals("SEMELHANCA_GEOMETRICA_CANDIDATA"));ok(m.shift==0);ok(m.matches==16);
+        ok(m.state.equals("SEMELHANCA_GEOMETRICA_CANDIDATA"));ok(m.shift==0);ok(m.matches==15);ok(m.common==15);ok(m.horizontalShift==0);ok(m.verticalShift==3);
+        ChartPixels.Result sequence=shapes(-1,false);
+        ChartMotion.Result moved=ChartMotion.compare(sequence,scroll(sequence,false));
+        ok(moved.state.equals("SEMELHANCA_GEOMETRICA_CANDIDATA"));
+        ok(moved.shift==-1);ok(moved.matches==14);ok(moved.common==14);
+        ok(moved.horizontalShift==-3);ok(moved.horizontalResidual==0);
+        ok(ChartMotion.compare(sequence,scroll(sequence,true)).matches==0);
+        ok(ChartMotion.compare(repetitive(),repetitive()).state.equals("ALINHAMENTO_AMBIGUO"));
         ok(ChartMotion.compare(null,base).matches==0);
         System.out.println(n+" smart vision checks passed");
     }

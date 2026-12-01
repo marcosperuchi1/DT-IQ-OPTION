@@ -28,6 +28,10 @@ public final class SmartVisionTest {
         ok(!VisualContext.headerNavigation("buttonDeposit","android.widget.Button","Deposit 100",null,1600,738,1365,20,1580,78));
         ok(!VisualContext.headerNavigation("buttonDeposit","android.widget.EditText","Deposit",null,1600,738,1365,20,1580,78));
         ok(!VisualContext.headerNavigation("buttonDeposit","android.widget.Button","Deposit",null,1600,738,1365,200,1580,250));
+        ok(VisualContext.navigationFailures(true,true,true,true).isEmpty());
+        ok(VisualContext.navigationFailures(true,false,true,true).contains("FORMATO_NAVEGACAO_NAO_RECONHECIDO"));
+        ok(VisualContext.navigationFailures(false,false,false,false).size()==4);
+        ok(VisualContext.navigationFailures(true,true,true,false).contains("FORA_DO_RECORTE_NAO_CONFIRMADO"));
         ok(VisualContext.allowProjectionNavigation(true,true,true,true,true,true,false,true,2,2));
         ok(!VisualContext.allowProjectionNavigation(true,true,true,true,true,true,false,true,2,1));
         ok(!VisualContext.allowProjectionNavigation(true,true,true,true,true,true,true,true,2,2));

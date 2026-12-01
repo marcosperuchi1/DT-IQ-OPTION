@@ -77,9 +77,10 @@ public final class ProjectionActivity extends Activity {
         Intent start=request;request=null;boolean authorized=pending;pending=false;
         if(!authorized||start==null||code!=RESULT_OK||data==null){status.setText("Compartilhamento cancelado ou não autorizado.");return;}
         String pkg=start.getStringExtra("pkg");Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
-        if(!State.connected||launch==null){status.setText("Janela ou serviço indisponível.");return;}
+        if(!State.connected||launch==null||State.active()){status.setText("Janela ou serviço indisponível, ou outra sessão ativa.");return;}
         approvedPackage=pkg;approvedLimit=start.getLongExtra("durationMs",0L);approvedAt=SystemClock.elapsedRealtime();
         try{
+            State.clear(); // Reset only the in-memory report, not the previous saved file.
             start.putExtra("resultCode",code).putExtra("permission",data);
             // Start the authorized service immediately; it remains bounded even if the system opens IQ Option itself.
             startForegroundService(start);
@@ -115,13 +116,13 @@ public final class ProjectionActivity extends Activity {
     private void launchFailed(String reason,RuntimeException e){
         launchAfterConsent=null;handoff.cancel();launchDispatched=false;
         State.stopIfActive(reason);stopService(new Intent(this,WindowProjectionService.class));
-        if(!LiveVision.sessions.isEmpty()){
-            // The service will persist its own report if a session exists.
-        }else try{IqVisualStore.saveLaunchFailure(this,approvedPackage,approvedLimit,reason,ProbeTiming.errorCategory(e));}catch(Exception ignored){}
+        if(LiveVision.current==null)try{IqVisualStore.saveLaunchFailure(this,approvedPackage,approvedLimit,reason,ProbeTiming.errorCategory(e));}catch(Exception ignored){}
         status.setText("Não foi possível iniciar: "+reason+". Volte ao menu e exporte o diagnóstico.");
     }
     @Override protected void onDestroy(){
+        boolean abandoned=launchAfterConsent!=null;
         launchAfterConsent=null;handoff.cancel();request=null;pending=false;
+        if(abandoned){State.stopIfActive("TRANSICAO_INTERROMPIDA");stopService(new Intent(this,WindowProjectionService.class));}
         // No automatic restart or token retention on destruction.
         if(launchDispatched&&!isChangingConfigurations()&&isFinishing()){
             State.stopIfActive("RETORNO_AO_DT");stopService(new Intent(this,WindowProjectionService.class));

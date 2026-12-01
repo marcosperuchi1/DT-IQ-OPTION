@@ -23,7 +23,8 @@ public final class WindowProjectionService extends Service {
     private boolean ending,visible,resizeSeen;
     private int contentW,contentH,density;
     private long pendingSince,begin,limitMs;
-    private String startupPhase="NAO_INICIADO",startupError="NENHUM";
+    private String startupPhase="NAO_INICIADO",startupError="NENHUM",requestedPackage="";
+    private boolean validatedRequest;
     private int pendingWindow=-1;
     private final Runnable pulse=new Runnable(){public void run(){tick();if(!ending)h.postDelayed(this,500);}};
     private final MediaProjection.Callback callback=new MediaProjection.Callback(){
@@ -63,10 +64,12 @@ public final class WindowProjectionService extends Service {
         if(!ProjectionChecks.validSessionLimit(limitMs)||Build.VERSION.SDK_INT<37||!Labels.allowed(pkg)||asset==null||Vision.value("ATIVO",asset).isEmpty()||mode==null||Vision.value("MODALIDADE",mode).isEmpty()||period<1||period>3600||crop==null||crop.length!=4||!ChartPixels.validCrop(crop[0],crop[1],crop[2],crop[3])||result!=Activity.RESULT_OK||token==null||!State.connected||crop[0]<8||crop[1]<14||crop[2]>80||crop[3]>85){
             end("PARAMETROS_OU_AUTORIZACAO_INVALIDOS");return START_NOT_STICKY;
         }
+        requestedPackage=pkg;validatedRequest=true;startupPhase="PREPARAR_NOTIFICACAO";
         try{
             NotificationManager nm=getSystemService(NotificationManager.class);
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,"DT - Compartilhamento de janela",NotificationManager.IMPORTANCE_LOW));
             if(!nm.areNotificationsEnabled()||nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)throw new IllegalStateException();
+            startupPhase="INICIAR_SERVICO_FOREGROUND";
             startForeground(NOTICE,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
             State.stopIfActive("Nova sessão de janela autorizada");State.clear();State.startProjection(pkg,mode,limitMs);
             LiveVision.beginProjection(asset,mode,period,crop[0],crop[1],crop[2],crop[3]);session=LiveVision.active();
@@ -163,6 +166,7 @@ public final class WindowProjectionService extends Service {
         MediaProjection p=projection;projection=null;
         if(p!=null){try{p.unregisterCallback(callback);}catch(RuntimeException ignored){}try{p.stop();}catch(RuntimeException ignored){}}
         if(session!=null&&LiveVision.current==session){try{IqVisualStore.save(this,State.report());}catch(Exception e){State.status+=" | relatório não persistido";}}
+        else if(validatedRequest&&session==null){try{IqVisualStore.saveLaunchFailure(this,requestedPackage,limitMs,reason,startupError);}catch(Exception ignored){State.status+=" | relatório não persistido";}}
         stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
     }
     @Override public void onDestroy(){end("SERVICO_ENCERRADO");super.onDestroy();}

@@ -29,6 +29,18 @@ public final class SmartVisionTest {
         for(int i=0;i<18;i++)bodies.add(new ChartPixels.Body(2,8+10*i,12+10*i,25,45,30,40));
         return new ChartPixels.Result(240,140,18,0,18,true,"TEST",bodies);
     }
+    static ChartPixels.Result affineFixture(double scale,int clipped,boolean reverse){
+        List<ChartPixels.Body> bodies=new ArrayList<>();
+        Random rnd=new Random(12371);
+        for(int i=0;i<28;i++){
+            int y=30+rnd.nextInt(200),len=12+rnd.nextInt(35),color=rnd.nextBoolean()?1:2;
+            int x=10+i*20;
+            int top=(int)Math.round(scale*y+10),bottom=(int)Math.round(scale*(y+len)+10);
+            if(i>=3&&i<3+clipped)bottom+=12;
+            bodies.add(new ChartPixels.Body(reverse?3-color:color,x-2,x+2,top-3,bottom+3,top,bottom));
+        }
+        return new ChartPixels.Result(640,340,14,14,28,true,"TEST",bodies);
+    }
     public static void main(String[] args){
         ok(VisualContext.navigationId("buttonDeposit"));ok(VisualContext.navigationId("left_panel_deposit"));ok(!VisualContext.navigationId("depositForm"));ok(!VisualContext.navigationId("depositAmount"));ok(!VisualContext.navigationId("depositPayment"));
         ok(VisualContext.icon("android.widget.ImageView"));ok(!VisualContext.icon("android.widget.EditText"));ok(!VisualContext.icon("android.widget.LinearLayout"));
@@ -83,6 +95,14 @@ public final class SmartVisionTest {
         ok(moved.horizontalShift==-3);ok(moved.horizontalResidual==0);
         ok(ChartMotion.compare(sequence,scroll(sequence,true)).matches==0);
         ok(ChartMotion.compare(repetitive(),repetitive()).state.equals("ALINHAMENTO_AMBIGUO"));
+        ChartPixels.Result affineBase=affineFixture(1,0,false);
+        ChartMotion.Result affine=ChartMotion.compare(affineBase,affineFixture(.92,0,false));
+        ok(affine.full());ok(affine.model.equals("AFIM_VERTICAL"));ok(Math.abs(affine.verticalScale-.92)<.02);
+        ChartMotion.Result partial=ChartMotion.compare(affineBase,affineFixture(1,6,false));
+        ok(partial.state.equals("CORRESPONDENCIA_PARCIAL_CANDIDATA"));
+        ok(!partial.full());ok(partial.endpointMatches>partial.matches);
+        ok(ChartMotion.compare(affineBase,affineFixture(1,13,false)).matches==0);
+        ok(ChartMotion.compare(affineBase,affineFixture(1,0,true)).matches==0);
         ok(ChartMotion.compare(null,base).matches==0);
         System.out.println(n+" smart vision checks passed");
     }

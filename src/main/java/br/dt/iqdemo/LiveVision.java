@@ -5,8 +5,8 @@ import java.util.*;
 import android.os.SystemClock;
 
 final class LiveVision {
-    static final int MAX_SESSIONS=8,MAX_ATTEMPTS=8,MAX_PROJECTION_ATTEMPTS=10;
-    static final long INTERVAL=5000L,PROJECTION_INTERVAL=20000L,PROJECTION_LIMIT_MS=180000L;
+    static final int MAX_SESSIONS=8,MAX_ATTEMPTS=8,MAX_PROJECTION_ATTEMPTS=19;
+    static final long INTERVAL=5000L,PROJECTION_INTERVAL=10000L,PROJECTION_LIMIT_MS=180000L;
     static final ArrayList<Session> sessions=new ArrayList<>();
     static Session current;
     static final class Session {
@@ -25,6 +25,7 @@ final class LiveVision {
         String projectionEnd="NAO_INICIADO",projectionStartupPhase="NAO_INICIADO",projectionStartupError="NENHUM";
         long projectionLimitMs=PROJECTION_LIMIT_MS;
         ChartPixels.Result previous;
+        int fullAlignments,partialAlignments,rejectedAlignments;
         final TreeMap<String,Integer> contextChecks=new TreeMap<>(),privacyChecks=new TreeMap<>(),chromeChecks=new TreeMap<>();
         void contextDiagnostics(int nodes,int safe,boolean chart,boolean directions,boolean bounds,boolean other){
             String[] flags={nodes==1?"UM_CONTROLE_DEPOSITO":nodes==2?"DOIS_CONTROLES_DEPOSITO":"NUMERO_CONTROLES_INCOMPATIVEL",nodes>0&&nodes<=2&&safe==nodes?"NAVEGACAO_CANDIDATA":"NAVEGACAO_NAO_CONFIRMADA",chart?"CONTROLE_GRAFICO_PRESENTE":"CONTROLE_GRAFICO_AUSENTE",directions?"DUAS_DIRECOES_PRESENTES":"DIRECOES_INCOMPLETAS",bounds?"CONTA_FORA_DA_REGIAO":"LIMITES_CONTA_INDEFINIDOS",other?"OUTRO_BLOQUEIO":"SEM_OUTRO_BLOQUEIO"};
@@ -77,7 +78,8 @@ final class LiveVision {
         int recovered=0;for(ChartPixels.Body b:r.bodies)if(b.small)recovered++;
         j.put("formas_pequenas_recuperadas_candidatas",recovered);
         ChartMotion.Result motion=ChartMotion.compare(s.previous,r);
-        JSONObject comparison=new JSONObject();comparison.put("estado",motion.state);comparison.put("formas_correspondentes",motion.matches);comparison.put("deslocamento_relativo_posicoes",motion.shift);comparison.put("residuo_px",motion.residual);comparison.put("formas_comuns_avaliadas",motion.common);comparison.put("deslocamento_horizontal_px_candidato",motion.matches>0?motion.horizontalShift:JSONObject.NULL);comparison.put("residuo_horizontal_px",motion.matches>0?motion.horizontalResidual:JSONObject.NULL);comparison.put("deslocamento_vertical_px_candidato",motion.matches>0?motion.verticalShift:JSONObject.NULL);comparison.put("nota","Similaridade de corpos com tolerancia de 3 px e deslocamento horizontal coerente; pavios preservados na amostra, nao usados como identidade. Nao confirma fechamento, horario ou preco.");comparison.put("fechamento_confirmado",false);j.put("comparacao_quadro_anterior",comparison);
+        if(s.previous!=null){if(motion.full())s.fullAlignments++;else if("CORRESPONDENCIA_PARCIAL_CANDIDATA".equals(motion.state))s.partialAlignments++;else s.rejectedAlignments++;}
+        JSONObject comparison=new JSONObject();comparison.put("estado",motion.state);comparison.put("formas_correspondentes",motion.matches);comparison.put("deslocamento_relativo_posicoes",motion.shift);comparison.put("residuo_px",motion.residual);comparison.put("formas_comuns_avaliadas",motion.common);comparison.put("deslocamento_horizontal_px_candidato",motion.matches>0?motion.horizontalShift:JSONObject.NULL);comparison.put("residuo_horizontal_px",motion.matches>0?motion.horizontalResidual:JSONObject.NULL);comparison.put("deslocamento_vertical_px_candidato",motion.matches>0?motion.verticalShift:JSONObject.NULL);comparison.put("modelo_alinhamento",motion.matches>0?motion.model:JSONObject.NULL);comparison.put("fator_escala_vertical_candidato",motion.matches>0?motion.verticalScale:JSONObject.NULL);comparison.put("formas_com_ao_menos_uma_extremidade_compativel",motion.endpointMatches);comparison.put("alinhamento_completo_candidato",motion.full());comparison.put("nota","Translacao estrita ou modelo afim vertical limitado. Correspondencia parcial exige pelo menos 90% com uma extremidade e 60% com ambas, e nao equivale a alinhamento completo. Pavios preservados. Nao confirma fechamento, horario ou preco.");comparison.put("fechamento_confirmado",false);j.put("comparacao_quadro_anterior",comparison);
         s.previous=r.pattern?r:null;
         if(r.pattern){
             s.accepted++;
@@ -109,6 +111,7 @@ final class LiveVision {
             j.put("declaracao_verificada",false);j.put("regiao_percentual_ltrb",new JSONArray(new int[]{s.left,s.top,s.right,s.bottom}));
             j.put("solicitacoes_captura",s.attempts);j.put("quadros_analisados",s.received);j.put("quadros_com_padrao_candidato",s.accepted);
             j.put("quadros_descartados",s.discarded);j.put("bloqueios_pre_captura",s.blocked);j.put("erros_android",s.errors);j.put("janelas_protegidas",s.secureErrors);j.put("ultimo_estado",s.last);
+            JSONObject tracking=new JSONObject();tracking.put("completos_candidatos",s.fullAlignments);tracking.put("parciais_candidatos",s.partialAlignments);tracking.put("rejeitados",s.rejectedAlignments);tracking.put("nota","Contagem descritiva de comparacoes consecutivas validas; nao confirma candles fechados.");j.put("resumo_alinhamento",tracking);
             j.put("bloqueios_por_motivo",new JSONObject(s.blockReasons));
             j.put("categorias_recursos_em_quadros_bloqueados",new JSONObject(s.resourceCategories));
             j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: até dois controles de depósito estáticos reconhecidos e até dois seletores de conta fechados validados, fora da região, sem outros campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");

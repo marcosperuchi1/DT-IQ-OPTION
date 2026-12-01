@@ -21,7 +21,7 @@ public final class ObserveService extends AccessibilityService {
     private static String str(CharSequence s){return s==null?"":s.toString();}
     private static final class Frame {
         int visited,visible,sensitive,demo,real,conflict,unknown;
-        boolean password,truncated,otherReal,assetMenu,privateSurface;
+        boolean password,truncated,otherReal,assetMenu,privateSurface,editableVisible,privateResource;
         final LinkedHashMap<String,JSONObject> inventory=new LinkedHashMap<>();
         final LinkedHashMap<String,JSONObject> candidates=new LinkedHashMap<>();
         final LinkedHashMap<String,JSONObject> values=new LinkedHashMap<>();
@@ -33,8 +33,11 @@ public final class ObserveService extends AccessibilityService {
             root=getRootInActiveWindow();
             if(root==null||!State.target.equals(str(root.getPackageName()))||!Labels.allowed(str(root.getPackageName()))){State.missing++;LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,"JANELA_ALVO_AUSENTE");return;}
             Frame f=new Frame();walk(root,0,f);
-            if(f.password){State.privateScreens++;State.ignoredSensitive+=f.sensitive;State.stop("Tela sensível: observação interrompida");return;}
+            if(f.password){LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,"CAMPO_SENHA");State.privateScreens++;State.ignoredSensitive+=f.sensitive;State.stop("Tela sensível: observação interrompida");return;}
             String account=Vision.combineAccount(f.demo,f.real,f.conflict,f.unknown,f.otherReal);
+            if(Vision.REAL.equals(account)||Vision.CONFLICT.equals(account)){
+                LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,Vision.REAL.equals(account)?"INDICIO_REAL":"INDICIOS_CONFLITANTES");
+            }
             State.frame(account,f.visible,f.sensitive,f.truncated,f.inventory,f.candidates,f.values,f.assetMenu);
             maybeCapture(root,f,account);
         }catch(RuntimeException|JSONException e){State.stop("Leitura interrompida por erro de compatibilidade");}
@@ -44,7 +47,7 @@ public final class ObserveService extends AccessibilityService {
         boolean target=root!=null&&root.getWindowId()==windowId&&windowId>=0&&root.isVisibleToUser()&&State.target.equals(str(root.getPackageName()))&&Labels.allowed(State.target);
         if(!target)return "JANELA_ALVO_AUSENTE";
         if(!Vision.DEMO.equals(account))return "PRATICA_NAO_IDENTIFICADA";
-        if(f.password||f.privateSurface||f.otherReal)return "TELA_SENSIVEL_OU_EDITAVEL";
+        if(f.password||f.privateSurface||f.otherReal){String why=ChartPixels.sensitiveBlock(f.password,f.editableVisible,f.privateResource,f.otherReal);return why.isEmpty()?"TELA_SENSIVEL_OU_EDITAVEL":why;}
         if(f.truncated)return "ARVORE_INCOMPLETA";
         if(f.assetMenu)return "LISTA_ATIVOS_ABERTA";
         Set<String> assets=new HashSet<>(),modes=new HashSet<>(),visibleAssets=new HashSet<>(),visibleModes=new HashSet<>();
@@ -131,12 +134,12 @@ public final class ObserveService extends AccessibilityService {
         f.visited++;
         if(!State.target.equals(str(n.getPackageName())))return;
         if(n.isPassword()){f.sensitive++;f.password=true;return;}
-        if(n.isEditable()){f.sensitive++;if(n.isVisibleToUser())f.privateSurface=true;return;}
+        if(n.isEditable()){f.sensitive++;if(n.isVisibleToUser()){f.privateSurface=true;f.editableVisible=true;}return;}
         if(n.isVisibleToUser()){
             f.visible++;
             String id=Labels.safeId(n.getViewIdResourceName(),State.target);
             String role=Vision.role(id,State.target);
-            if(!id.isEmpty()&&id.substring(id.indexOf(":id/")+4).toLowerCase(Locale.ROOT).matches(".*(?:login|signin|password|passwd|credential|token|email|profile|wallet|withdraw|deposit|payment|verification|kyc|personal|document|phone|otp).*"))f.privateSurface=true;
+            if(!id.isEmpty()&&id.substring(id.indexOf(":id/")+4).toLowerCase(Locale.ROOT).matches(".*(?:login|signin|password|passwd|credential|token|email|profile|wallet|withdraw|deposit|payment|verification|kyc|personal|document|phone|otp).*")){f.privateSurface=true;f.privateResource=true;}
             if("LISTA_ATIVOS".equals(role))f.assetMenu=true;
             String kind=Vision.classKind(n.getClassName());
             if(!Vision.OMIT.equals(role)){

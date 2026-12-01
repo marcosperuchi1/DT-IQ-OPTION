@@ -31,6 +31,15 @@ public final class ChartPixelsTest {
         ok(!ChartPixels.allow(false,true,false,false,false,false));ok(!ChartPixels.allow(true,false,false,false,false,false));
         ok(!ChartPixels.allow(true,true,true,false,false,false));ok(!ChartPixels.allow(true,true,false,true,false,false));
         ok(!ChartPixels.allow(true,true,false,false,true,false));ok(!ChartPixels.allow(true,true,false,false,false,true));
+        ok(ChartPixels.validImportedCrop(3,25,63,85));ok(ChartPixels.validImportedCrop(0,0,100,100));
+        ok(!ChartPixels.validImportedCrop(-1,0,100,100));ok(!ChartPixels.validImportedCrop(0,0,101,100));
+        ok(!ChartPixels.validImportedCrop(20,20,25,100));ok(!ChartPixels.validImportedCrop(20,50,90,55));
+        ok(ChartPixels.sensitiveBlock(false,true,false,false).equals("EDITAVEL_VISIVEL"));
+        ok(ChartPixels.sensitiveBlock(false,false,true,false).equals("RECURSO_SENSIVEL_VISIVEL"));
+        ok(ChartPixels.sensitiveBlock(false,true,true,false).equals("EDITAVEL_E_RECURSO_SENSIVEL"));
+        ok(ChartPixels.sensitiveBlock(true,false,false,false).equals("CAMPO_SENHA"));
+        ok(ChartPixels.sensitiveBlock(false,false,false,true).equals("INDICIO_REAL"));
+        ok(ChartPixels.sensitiveBlock(false,false,false,false).isEmpty());
         System.out.println(n+" visual geometry checks passed");
     }
 }

@@ -30,8 +30,9 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(52),dp(22),dp(34));box.setBackgroundColor(Color.rgb(245,248,249));scroll.addView(box);
         box.addView(text("DT DEMO / ANDROID",12,teal,true));
         box.addView(text("Market Vision",27,ink,true));
-        box.addView(text("Versão 0.8 • somente leitura • nenhuma ordem",14,muted,false));
-        button(box,"Leitura visual IQ Option - 45 s",true,v->startVisual());
+        box.addView(text("Versão 0.8.1 • somente leitura • nenhuma ordem",14,muted,false));
+        button(box,"Analisar print do gráfico - laboratório visual",true,v->{State.stopIfActive("Observação encerrada antes da análise de imagem");startActivity(new Intent(this,ChartImageActivity.class));});
+        button(box,"Leitura visual IQ Option - 45 s",false,v->startVisual());
         button(box,"Compartilhar relatório visual",false,v->share());
         button(box,"Resumo das sessões visuais",false,v->visualSummary());
         button(box,"Histórico FXCM - 3 ativos e teste",true,v->{State.stopIfActive("Observação encerrada antes do scanner");Intent i=new Intent(this,ScannerActivity.class);i.putExtra("load_fxcm",true);startActivity(i);});
@@ -78,7 +79,7 @@ public final class MainActivity extends Activity {
         StringBuilder b=new StringBuilder();
         for(LiveVision.Session s:LiveVision.sessions)b.append(s.mode).append(" | ").append(s.asset).append(" | ").append(s.interval).append(" s declarados\n")
             .append("Solicitações: ").append(s.attempts).append(" | analisadas: ").append(s.received).append(" | padrões: ").append(s.accepted)
-            .append(" | bloqueios: ").append(s.blocked).append("\n").append(s.last).append("\n\n");
+            .append(" | bloqueios: ").append(s.blocked).append("\n").append(s.last).append("\n").append(s.blockReasons).append("\n\n");
         if(b.length()==0)b.append("Nenhuma sessão visual nesta execução do DT.");
         new AlertDialog.Builder(this).setTitle("Sessões visuais (não verificadas)").setMessage(b.toString())
             .setPositiveButton("Fechar",null).setNeutralButton("Apagar sessões",(d,w)->new AlertDialog.Builder(this).setTitle("Apagar sessões visuais?").setMessage("Os relatórios compartilhados anteriormente não serão apagados.").setNegativeButton("Cancelar",null).setPositiveButton("Apagar",(a,z)->{LiveVision.clear();refresh();}).show()).show();

@@ -13,6 +13,7 @@ final class LiveVision {
         final long began;final String asset,mode;final int interval,left,top,right,bottom;
         final String started=Instant.now().toString();
         final JSONArray samples=new JSONArray();
+        final TreeMap<String,Integer> blockReasons=new TreeMap<>();
         int attempts,received,accepted,discarded,blocked,secureErrors,errors;
         long lastAttempt=-1;
         String last="AGUARDANDO_JANELA";
@@ -34,7 +35,7 @@ final class LiveVision {
         return s==active()&&s.attempts<MAX_ATTEMPTS&&(s.lastAttempt<0||SystemClock.elapsedRealtime()-s.lastAttempt>=INTERVAL);
     }
     static void attempted(Session s){s.attempts++;s.lastAttempt=SystemClock.elapsedRealtime();s.last="CAPTURA_SOLICITADA";}
-    static void blocked(Session s,String reason){s.blocked++;s.last=reason;}
+    static void blocked(Session s,String reason){s.blocked++;s.last=reason;s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
     static void discarded(Session s,String reason){s.discarded++;s.last=reason;}
     static void failure(Session s,int error){
         s.errors++;if(error==6)s.secureErrors++;
@@ -81,6 +82,7 @@ final class LiveVision {
             j.put("declaracao_verificada",false);j.put("regiao_percentual_ltrb",new JSONArray(new int[]{s.left,s.top,s.right,s.bottom}));
             j.put("solicitacoes_captura",s.attempts);j.put("quadros_analisados",s.received);j.put("quadros_com_padrao_candidato",s.accepted);
             j.put("quadros_descartados",s.discarded);j.put("bloqueios_pre_captura",s.blocked);j.put("erros_android",s.errors);j.put("janelas_protegidas",s.secureErrors);j.put("ultimo_estado",s.last);
+            j.put("bloqueios_por_motivo",new JSONObject(s.blockReasons));
             j.put("amostras",s.samples);a.put(j);
         }
         result.put("sessoes",a);return result;

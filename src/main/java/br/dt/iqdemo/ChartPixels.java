@@ -19,6 +19,18 @@ final class ChartPixels {
         // Keep outside edges out; require an explicit inner rectangle.
         return l>=1&&t>=10&&r<=95&&b<=85&&r-l>=25&&b-t>=20;
     }
+    static boolean validImportedCrop(int l,int t,int r,int b){
+        // User-selected local image, not a live window. No access to other applications.
+        return l>=0&&t>=0&&r<=100&&b<=100&&r-l>=10&&b-t>=10;
+    }
+    static String sensitiveBlock(boolean password,boolean editable,boolean resource,boolean otherReal){
+        if(password)return "CAMPO_SENHA";
+        if(otherReal)return "INDICIO_REAL";
+        if(editable&&resource)return "EDITAVEL_E_RECURSO_SENSIVEL";
+        if(editable)return "EDITAVEL_VISIVEL";
+        if(resource)return "RECURSO_SENSIVEL_VISIVEL";
+        return "";
+    }
     static int color(int pixel){
         int a=(pixel>>>24)&255,r=(pixel>>>16)&255,g=(pixel>>>8)&255,b=pixel&255;
         if(a<240)return 0;

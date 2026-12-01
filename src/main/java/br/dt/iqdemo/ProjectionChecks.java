@@ -5,6 +5,15 @@ import java.util.*;
 // Pure validation and bounded RGBA sampling. No storage, network or input actions.
 final class ProjectionChecks {
     static final int APP_SOURCE=8, MAX_PIXELS=12000000;
+    static final long TECHNICAL_LIMIT_MS=4000L;
+    enum OutputStep { BLOCKED, CONNECT_TECHNICAL, WAIT_TECHNICAL, READY, TIMEOUT, SIZE_MISMATCH }
+    // No surface, including the technical sink, is allowed in a blocked context.
+    static OutputStep outputStep(boolean contextOk,boolean resized,boolean visible,boolean sizeMatches,boolean technicalAttached,long elapsed){
+        if(!contextOk)return OutputStep.BLOCKED;
+        if(resized&&visible)return sizeMatches?OutputStep.READY:OutputStep.SIZE_MISMATCH;
+        if(!technicalAttached)return OutputStep.CONNECT_TECHNICAL;
+        return elapsed>=TECHNICAL_LIMIT_MS?OutputStep.TIMEOUT:OutputStep.WAIT_TECHNICAL;
+    }
     static long sessionLimitForIndex(int index){return index==0?15000L:index==1?45000L:index==2?180000L:0L;}
     static boolean validSessionLimit(long ms){return ms==15000L||ms==45000L||ms==180000L;}
     static boolean appOnly(int api,int sources){return api>=37&&sources==APP_SOURCE;}

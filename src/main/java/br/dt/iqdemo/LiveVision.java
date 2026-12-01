@@ -18,6 +18,10 @@ final class LiveVision {
         final boolean contextConsent;
         boolean projection,projectionConsent,projectionStarted,projectionResize,projectionVisible,projectionVisibilitySeen,projectionVisibleNow;
         int resizeCallbacks,visibilityCallbacks,projectionTicks,waitingResizeTicks,waitingVisibilityTicks;
+        int gateAllowedTicks,technicalStarts,technicalBufferSignals,displayPaused,displayResumed,displayStopped;
+        boolean technicalAttached;
+        long firstGateAllowedMs=-1,technicalDurationMs;
+        String technicalEnd="NAO_INICIADA",technicalError="NENHUM";
         String projectionEnd="NAO_INICIADO",projectionStartupPhase="NAO_INICIADO",projectionStartupError="NENHUM";
         long projectionLimitMs=PROJECTION_LIMIT_MS;
         ChartPixels.Result previous;
@@ -110,6 +114,23 @@ final class LiveVision {
             j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: até dois controles de navegação estática reconhecidos, fora da região, sem outros campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");
             j.put("metodo",s.projection?"MEDIA_PROJECTION_APP_ONLY_API37":"SCREENSHOT_OF_WINDOW_API34");
             if(s.projection){j.put("fluxo_inicio","AUTOMATICO_APOS_AUTORIZACAO_IQ_OPTION");j.put("limite_sessao_ms",s.projectionLimitMs);j.put("etapa_inicializacao",s.projectionStartupPhase);j.put("categoria_erro_inicializacao",s.projectionStartupError);j.put("consentimento_sistema",s.projectionConsent);j.put("projecao_iniciada",s.projectionStarted);j.put("callback_dimensoes_recebido",s.projectionResize);j.put("callback_visibilidade_recebido",s.projectionVisibilitySeen);j.put("janela_visivel_alguma_vez",s.projectionVisible);j.put("janela_visivel_ultimo_callback",s.projectionVisibleNow);j.put("callbacks_dimensoes",s.resizeCallbacks);j.put("callbacks_visibilidade",s.visibilityCallbacks);j.put("verificacoes_projecao",s.projectionTicks);j.put("verificacoes_sem_dimensoes",s.waitingResizeTicks);j.put("verificacoes_sem_visibilidade",s.waitingVisibilityTicks);j.put("fim_projecao",s.projectionEnd);j.put("pacote_da_fonte_confirmado_pelo_token",false);j.put("nota_projecao","O usuário escolhe o aplicativo no diálogo do sistema; DT solicita apenas fonte APP, confere janela ativa, indicação de prática, recorte e dimensões antes e depois de pedir quadro. A API não autentica a conta nem confirma o pacote da fonte ao DT. Sem áudio, sem arquivo de imagem, sem fallback para tela inteira.");}
+            if(s.projection){
+                JSONObject output=new JSONObject();
+                output.put("verificacoes_contexto_aprovado",s.gateAllowedTicks);
+                output.put("primeira_aprovacao_contexto_ms",s.firstGateAllowedMs<0?JSONObject.NULL:s.firstGateAllowedMs);
+                output.put("tentativas_superficie_tecnica",s.technicalStarts);
+                output.put("superficie_tecnica_conectada",s.technicalAttached);
+                output.put("duracao_superficie_tecnica_ms",s.technicalDurationMs);
+                output.put("avisos_buffer_tecnico",s.technicalBufferSignals);
+                output.put("fim_superficie_tecnica",s.technicalEnd);
+                output.put("categoria_erro_superficie_tecnica",s.technicalError);
+                output.put("display_pausas",s.displayPaused);
+                output.put("display_retomadas",s.displayResumed);
+                output.put("display_encerramentos",s.displayStopped);
+                output.put("pixels_lidos_superficie_tecnica",0);
+                output.put("nota","Superficie tecnica sem consumo de buffers, apenas apos todas as validacoes estruturais. ImageReader exige ainda dimensoes e visibilidade confirmadas. Nenhuma regra de privacidade foi removida.");
+                j.put("inicializacao_superficie",output);
+            }
             j.put("consentimento_contextual",s.contextConsent);j.put("solicitacoes_contextuais",s.contextRequests);j.put("diagnostico_contexto",new JSONObject(s.contextChecks));
             j.put("detalhes_privacidade_por_categoria",new JSONObject(s.privacyChecks));j.put("amostras",s.samples);a.put(j);
         }

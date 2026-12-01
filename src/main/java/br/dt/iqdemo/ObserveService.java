@@ -227,7 +227,16 @@ public final class ObserveService extends AccessibilityService {
                 }else if(Vision.OMIT.equals(role)){
                     f.privateOther=true;
                     f.privacyDetails.add("RECURSO_OMITIDO_NAO_CLASSIFICADO");f.probeBlock("RECURSO_OMITIDO_NAO_CLASSIFICADO");
-                    if(State.chartProbe!=null)f.probeBlock(ChartClickProbe.omissionFamily(id));
+                    // Fixed category only; never record omitted resource names, text or coordinates.
+                    String family=ChartClickProbe.omissionFamily(id);
+                    f.privacyDetails.add(family);
+                    LiveVision.Session visual=LiveVision.active();
+                    if(visual!=null&&visual.projection){
+                        android.graphics.Rect bounds=new android.graphics.Rect();n.getBoundsInScreen(bounds);
+                        android.graphics.Rect w=f.rootBounds;
+                        f.privacyDetails.add(VisualContext.outsideCrop(w.left,w.top,w.right,w.bottom,bounds.left,bounds.top,bounds.right,bounds.bottom,visual.left,visual.top,visual.right,visual.bottom)?"RECURSO_OMITIDO_FORA_RECORTE":"RECURSO_OMITIDO_POSICAO_NAO_VALIDADA");
+                    }
+                    if(State.chartProbe!=null)f.probeBlock(family);
                 }
             }
             if("LISTA_ATIVOS".equals(role))f.assetMenu=true;

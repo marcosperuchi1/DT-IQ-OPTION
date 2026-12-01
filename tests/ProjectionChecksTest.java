@@ -5,6 +5,15 @@ public final class ProjectionChecksTest{
     static int n;static void ok(boolean b){n++;if(!b)throw new AssertionError("Projection check "+n);}
     static void bad(Runnable r){n++;try{r.run();throw new AssertionError("Expected rejection");}catch(IllegalArgumentException expected){}}
     public static void main(String[] args){
+        ok(ProjectionChecks.outputStep(false,false,false,false,false,0)==ProjectionChecks.OutputStep.BLOCKED);
+        ok(ProjectionChecks.outputStep(false,true,true,true,true,0)==ProjectionChecks.OutputStep.BLOCKED);
+        ok(ProjectionChecks.outputStep(true,false,false,false,false,0)==ProjectionChecks.OutputStep.CONNECT_TECHNICAL);
+        ok(ProjectionChecks.outputStep(true,true,false,true,true,3999)==ProjectionChecks.OutputStep.WAIT_TECHNICAL);
+        ok(ProjectionChecks.outputStep(true,false,true,false,true,4000)==ProjectionChecks.OutputStep.TIMEOUT);
+        ok(ProjectionChecks.outputStep(true,true,true,false,true,200)==ProjectionChecks.OutputStep.SIZE_MISMATCH);
+        ok(ProjectionChecks.outputStep(true,true,true,true,true,200)==ProjectionChecks.OutputStep.READY);
+        ok(ProjectionChecks.outputStep(true,true,true,true,false,0)==ProjectionChecks.OutputStep.READY);
+        ok(ProjectionChecks.TECHNICAL_LIMIT_MS==4000L);
         ok(ProjectionChecks.sessionLimitForIndex(0)==15000L);ok(ProjectionChecks.sessionLimitForIndex(1)==45000L);ok(ProjectionChecks.sessionLimitForIndex(2)==180000L);
         ok(ProjectionChecks.validSessionLimit(15000L));ok(ProjectionChecks.validSessionLimit(45000L));ok(ProjectionChecks.validSessionLimit(180000L));
         ok(!ProjectionChecks.validSessionLimit(0L));ok(!ProjectionChecks.validSessionLimit(180001L));ok(!ProjectionChecks.validSessionLimit(ProjectionChecks.sessionLimitForIndex(-1)));

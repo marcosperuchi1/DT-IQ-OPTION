@@ -11,57 +11,115 @@ import org.json.*;
 
 public final class RecentM1Activity extends Activity{
     private final Handler h=new Handler(Looper.getMainLooper());
-    private Spinner symbol,duration;
-    private Button start,cancel,share;
+    private Spinner symbol;
+    private Button start,cancel,share,history,details;
     private TextView status,summary;
     private ProgressBar progress;
     private Thread worker;
     private int generation;
     private String report="";
+    private M1Store current;
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private TextView text(LinearLayout p,String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setPadding(0,dp(7),0,dp(7));p.addView(v);return v;}
     private Spinner spinner(LinearLayout p,String[] items){Spinner v=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,items);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);v.setAdapter(a);p.addView(v);return v;}
     private Button button(LinearLayout p,String s,View.OnClickListener listener){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setMinHeight(dp(48));b.setOnClickListener(listener);p.addView(b);return b;}
     @Override public void onCreate(Bundle saved){
-        super.onCreate(saved);State.stopIfActive("Pesquisa pública M1");stopService(new Intent(this,WindowProjectionService.class));
+        super.onCreate(saved);
         ScrollView sc=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(20),dp(48),dp(20),dp(28));sc.addView(p);
-        text(p,"DT 0.9.5 • Pesquisa M1 recente",24);
-        text(p,"Dados públicos Binance Spot, apenas para simulação direcional local. Nenhuma conta conectada, nenhuma API de ordens, nenhum clique externo. Não representa preços da IQ Option, Forex ou negociação Spot real.",16);
-        text(p,"Ativo público (cotação em USDT)",14);symbol=spinner(p,RecentM1.SYMBOLS);
-        text(p,"Duração de cada sessão histórica",14);duration=spinner(p,new String[]{"5 minutos","10 minutos","15 minutos"});
-        text(p,"600 candles M1 encerrados; 360 de aquecimento, 240 avaliados em blocos consecutivos sem sobreposição. O lote roda de forma acelerada, não ao vivo. Oito regras fixas, G0 e estudos hipotéticos G1/G2. Cada carteira e sessão começa com US$ 10.000 virtuais. Não somar saldos; resultado médio por sessão, somas de resultados e drawdown máximo por sessão. Payout e custo hipotéticos, sem spread ou execução observada. Não há aprendizado automático ou promoção de estratégias.",15);
-        start=button(p,"Baixar candles recentes e testar",v->confirm());
+        text(p,"DT 0.9.6",28);text(p,"Pesquisa M1 • carteira virtual",18);
+        text(p,"Simulação histórica local. Sem conexão à corretora, cliques externos ou ordens. Fonte: candles públicos Binance Spot.",14);
+        text(p,"Ativo da pesquisa",14);symbol=spinner(p,RecentM1.SYMBOLS);
+        text(p,"Sessões de 5 minutos • 240 candles avaliados por lote • 8 estratégias fixas",14);
+        start=button(p,"Pesquisar candles recentes",v->confirm());
         cancel=button(p,"Cancelar pesquisa",v->cancel("Pesquisa cancelada"));cancel.setEnabled(false);
         progress=new ProgressBar(this);p.addView(progress);progress.setVisibility(View.GONE);
-        status=text(p,"Pronto. A internet só será utilizada após sua confirmação.",16);
-        summary=text(p,"Nenhum resultado nesta tela.",15);
-        share=button(p,"Compartilhar relatório JSON completo",v->share());share.setEnabled(false);
-        text(p,"Fonte documentada: data-api.binance.vision (GET /time e /klines). Uma janela por pedido; sem retentativas, sem alternância de domínio, sem credenciais. A amostra pode se sobrepor a testes anteriores. Exporte os resultados antes de sair; não há histórico automático neste módulo.",14);
+        status=text(p,"Pronto.",15);
+        share=button(p,"Exportar último relatório JSON",v->share());
+        history=button(p,"Histórico de pesquisas",v->showHistory());
+        details=button(p,"Comparar G0 / G1 / G2 (simulação)",v->showDetails());
+        text(p,"Carteiras G0 • saldo persistente",20);
+        summary=text(p,"Carregando histórico...",15);
+        text(p,"Cada estratégia e modelo começa com US$ 10.000 fictícios. Limite acumulado de perda e drawdown de US$ 200 por carteira. Candles repetidos não alteram o saldo. Payout e custo são hipóteses. Não somar carteiras, nem interpretar como rendimento real.",14);
         setContentView(sc);
+        symbol.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){if(worker==null)loadSelected();}
+            public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
+        loadSelected();
+    }
+    private String selected(){return RecentM1.SYMBOLS[symbol.getSelectedItemPosition()];}
+    private void loadSelected(){
+        current=null;report="";
+        try{
+            current=new M1Store(this,selected());report=current.report;
+            summary.setText(overview(current,false));status.setText(current.ledger.batches==0?"Pronto para primeira pesquisa deste ativo.":"Histórico local restaurado.");
+        }catch(Exception e){summary.setText("Histórico indisponível. Nenhum saldo foi reiniciado.");status.setText("Falha ao carregar histórico; pesquisa bloqueada para preservar os dados.");}
+        setBusy(false);
+    }
+    private static String overview(M1Store data,boolean all){
+        M1Ledger l=data.ledger;StringBuilder b=new StringBuilder();
+        b.append(l.symbol).append(" | ").append(l.batches).append(" lotes | ").append(l.minutes).append(" candles únicos\n");
+        if(l.next>0)b.append("Último fim UTC: ").append(Instant.ofEpochMilli(l.next)).append("\n");
+        b.append("Minutos sem cobertura: ").append(l.gaps).append("\n");
+        for(int s=0;s<8;s++){
+            b.append("\n").append(ShortDemo.NAMES[s]).append("\n");
+            for(int g=0;g<(all?3:1);g++){
+                DemoJournal.Study w=l.books[s][g].book;
+                b.append("G").append(g).append(" ").append(usd(w.balance)).append(" | resultado ").append(usd(w.balance-DemoJournal.INITIAL))
+                .append("\n").append(w.processed).append(" ops | ").append(w.win).append("V/").append(w.loss).append("D/").append(w.tie).append("E")
+                .append(" | DD ").append(usd(w.drawdown)).append(w.stopped?" | LIMITE ATINGIDO":"").append("\n");
+            }
+        }return b.toString();
+    }
+    private void dialog(String title,String body){
+        ScrollView sc=new ScrollView(this);TextView t=new TextView(this);t.setText(body);t.setTextSize(15);t.setPadding(dp(20),dp(12),dp(20),dp(12));sc.addView(t);
+        new AlertDialog.Builder(this).setTitle(title).setView(sc).setPositiveButton("Fechar",null).show();
+    }
+    private void showDetails(){if(current!=null)dialog("Comparação virtual acumulada",overview(current,true)+"\nG1/G2 são cenários contrafactuais: não aumentam a probabilidade de acerto. Nenhuma execução na corretora.");}
+    private void showHistory(){
+        if(current==null)return;StringBuilder b=new StringBuilder("Últimos 100 lotes resumidos por ativo. O relatório mais recente contém os detalhes.\n");
+        for(int i=current.history.length()-1;i>=0;i--){
+            JSONObject j=current.history.optJSONObject(i);if(j==null)continue;
+            b.append("\n").append(j.optString("inicio_utc")).append(" até ").append(j.optString("fim_exclusivo_utc"))
+                .append("\nNovos: ").append(j.optInt("candles_novos")).append(" | repetidos: ").append(j.optInt("candles_duplicados_ignorados"))
+                .append(" | lacuna: ").append(j.optLong("minutos_sem_cobertura")).append(" min\n");
+        }
+        if(current.history.length()==0)b.append("\nNenhuma pesquisa registrada.");
+        dialog("Histórico de "+selected(),b.toString());
     }
     private void confirm(){
-        if(worker!=null)return;
-        final String s=RecentM1.SYMBOLS[symbol.getSelectedItemPosition()];final int m=new int[]{5,10,15}[duration.getSelectedItemPosition()];
+        if(worker!=null||current==null)return;
+        final String s=selected();final int m=5;
         new AlertDialog.Builder(this).setTitle("Consultar dados públicos?")
             .setMessage("O DT fará duas consultas HTTPS ao domínio público data-api.binance.vision: horário da fonte e 600 candles M1 de "+s+". A fonte recebe a conexão de rede e o símbolo, mas não recebe saldo, histórico, credenciais ou dados da IQ Option. As operações serão apenas simulações locais.")
             .setNegativeButton("Cancelar",null).setPositiveButton("Baixar e pesquisar",(d,w)->runStudy(s,m)).show();
     }
     private void setBusy(boolean busy){
-        start.setEnabled(!busy);symbol.setEnabled(!busy);duration.setEnabled(!busy);cancel.setEnabled(busy);share.setEnabled(!busy&&!report.isEmpty());progress.setVisibility(busy?View.VISIBLE:View.GONE);
+        start.setEnabled(!busy&&current!=null);symbol.setEnabled(!busy);cancel.setEnabled(busy);
+        share.setEnabled(!busy&&!report.isEmpty());history.setEnabled(!busy&&current!=null);details.setEnabled(!busy&&current!=null);
+        progress.setVisibility(busy?View.VISIBLE:View.GONE);
     }
     private void runStudy(String s,int minutes){
-        if(worker!=null)return;final int ticket=++generation;report="";summary.setText("Nenhum resultado para esta nova amostra.");setBusy(true);
-        status.setText("Obtendo horário e candles encerrados de "+s+"...");
+        if(worker!=null||current==null)return;final int ticket=++generation;setBusy(true);
+        status.setText("Obtendo candles encerrados de "+s+"...");
         worker=new Thread(()->{
             try{
                 RecentM1.Snapshot data=RecentM1Public.fetch(s);
-                h.post(()->{if(generation==ticket&&worker!=null)status.setText("Amostra validada. Simulando blocos M1...");});
+                h.post(()->{if(generation==ticket&&worker!=null)status.setText("Amostra validada. Simulando M1...");});
                 RecentM1.Result r=new RecentM1.Result(data,minutes);
-                String json=json(r).toString(2);String display=format(r);
-                h.post(()->{if(generation!=ticket||worker==null)return;worker=null;report=json;setBusy(false);summary.setText(display);status.setText("Pesquisa concluída. Operações na corretora: 0.");});
+                M1Store staged=new M1Store(this,s);
+                M1Ledger.Change change=staged.ledger.append(r);
+                JSONObject full=change.count>0?json(r):null;
+                h.post(()->{
+                    if(generation!=ticket||worker==null)return;worker=null;
+                    try{
+                        if(change.count>0)staged.record(r,change,full);
+                        current=staged;report=staged.report;summary.setText(overview(staged,false));setBusy(false);
+                        status.setText(change.count==0?"Sem candles novos. Saldo preservado.":("Pesquisa salva: "+change.count+" candles novos; "+change.skipped+" repetidos ignorados. Nenhuma ordem."));
+                    }catch(Exception e){loadSelected();status.setText("Falha ao salvar; verifique o histórico antes de repetir.");}
+                });
             }catch(Exception e){
-                String msg=e instanceof java.io.IOException?e.getMessage():"Formato ou pesquisa incompatível. Nenhum resultado utilizado.";
-                h.post(()->{if(generation!=ticket||worker==null)return;worker=null;setBusy(false);status.setText("Pesquisa não concluída: "+(msg==null?"fonte indisponível":msg));});
+                h.post(()->{if(generation!=ticket||worker==null)return;worker=null;setBusy(false);status.setText("Pesquisa não concluída. Histórico preservado.");});
             }
         },"DT-RecentM1");worker.start();
     }
@@ -71,24 +129,8 @@ public final class RecentM1Activity extends Activity{
     @Override protected void onPause(){cancel("Pesquisa interrompida ao sair da tela.");super.onPause();}
     @Override protected void onDestroy(){cancel("Pesquisa interrompida.");h.removeCallbacksAndMessages(null);super.onDestroy();}
     private static String usd(double cents){return String.format(new Locale("pt","BR"),"US$ %,.2f",cents/100.0);}
-    private static String format(RecentM1.Result r){
-        StringBuilder b=new StringBuilder();
-        b.append(r.data.symbol).append(" • ").append(r.windows.size()).append(" sessões de ").append(r.minutes).append(" min\n");
-        b.append("Avaliação UTC: ").append(r.data.series.rows.get(RecentM1.WARMUP).time).append(" até ").append(Instant.ofEpochMilli(r.data.end)).append("\n");
-        b.append("G0 — resultados somados de sessões reiniciadas, não saldo acumulado\n");
-        List<Integer> ids=new ArrayList<>();for(int s=0;s<8;s++)ids.add(s);ids.sort((x,y)->Long.compare(r.totals[y][0].net,r.totals[x][0].net));
-        for(int s:ids){
-            RecentM1.Total t=r.totals[s][0];
-            b.append("\n").append(ShortDemo.NAMES[s]).append(": ").append(usd(t.net)).append(" • ").append(t.n).append(" ops • ").append(t.wins).append("V/").append(t.losses).append("D/").append(t.ties).append("E\n");
-            b.append("Média por sessão: ").append(usd((double)t.net/t.windows)).append(" • DD máximo por sessão: ").append(usd(t.maxDrawdown)).append("\n");
-            b.append("Metade inicial: ").append(usd(t.firstNet)).append(" • metade final: ").append(usd(t.lastNet)).append("\n");
-            for(int g=1;g<=2;g++){RecentM1.Total u=r.totals[s][g];b.append("G").append(g).append(" hipotético: ").append(usd(u.net)).append(" • ").append(u.n).append(" ops • ").append(u.blocked).append(" bloqueios • DD ").append(usd(u.maxDrawdown)).append("\n");}
-        }
-        b.append("\nAmostra descritiva, não prova de vantagem futura. Gales não melhoram a probabilidade de acerto do sinal.");
-        return b.toString();
-    }
     private static JSONObject json(RecentM1.Result r)throws JSONException{
-        JSONObject j=new JSONObject().put("app","DT 0.9.5 - Pesquisa M1 recente").put("motor",RecentM1.VERSION).put("motor_sinais",ShortDemo.VERSION)
+        JSONObject j=new JSONObject().put("app","DT 0.9.6 - Pesquisa M1").put("motor",RecentM1.VERSION).put("motor_sinais",ShortDemo.VERSION)
           .put("origem","BINANCE_SPOT_DADOS_PUBLICOS_REPLAY_ENCERRADO").put("ativo",r.data.symbol).put("fonte",RecentM1.url(r.data.symbol,r.data.serverMs))
           .put("horario_fonte_utc",Instant.ofEpochMilli(r.data.serverMs).toString()).put("relatorio_utc",Instant.now().toString())
           .put("inicio_amostra_utc",r.data.series.rows.get(0).time.toString()).put("inicio_avaliacao_utc",r.data.series.rows.get(RecentM1.WARMUP).time.toString()).put("fim_exclusivo_utc",Instant.ofEpochMilli(r.data.end).toString())

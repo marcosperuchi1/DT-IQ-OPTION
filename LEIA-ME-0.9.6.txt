@@ -1,0 +1,16 @@
+DT 0.9.6 — Pesquisa M1 simplificada
+===================================
+- Inicialização direta na pesquisa, sem menu de experimentos antigos.
+- Sessões fixas de 5 min; 8 regras existentes, sem otimização automática.
+- Ativos públicos BTCUSDT, ETHUSDT e SOLUSDT; 600 candles fechados.
+- Carteiras virtuais independentes por ativo/estratégia/modelo, saldo salvo localmente.
+- G0 em destaque; G1/G2 apenas cenários contrafactuais consultáveis.
+- Limites cumulativos de perda e drawdown de US$ 200, sem reinício automático.
+- Deduplicação cronológica dos candles de avaliação; lacunas anotadas.
+- Até 100 resumos por ativo e último relatório completo; exportação manual.
+- O histórico da versão anterior não é importado automaticamente.
+- Sem acessibilidade, captura de tela, notificações, serviços de projeção, cliques ou ordens.
+- Código legado mantido no repositório para referência; componentes antigos não registrados no manifesto.
+- Somente permissão INTERNET; dados da conta da corretora não são acessados.
+- Não representa preços, execução, spread ou payout da IQ Option.
+- Aprendizado adaptativo/validação prospectiva são etapas futuras, não implementadas.

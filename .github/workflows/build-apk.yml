@@ -71,6 +71,8 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.DemoJournalTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ChartClickProbe.java" "$project/tests/ChartClickProbeTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ChartClickProbeTest
+          javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/RecentM1.java" "$project/tests/RecentM1Test.java"
+          java -cp "$work/tests" br.dt.iqdemo.RecentM1Test
           # Enforce the action boundary: only the local simulator and fixed chart-navigation probe.
           python3 - <<'PY'
           from pathlib import Path

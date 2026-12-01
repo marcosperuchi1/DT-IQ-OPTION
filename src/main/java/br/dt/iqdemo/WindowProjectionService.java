@@ -25,7 +25,7 @@ public final class WindowProjectionService extends Service {
     private SurfaceTexture technicalTexture;private Surface technicalSurface;
     private long technicalSince;
     private final Runnable technicalDeadline=()->{
-        if(!ending&&technicalTexture!=null){
+        if(!this.ending&&technicalTexture!=null){
             closeTechnical("CALLBACKS_INCOMPLETOS");end("TEMPO_LIMITE_CALLBACKS_ANDROID");
         }
     };

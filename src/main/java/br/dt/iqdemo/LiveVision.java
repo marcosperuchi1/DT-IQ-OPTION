@@ -14,10 +14,17 @@ final class LiveVision {
         final String started=Instant.now().toString();
         final JSONArray samples=new JSONArray();
         final TreeMap<String,Integer> blockReasons=new TreeMap<>(),resourceCategories=new TreeMap<>();
-        int attempts,received,accepted,discarded,blocked,secureErrors,errors;
+        int attempts,received,accepted,discarded,blocked,secureErrors,errors,contextRequests;
+        final boolean contextConsent;
+        final TreeMap<String,Integer> contextChecks=new TreeMap<>();
+        void contextDiagnostics(int nodes,int safe,boolean chart,boolean directions,boolean bounds,boolean other){
+            String[] flags={nodes==1?"UM_CONTROLE_DEPOSITO":"NUMERO_CONTROLES_INCOMPATIVEL",safe==1?"ICONE_CANDIDATO":"ICONE_NAO_CONFIRMADO",chart?"CONTROLE_GRAFICO_PRESENTE":"CONTROLE_GRAFICO_AUSENTE",directions?"DUAS_DIRECOES_PRESENTES":"DIRECOES_INCOMPLETAS",bounds?"CONTA_FORA_DA_REGIAO":"LIMITES_CONTA_INDEFINIDOS",other?"OUTRO_BLOQUEIO":"SEM_OUTRO_BLOQUEIO"};
+            for(String key:flags)contextChecks.put(key,contextChecks.getOrDefault(key,0)+1);
+        }
         long lastAttempt=-1;
         String last="AGUARDANDO_JANELA";
-        Session(long began,String a,String m,int seconds,int l,int t,int r,int b){
+        Session(long began,String a,String m,int seconds,int l,int t,int r,int b,boolean contextConsent){
+            this.contextConsent=contextConsent;
             this.began=began;asset=a;mode=m;interval=seconds;left=l;top=t;right=r;bottom=b;
         }
     }
@@ -26,9 +33,9 @@ final class LiveVision {
     static Session active(){
         return current!=null&&State.active()&&State.began==current.began?current:null;
     }
-    static void begin(String asset,String mode,int seconds,int l,int t,int r,int b){
+    static void begin(String asset,String mode,int seconds,int l,int t,int r,int b,boolean contextConsent){
         if(!room()||!State.active()||!ChartPixels.validCrop(l,t,r,b))throw new IllegalStateException("Sessão visual indisponível");
-        current=new Session(State.began,asset,mode,seconds,l,t,r,b);sessions.add(current);
+        current=new Session(State.began,asset,mode,seconds,l,t,r,b,contextConsent);sessions.add(current);
     }
     static void clear(){current=null;sessions.clear();}
     static boolean due(Session s){
@@ -86,7 +93,8 @@ final class LiveVision {
             j.put("quadros_descartados",s.discarded);j.put("bloqueios_pre_captura",s.blocked);j.put("erros_android",s.errors);j.put("janelas_protegidas",s.secureErrors);j.put("ultimo_estado",s.last);
             j.put("bloqueios_por_motivo",new JSONObject(s.blockReasons));
             j.put("categorias_recursos_em_quadros_bloqueados",new JSONObject(s.resourceCategories));
-            j.put("nota_categorias","Contagem de quadros bloqueados por categoria fixa do nome do recurso e clicabilidade; não exporta ID, texto, valor, posição ou identidade. Clicável não comprova segurança. Nenhum bloqueio é liberado.");
+            j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: ícone de navegação reconhecível, único, fora da região e sem campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");
+            j.put("consentimento_contextual",s.contextConsent);j.put("solicitacoes_contextuais",s.contextRequests);j.put("diagnostico_contexto",new JSONObject(s.contextChecks));
             j.put("amostras",s.samples);a.put(j);
         }
         result.put("sessoes",a);return result;

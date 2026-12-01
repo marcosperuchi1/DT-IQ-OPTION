@@ -30,9 +30,9 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(52),dp(22),dp(34));box.setBackgroundColor(Color.rgb(245,248,249));scroll.addView(box);
         box.addView(text("DT DEMO / ANDROID",12,teal,true));
         box.addView(text("Market Vision",27,ink,true));
-        box.addView(text("Versão 0.8.2 • somente leitura • nenhuma ordem",14,muted,false));
-        button(box,"Analisar print do gráfico - laboratório visual",true,v->{State.stopIfActive("Observação encerrada antes da análise de imagem");startActivity(new Intent(this,ChartImageActivity.class));});
-        button(box,"Leitura visual IQ Option - 45 s",false,v->startVisual());
+        box.addView(text("Versão 0.8.3 • somente leitura • nenhuma ordem",14,muted,false));
+        button(box,"Leitura visual IQ Option - 45 s",true,v->startVisual());
+        button(box,"Analisar print do gráfico - laboratório visual",false,v->{State.stopIfActive("Observação encerrada antes da análise de imagem");startActivity(new Intent(this,ChartImageActivity.class));});
         button(box,"Compartilhar relatório visual",false,v->share());
         button(box,"Resumo das sessões visuais",false,v->visualSummary());
         button(box,"Histórico FXCM - 3 ativos e teste",true,v->{State.stopIfActive("Observação encerrada antes do scanner");Intent i=new Intent(this,ScannerActivity.class);i.putExtra("load_fxcm",true);startActivity(i);});
@@ -79,7 +79,7 @@ public final class MainActivity extends Activity {
         StringBuilder b=new StringBuilder();
         for(LiveVision.Session s:LiveVision.sessions)b.append(s.mode).append(" | ").append(s.asset).append(" | ").append(s.interval).append(" s declarados\n")
             .append("Solicitações: ").append(s.attempts).append(" | analisadas: ").append(s.received).append(" | padrões: ").append(s.accepted)
-            .append(" | bloqueios: ").append(s.blocked).append("\n").append(s.last).append("\n").append(s.blockReasons).append("\nCategorias: ").append(s.resourceCategories).append("\n\n");
+            .append(" | bloqueios: ").append(s.blocked).append("\n").append(s.last).append("\n").append(s.blockReasons).append("\nCategorias: ").append(s.resourceCategories).append("\nContexto: ").append(s.contextChecks).append("\nSolicitações contextuais: ").append(s.contextRequests).append("\n\n");
         if(b.length()==0)b.append("Nenhuma sessão visual nesta execução do DT.");
         new AlertDialog.Builder(this).setTitle("Sessões visuais (não verificadas)").setMessage(b.toString())
             .setPositiveButton("Fechar",null).setNeutralButton("Apagar sessões",(d,w)->new AlertDialog.Builder(this).setTitle("Apagar sessões visuais?").setMessage("Os relatórios compartilhados anteriormente não serão apagados.").setNegativeButton("Cancelar",null).setPositiveButton("Apagar",(a,z)->{LiveVision.clear();refresh();}).show()).show();
@@ -95,9 +95,10 @@ public final class MainActivity extends Activity {
         Spinner modes=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Forex","Digital","Blitz","Binária","Commodities","Perpétuo","CFD"});adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);modes.setAdapter(adapter);panel.addView(modes);
         int number=android.text.InputType.TYPE_CLASS_NUMBER;
         EditText seconds=visualField(panel,"Intervalo do candle em segundos (declarado)","60",number);
-        panel.addView(text("Região do gráfico: porcentagens da janela. Ajuste para excluir cabeçalho, saldo, botões, eixo de preços e rodapé. Padrão experimental para tela vertical, não calibrado no seu aparelho.",14,muted,false));
+        panel.addView(text("Região do gráfico: porcentagens da janela. Ajuste para excluir cabeçalho, saldo, botões, eixo de preços e rodapé. Padrão experimental para tela vertical, não calibrado no seu aparelho. Para tela horizontal, ajuste o recorte conforme o gráfico (ex.: 3 / 25 / 63 / 85, somente se excluir todos os controles).",14,muted,false));
         EditText left=visualField(panel,"Esquerda (%)","6",number),top=visualField(panel,"Superior (%)","25",number),right=visualField(panel,"Direita (%)","80",number),bottom=visualField(panel,"Inferior (%)","65",number);
         CheckBox allow=new CheckBox(this);allow.setText("Confirmo que escolhi a conta de prática e autorizo até 8 capturas da janela da IQ Option em 45 segundos. A imagem inteira passa temporariamente pela memória para recortar a região; nenhuma imagem será salva, enviada ou compartilhada. Não autorizo ordens.");panel.addView(allow);
+        CheckBox context=new CheckBox(this);context.setText("Teste contextual opcional: autorizo a captura nativa somente se o único recurso de depósito for reconhecido como um ícone de navegação fora do recorte, em tela de gráfico de prática, sem formulários ou outros bloqueios. Não será clicado. Se houver dúvida, o DT não captura.");panel.addView(context);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Teste visual voluntário").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Continuar",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             final String symbol;final int period,l,t,r,b;
@@ -115,7 +116,7 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("Abrir janela de prática").setItems(new String[]{"IQ Option (aplicativo principal)","IQ Option (Trading Online)"},(x,which)->{
                 Intent launch=getPackageManager().getLaunchIntentForPackage(pkgs[which]);
                 if(launch==null){toast("Aplicativo não encontrado.");return;}
-                try{State.stopIfActive("Nova sessão autorizada");State.start(pkgs[which],mode);LiveVision.begin(symbol,mode,period,l,t,r,b);refresh();startActivity(launch);}
+                try{State.stopIfActive("Nova sessão autorizada");State.start(pkgs[which],mode);LiveVision.begin(symbol,mode,period,l,t,r,b,context.isChecked());refresh();startActivity(launch);}
                 catch(Exception e){State.stop("Não foi possível iniciar leitura visual");refresh();toast("Falha ao iniciar teste.");}
             }).setNegativeButton("Cancelar",null).show();
         }));

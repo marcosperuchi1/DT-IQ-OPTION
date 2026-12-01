@@ -1,0 +1,36 @@
+package br.dt.iqdemo;
+import java.nio.ByteBuffer;
+import java.util.*;
+public final class ProjectionChecksTest{
+    static int n;static void ok(boolean b){n++;if(!b)throw new AssertionError("Projection check "+n);}
+    static void bad(Runnable r){n++;try{r.run();throw new AssertionError("Expected rejection");}catch(IllegalArgumentException expected){}}
+    public static void main(String[] args){
+        ok(ProjectionChecks.appOnly(37,8));ok(ProjectionChecks.appOnly(38,8));ok(!ProjectionChecks.appOnly(36,8));ok(!ProjectionChecks.appOnly(37,10));ok(!ProjectionChecks.appOnly(37,24));ok(!ProjectionChecks.appOnly(37,0));
+        ok(ProjectionChecks.dimensions(1080,2400));ok(!ProjectionChecks.dimensions(5000,5000));ok(!ProjectionChecks.dimensions(0,240));ok(!ProjectionChecks.dimensions(6000,100));
+        ok(ProjectionChecks.match(1080,2200,1080,2200));ok(!ProjectionChecks.match(1080,2200,1080,2400));
+        Set<String> a=new HashSet<>(Collections.singletonList("EUR/USD")),m=new HashSet<>(Collections.singletonList("forex"));
+        ok(ProjectionChecks.oneMarket(a,m,"EUR/USD","forex"));ok(!ProjectionChecks.oneMarket(a,m,"EUR/JPY","forex"));ok(!ProjectionChecks.oneMarket(a,m,"EUR/USD","digital"));
+        a.add("XAU");ok(!ProjectionChecks.oneMarket(a,m,"EUR/USD","forex"));a.remove("XAU");m.add("digital");ok(!ProjectionChecks.oneMarket(a,m,"EUR/USD","forex"));
+        ok(ProjectionChecks.navigationContainer("left_panel_deposit","leftPanelList","android.widget.LinearLayout",1,true));
+        ok(!ProjectionChecks.navigationContainer("depositForm","leftPanelList","android.widget.LinearLayout",1,true));
+        ok(!ProjectionChecks.navigationContainer("left_panel_deposit","other","android.widget.LinearLayout",1,true));
+        ok(!ProjectionChecks.navigationContainer("left_panel_deposit","leftPanelList","android.widget.EditText",1,true));
+        ok(!ProjectionChecks.navigationContainer("left_panel_deposit","leftPanelList","android.widget.LinearLayout",2,true));
+        ok(!ProjectionChecks.navigationContainer("left_panel_deposit","leftPanelList","android.widget.LinearLayout",1,false));
+        int w=240,h=220,stride=w*4+16;
+        ByteBuffer p=ByteBuffer.allocate(stride*h+7);p.position(7);
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int k=7+y*stride+x*4;boolean inside=x>=14&&x<192&&y>=55&&y<143;
+            p.put(k,(byte)(inside?32:255));p.put(k+1,(byte)(inside?186:0));p.put(k+2,(byte)(inside?125:0));p.put(k+3,(byte)255);
+        }
+        ProjectionChecks.Sample s=ProjectionChecks.sample(p,w,h,stride,4,6,25,80,65);
+        ok(s.width==178&&s.height==88);ok(!s.dark);for(int pixel:s.pixels)if(pixel!=0xff20ba7d)throw new AssertionError("Outside crop");
+        ok(p.position()==7);
+        bad(()->ProjectionChecks.sample(p,w,h,stride,3,6,25,80,65));
+        bad(()->ProjectionChecks.sample(p,w,h,stride,4,0,25,80,65));
+        bad(()->ProjectionChecks.sample(ByteBuffer.allocate(20),w,h,stride,4,6,25,80,65));
+        bad(()->ProjectionChecks.sample(p,w,h,w*4-1,4,6,25,80,65));
+        ByteBuffer dark=ByteBuffer.allocate(stride*h);ProjectionChecks.Sample z=ProjectionChecks.sample(dark,w,h,stride,4,6,25,80,65);ok(z.dark);
+        System.out.println(n+" projection checks passed");
+    }
+}

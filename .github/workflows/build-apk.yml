@@ -63,6 +63,8 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.ChartCalibrationTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ChartPixels.java" "$main/java/br/dt/iqdemo/ChartCalibration.java" "$main/java/br/dt/iqdemo/SmallCandleRecovery.java" "$main/java/br/dt/iqdemo/VisualContext.java" "$main/java/br/dt/iqdemo/ChartMotion.java" "$project/tests/SmartVisionTest.java"
           java -cp "$work/tests" br.dt.iqdemo.SmartVisionTest
+          javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ChartPixels.java" "$main/java/br/dt/iqdemo/ChartCalibration.java" "$main/java/br/dt/iqdemo/SmallCandleRecovery.java" "$main/java/br/dt/iqdemo/ProjectionChecks.java" "$project/tests/ProjectionChecksTest.java"
+          java -cp "$work/tests" br.dt.iqdemo.ProjectionChecksTest
           "$bt/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
           "$bt/aapt2" link -I "$jar" --manifest "$main/AndroidManifest.xml" -o "$work/resources.apk" "$work/resources.zip"
           mapfile -d '' sources < <(find "$main/java" -name '*.java' -print0 | sort -z)
@@ -78,7 +80,7 @@ jobs:
           import re
           from pathlib import Path
           permissions = set(re.findall(r"uses-permission: name='([^']+)'", Path("dist/permissoes.txt").read_text()))
-          expected = {"android.permission.POST_NOTIFICATIONS", "android.permission.INTERNET"}
+          expected = {"android.permission.POST_NOTIFICATIONS", "android.permission.INTERNET", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"}
           assert permissions == expected, "Permissoes inesperadas: " + str(permissions)
           PY
           unzip -t "$work/aligned.apk"

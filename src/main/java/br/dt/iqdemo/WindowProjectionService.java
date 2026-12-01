@@ -149,7 +149,7 @@ public final class WindowProjectionService extends Service {
     }
     private void end(String reason){
         if(ending)return;ending=true;h.removeCallbacks(pulse);
-        if(session!=null){session.projectionEnd=reason;if(LiveVision.active()==session)State.stop(reason);}
+        if(session!=null){session.projectionEnd=reason;if(LiveVision.active()==session)State.stop(reason);}else if(!State.active()){State.status=reason;}
         detach();
         VirtualDisplay d=display;display=null;if(d!=null)d.release();
         MediaProjection p=projection;projection=null;

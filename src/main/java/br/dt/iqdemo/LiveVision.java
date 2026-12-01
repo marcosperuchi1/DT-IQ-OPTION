@@ -16,6 +16,8 @@ final class LiveVision {
         final TreeMap<String,Integer> blockReasons=new TreeMap<>(),resourceCategories=new TreeMap<>();
         int attempts,received,accepted,discarded,blocked,secureErrors,errors,contextRequests;
         final boolean contextConsent;
+        boolean projection,projectionConsent,projectionStarted,projectionResize,projectionVisible;
+        String projectionEnd="NAO_INICIADO";
         ChartPixels.Result previous;
         final TreeMap<String,Integer> contextChecks=new TreeMap<>();
         void contextDiagnostics(int nodes,int safe,boolean chart,boolean directions,boolean bounds,boolean other){
@@ -37,6 +39,9 @@ final class LiveVision {
     static void begin(String asset,String mode,int seconds,int l,int t,int r,int b,boolean contextConsent){
         if(!room()||!State.active()||!ChartPixels.validCrop(l,t,r,b))throw new IllegalStateException("Sessão visual indisponível");
         current=new Session(State.began,asset,mode,seconds,l,t,r,b,contextConsent);sessions.add(current);
+    }
+    static void beginProjection(String asset,String mode,int seconds,int l,int t,int r,int b){
+        begin(asset,mode,seconds,l,t,r,b,true);current.projection=true;
     }
     static void clear(){current=null;sessions.clear();}
     static boolean due(Session s){
@@ -87,7 +92,7 @@ final class LiveVision {
         return "\nSessões visuais: "+sessions.size()+"/"+MAX_SESSIONS+" | quadros analisados: "+frames+" | padrões candidatos: "+patterns;
     }
     static JSONObject report()throws JSONException{
-        JSONObject result=new JSONObject();result.put("metodo","Android takeScreenshotOfWindow, API >=34; somente janela ativa alvo");
+        JSONObject result=new JSONObject();result.put("metodo","Android takeScreenshotOfWindow API >=34 ou MediaProjection app-only API >=37; ver metodo por sessao");
         result.put("nota","Diagnóstico visual experimental. Região indicada pelo usuário, processamento local de cores e componentes, sem OCR. Formas podem ser controles ou indicadores. Coordenadas relativas à região (0–1000, y cresce para baixo), não preços nem horários dos candles. Nenhuma imagem salva ou exportada. Não confirma conta, ativo, modalidade, escala, candle encerrado ou OHLC. Não alimenta estratégias.");
         result.put("precos_confirmados",false);result.put("ohlc_confirmados",false);result.put("imagens_exportadas",0);result.put("ordens_enviadas",0);
         JSONArray a=new JSONArray();
@@ -100,6 +105,8 @@ final class LiveVision {
             j.put("bloqueios_por_motivo",new JSONObject(s.blockReasons));
             j.put("categorias_recursos_em_quadros_bloqueados",new JSONObject(s.resourceCategories));
             j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: ícone de navegação reconhecível, único, fora da região e sem campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");
+            j.put("metodo",s.projection?"MEDIA_PROJECTION_APP_ONLY_API37":"SCREENSHOT_OF_WINDOW_API34");
+            if(s.projection){j.put("consentimento_sistema",s.projectionConsent);j.put("projecao_iniciada",s.projectionStarted);j.put("callback_dimensoes_recebido",s.projectionResize);j.put("callback_visibilidade_recebido",s.projectionVisible);j.put("fim_projecao",s.projectionEnd);j.put("pacote_da_fonte_confirmado_pelo_token",false);j.put("nota_projecao","O usuário escolhe o aplicativo no diálogo do sistema; DT solicita apenas fonte APP, confere janela ativa, indicação de prática, recorte e dimensões antes e depois de pedir quadro. A API não autentica a conta nem confirma o pacote da fonte ao DT. Sem áudio, sem arquivo de imagem, sem fallback para tela inteira.");}
             j.put("consentimento_contextual",s.contextConsent);j.put("solicitacoes_contextuais",s.contextRequests);j.put("diagnostico_contexto",new JSONObject(s.contextChecks));
             j.put("amostras",s.samples);a.put(j);
         }

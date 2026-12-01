@@ -12,16 +12,17 @@ public final class ObserveService extends AccessibilityService {
     private final Handler h=new Handler(Looper.getMainLooper());
     private ProgressNotice notices;
     private boolean capturePending;
+    private static ObserveService instance;
     private final Runnable pulse=new Runnable(){public void run(){if(State.active())inspect();if(notices!=null)notices.tick();h.postDelayed(this,750);}};
-    @Override protected void onServiceConnected(){super.onServiceConnected();State.connected=true;notices=new ProgressNotice(this);h.removeCallbacks(pulse);h.post(pulse);}
+    @Override protected void onServiceConnected(){super.onServiceConnected();instance=this;State.connected=true;notices=new ProgressNotice(this);h.removeCallbacks(pulse);h.post(pulse);}
     @Override public void onAccessibilityEvent(AccessibilityEvent e){/* No actions. Explicitly authorized polling only. */}
     @Override public void onInterrupt(){State.stopIfActive("Serviço interrompido");if(notices!=null)notices.tick();}
-    @Override public boolean onUnbind(android.content.Intent i){State.stopIfActive("Serviço desconectado");State.connected=false;if(notices!=null)notices.tick();h.removeCallbacks(pulse);return super.onUnbind(i);}
-    @Override public void onDestroy(){State.stopIfActive("Serviço encerrado");State.connected=false;if(notices!=null)notices.tick();h.removeCallbacks(pulse);super.onDestroy();}
+    @Override public boolean onUnbind(android.content.Intent i){State.stopIfActive("Serviço desconectado");State.connected=false;if(instance==this)instance=null;if(notices!=null)notices.tick();h.removeCallbacks(pulse);return super.onUnbind(i);}
+    @Override public void onDestroy(){State.stopIfActive("Serviço encerrado");State.connected=false;if(instance==this)instance=null;if(notices!=null)notices.tick();h.removeCallbacks(pulse);super.onDestroy();}
     private static String str(CharSequence s){return s==null?"":s.toString();}
     private static final class Frame {
         int visited,visible,sensitive,demo,real,conflict,unknown,depositNodes,safeDepositNodes;
-        boolean chart,up,down,privateOther,accountBounds=true,accountSeen,balanceSeen;
+        boolean chart,up,down,privateOther,accountBounds=true,accountSeen,balanceSeen,projectionMenu;
         final android.graphics.Rect rootBounds=new android.graphics.Rect();
         boolean password,truncated,otherReal,assetMenu,privateSurface,editableVisible,privateResource;
         final Set<String> privateCategories=new TreeSet<>();
@@ -75,7 +76,7 @@ public final class ObserveService extends AccessibilityService {
     }
     private void maybeCapture(AccessibilityNodeInfo root,Frame f,String account){
         LiveVision.Session s=LiveVision.active();
-        if(s==null||capturePending||!LiveVision.due(s))return;
+        if(s==null||s.projection||capturePending||!LiveVision.due(s))return;
         if(android.os.Build.VERSION.SDK_INT<34){LiveVision.failure(s,-1);return;}
         final int id=root.getWindowId();
         String blocked=captureBlock(s,root,f,account,id);
@@ -145,6 +146,69 @@ public final class ObserveService extends AccessibilityService {
             capturePending=false;LiveVision.failure(s,-2);
         }
     }
+    static final class ProjectionGate {
+        final boolean ok,fatal;final String reason;final int width,height,window;
+        ProjectionGate(boolean ok,boolean fatal,String reason,int width,int height,int window){this.ok=ok;this.fatal=fatal;this.reason=reason;this.width=width;this.height=height;this.window=window;}
+        static ProjectionGate block(String reason,boolean fatal){return new ProjectionGate(false,fatal,reason,0,0,-1);}
+    }
+    static ProjectionGate checkProjection(LiveVision.Session s){
+        if(instance==null||s==null||!s.projection||s!=LiveVision.active())return ProjectionGate.block("SESSAO_OU_SERVICO_ENCERRADO",true);
+        return instance.projectionGate(s);
+    }
+    private ProjectionGate projectionGate(LiveVision.Session s){
+        AccessibilityNodeInfo root=null;
+        try{
+            root=getRootInActiveWindow();
+            if(root==null||!State.target.equals(str(root.getPackageName()))||!root.isVisibleToUser()||root.getWindowId()<0)return ProjectionGate.block("JANELA_ALVO_AUSENTE",false);
+            Frame f=new Frame();root.getBoundsInScreen(f.rootBounds);walk(root,0,f);
+            String account=Vision.combineAccount(f.demo,f.real,f.conflict,f.unknown,f.otherReal);
+            if(f.password||Vision.REAL.equals(account)||Vision.CONFLICT.equals(account)||f.otherReal)return ProjectionGate.block("CONTA_OU_TELA_INCOMPATIVEL",true);
+            if(s!=LiveVision.active())return ProjectionGate.block("SESSAO_ENCERRADA",true);
+            if(!Vision.DEMO.equals(account))return ProjectionGate.block("PRATICA_NAO_IDENTIFICADA",false);
+            if(f.projectionMenu||f.assetMenu)return ProjectionGate.block("MENU_ABERTO",false);
+            if(f.truncated||f.editableVisible||f.privateOther){
+                LiveVision.resourceDetails(s,f.privateCategories);
+                if(f.depositNodes>0)s.contextDiagnostics(f.depositNodes,f.safeDepositNodes,f.chart,f.up&&f.down,f.accountBounds&&f.accountSeen&&f.balanceSeen,f.privateOther);
+                return ProjectionGate.block(f.truncated?"ARVORE_INCOMPLETA":f.editableVisible?"EDITAVEL_VISIVEL":"OUTRO_BLOQUEIO_PRIVACIDADE",false);
+            }
+            if(!f.chart||!f.up||!f.down||!f.accountBounds||!f.accountSeen||!f.balanceSeen)return ProjectionGate.block("CONTEXTO_GRAFICO_OU_LIMITES_INDEFINIDOS",false);
+            Set<String> assets=new HashSet<>(),modes=new HashSet<>();
+            for(JSONObject v:f.values.values()){
+                if("ATIVO".equals(v.optString("campo")))assets.add(v.optString("valor_exibido"));
+                if("MODALIDADE".equals(v.optString("campo")))modes.add(Selection.mode(v.optString("valor_exibido")));
+            }
+            if(!ProjectionChecks.oneMarket(assets,modes,s.asset,Selection.mode(s.mode)))return ProjectionGate.block("MERCADO_UNICO_NAO_CONFIRMADO",false);
+            String blocked=captureBlock(s,root,f,account,root.getWindowId());
+            if(!blocked.isEmpty()){
+                LiveVision.resourceDetails(s,f.privateCategories);
+                if(f.depositNodes>0)s.contextDiagnostics(f.depositNodes,f.safeDepositNodes,f.chart,f.up&&f.down,f.accountBounds&&f.accountSeen&&f.balanceSeen,f.privateOther);
+                return ProjectionGate.block(blocked,false);
+            }
+            android.graphics.Point screen=new android.graphics.Point();
+            android.view.WindowManager wm=getSystemService(android.view.WindowManager.class);
+            if(wm==null)return ProjectionGate.block("DIMENSOES_TELA_INDEFINIDAS",false);
+            wm.getDefaultDisplay().getRealSize(screen);
+            android.graphics.Rect w=f.rootBounds;
+            // No multi-window / small floating app. Reject rather than infer the shared app.
+            if(screen.x<=0||screen.y<=0||w.left<0||w.top<0||w.right>screen.x||w.bottom>screen.y||w.width()<screen.x*.85||w.height()<screen.y*.85||!ProjectionChecks.dimensions(w.width(),w.height()))return ProjectionGate.block("JANELA_NAO_OCUPA_TELA",false);
+            return new ProjectionGate(true,false,"CONTEXTO_CANDIDATO",w.width(),w.height(),root.getWindowId());
+        }catch(RuntimeException|JSONException e){return ProjectionGate.block("ERRO_VALIDACAO_JANELA",true);}
+        finally{if(root!=null)root.recycle();}
+    }
+    // Only a precisely identified sidebar navigation container is considered.
+    // Never classify a form by its clickable property alone.
+    private boolean projectionNavigation(AccessibilityNodeInfo n,String name){
+        if(!"left_panel_deposit".equals(name)||n.getChildCount()!=1)return false;
+        AccessibilityNodeInfo parent=null,child=null;
+        try{
+            parent=n.getParent();child=n.getChild(0);
+            if(parent==null||child==null||!State.target.equals(str(parent.getPackageName()))||!State.target.equals(str(child.getPackageName())))return false;
+            String parentId=Labels.safeId(parent.getViewIdResourceName(),State.target),childId=Labels.safeId(child.getViewIdResourceName(),State.target);
+            boolean safeChild=childId.equals(State.target+":id/leftPanelIcon")&&VisualContext.icon(str(child.getClassName()))&&!child.isEditable()&&!child.isPassword()&&!child.isCheckable()&&!child.isLongClickable()&&!child.isSelected()&&child.getChildCount()==0&&VisualContext.navigationLabel(child.getText(),child.getContentDescription());
+            String pn=parentId.equals(State.target+":id/leftPanelList")?"leftPanelList":"";
+            return ProjectionChecks.navigationContainer(name,pn,str(n.getClassName()),n.getChildCount(),safeChild);
+        }finally{if(child!=null)child.recycle();if(parent!=null)parent.recycle();}
+    }
     private void walk(AccessibilityNodeInfo n,int depth,Frame f) throws JSONException{
         if(f.password||!State.active())return;
         if(depth>35||f.visited>=600){f.truncated=true;return;}
@@ -166,12 +230,15 @@ public final class ObserveService extends AccessibilityService {
                         android.graphics.Rect bounds=new android.graphics.Rect();n.getBoundsInScreen(bounds);
                         android.graphics.Rect window=f.rootBounds;
                         String name=id.substring(id.indexOf(":id/")+4);
-                        boolean safe=s!=null&&s.contextConsent&&VisualContext.navigationId(name)&&VisualContext.icon(str(n.getClassName()))&&n.isEnabled()&&n.getChildCount()==0&&!n.isSelected()&&!n.isCheckable()&&!n.isLongClickable()&&VisualContext.navigationLabel(n.getText(),n.getContentDescription())&&VisualContext.smallIcon(window.width(),window.height(),bounds.width(),bounds.height())&&VisualContext.outsideCrop(window.left,window.top,window.right,window.bottom,bounds.left,bounds.top,bounds.right,bounds.bottom,s.left,s.top,s.right,s.bottom);
+                        boolean icon=VisualContext.navigationId(name)&&VisualContext.icon(str(n.getClassName()))&&n.getChildCount()==0;
+                        boolean container=s!=null&&s.projection&&projectionNavigation(n,name);
+                        boolean safe=s!=null&&s.contextConsent&&(icon||container)&&n.isEnabled()&&!n.isSelected()&&!n.isCheckable()&&!n.isLongClickable()&&VisualContext.navigationLabel(n.getText(),n.getContentDescription())&&VisualContext.smallIcon(window.width(),window.height(),bounds.width(),bounds.height())&&VisualContext.outsideCrop(window.left,window.top,window.right,window.bottom,bounds.left,bounds.top,bounds.right,bounds.bottom,s.left,s.top,s.right,s.bottom);
                         if(safe)f.safeDepositNodes++;else f.privateOther=true;
                     }else f.privateOther=true;
                 }else if(Vision.OMIT.equals(role))f.privateOther=true;
             }
             if("LISTA_ATIVOS".equals(role))f.assetMenu=true;
+            if(id.equals(State.target+":id/chartTypeTitle")||id.equals(State.target+":id/timerIntervalList")||id.equals(State.target+":id/timerIntervalListWhite")||id.equals(State.target+":id/buttonChartType")&&n.isSelected())f.projectionMenu=true;
             if("GRAFICO".equals(role))f.chart=true;
             if(Vision.ACCOUNT.equals(role)||Vision.BALANCE.equals(role)){
                 if(Vision.ACCOUNT.equals(role))f.accountSeen=true;else f.balanceSeen=true;

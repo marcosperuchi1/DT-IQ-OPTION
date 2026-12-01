@@ -25,7 +25,7 @@ public final class ProjectionActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);State.stopIfActive("Observação encerrada antes de compartilhar janela");
         ScrollView scroll=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(22),dp(48),dp(22),dp(30));scroll.addView(p);
-        text(p,"IQ Option • diagnóstico visual 0.10.1",24);
+        text(p,"IQ Option • diagnóstico visual 0.10.2",24);
         text(p,"Experimento Android 17 (API 37) ou superior. Deixe a IQ Option na conta de prática, EUR/USD Blitz, velas de 1 minuto, expiração de 1 minuto, orientação horizontal, apenas uma aba aberta e menus fechados. Não use conta real, formulários de depósito, credenciais ou outras telas privadas.",16);
         text(p,"Na caixa do Android escolha exclusivamente a janela da IQ Option indicada abaixo. Se aparecer captura da tela inteira, cancele. Não será solicitado áudio. A janela escolhida pode passar temporariamente pela memória do Android; o DT só lê pixels do recorte em quadros aceitos. Nenhuma gravação de imagem ou envio automático.",15);
         variant=spinner(p,"Aplicativo que será compartilhado",new String[]{"IQ Option (aplicativo principal)","IQ Option (Trading Online)"});
@@ -36,7 +36,7 @@ public final class ProjectionActivity extends Activity {
         left=field(p,"Esquerda (%)","8",true);top=field(p,"Superior (%)","16",true);right=field(p,"Direita (%)","68",true);bottom=field(p,"Inferior (%)","85",true);
         button(p,"Restaurar recorte horizontal (8 / 16 / 68 / 85)",v->{left.setText("8");top.setText("16");right.setText("68");bottom.setText("85");});
         text(p,"Este primeiro teste é de compatibilidade e geometria, não confirma preços OHLC e não gera sinais operacionais. Não altere ativo, conta, zoom ou período enquanto o compartilhamento estiver ativo.",14);
-        consent=new CheckBox(this);consent.setText("Confirmo que escolhi a conta de prática e autorizo uma sessão local de até 45 segundos, até 8 quadros, somente da janela escolhida. Se o DT não identificar contexto compatível, deverá parar ou não ler pixels. Não autorizo ordens.");p.addView(consent);
+        consent=new CheckBox(this);consent.setText("Confirmo que escolhi a conta de prática e autorizo uma sessão local de até 180 segundos, até 8 quadros (intervalo mínimo de 20 s), somente da janela escolhida. Se o DT não identificar contexto compatível, deverá parar ou não ler pixels. Não autorizo ordens.");p.addView(consent);
         button(p,"Solicitar compartilhamento ao Android",v->choose());
         status=new TextView(this);status.setTextSize(15);p.addView(status);
         button(p,"Cancelar / voltar",v->{pending=false;request=null;finish();});setContentView(scroll);

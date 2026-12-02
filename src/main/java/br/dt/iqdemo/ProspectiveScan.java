@@ -75,7 +75,7 @@ final class ProspectiveScan {
         final CandleCsv.Candle[] outcomes=new CandleCsv.Candle[N];
         Candidate picked;
         String reason="SEM_SINAL",state="PENDENTE";
-        long resolvedAt;
+        long persistedAt,resolvedAt;
         int net,balance;
         Round(Batch b,long now,int balance){
             target=b.end+MINUTE;decision=now;signalEnd=b.end;serverStart=b.serverStart;serverEnd=b.serverEnd;
@@ -123,12 +123,16 @@ final class ProspectiveScan {
         else pending=q;
         return q;
     }
+    boolean confirmPersisted(Round r,long now){
+        if(r==null||r!=pending||r.persistedAt!=0||now<r.decision||now+5000>=r.target)return false;
+        r.persistedAt=now;return true;
+    }
     void invalidate(String why){
-        if(pending!=null){pending.state=why;pending.picked=null;pending=null;}
+        if(pending!=null){pending.state=why;pending.persistedAt=0;pending=null;}
     }
     boolean settle(Batch b,long now){
         Round q=pending;
-        if(q==null||b.end<q.target+MINUTE||now<q.target+MINUTE||b.serverStart<q.target+MINUTE)return false;
+        if(q==null||q.persistedAt==0||b.end<q.target+MINUTE||now<q.target+MINUTE||b.serverStart<q.target+MINUTE||now<b.serverEnd-5000||now>b.serverEnd+10000)return false;
         for(Candidate c:q.candidates){
             Market m=b.markets[c.asset];
             CandleCsv.Candle bar=m==null?null:m.at(q.target);
@@ -151,6 +155,6 @@ final class ProspectiveScan {
         q.balance=balance;pending=null;return true;
     }
     void stop(String why){
-        if(pending!=null){pending.state=why;if(pending.picked!=null)unresolved++;pending=null;}
+        if(pending!=null){pending.state=why;if(pending.picked!=null&&pending.persistedAt!=0)unresolved++;pending=null;}
     }
 }

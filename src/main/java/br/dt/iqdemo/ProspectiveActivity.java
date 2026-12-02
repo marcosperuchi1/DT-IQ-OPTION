@@ -92,7 +92,16 @@ public final class ProspectiveActivity extends Activity {
             ProspectiveScan.Round q=engine.plan(b,now,startedWall+(deadline-begun));
             if(q!=null){
                 if(!save()){engine.invalidate("DECISAO_NAO_PERSISTIDA");finishSession("FALHA_ARMAZENAMENTO");return;}
-                if(System.currentTimeMillis()+5000>=q.target){late++;engine.invalidate("DECISAO_FORA_DO_PRAZO");if(!save()){finishSession("FALHA_ARMAZENAMENTO");return;}}
+                if(engine.pending==q){
+                    if(!engine.confirmPersisted(q,System.currentTimeMillis())){
+                        late++;engine.invalidate("DECISAO_FORA_DO_PRAZO");
+                    }else if(!save()){
+                        engine.invalidate("DECISAO_NAO_PERSISTIDA");finishSession("FALHA_ARMAZENAMENTO");return;
+                    }else if(System.currentTimeMillis()+5000>=q.target){
+                        late++;engine.invalidate("DECISAO_FORA_DO_PRAZO");
+                    }
+                    if(!save()){finishSession("FALHA_ARMAZENAMENTO");return;}
+                }
             }
         }
         next=SystemClock.elapsedRealtime()+15000;
@@ -135,7 +144,7 @@ public final class ProspectiveActivity extends Activity {
               .put("id_sessao",sessionId).put("estado",reason).put("inicio_utc_ms",startedWall).put("duracao_configurada_ms",deadline-begun).put("atualizado_utc_ms",System.currentTimeMillis())
               .put("fonte",RecentM1.BASE).put("intervalo_segundos",60).put("ordens_corretora",0).put("conta_conectada",false).put("execucao_real",false).put("payout_hipotetico_pct",ShortDemo.PAYOUT_PERCENT)
               .put("capital_inicial_centavos",ProspectiveScan.INITIAL).put("risco_centavos",ProspectiveScan.RISK).put("custo_centavos",ShortDemo.FEE).put("limite_perda_drawdown_centavos",ProspectiveScan.LIMIT)
-              .put("saldo_centavos",engine.balance).put("drawdown_centavos",engine.drawdown).put("operacoes_liquidadas",engine.pickedStats.n()).put("resultado_carteira",stats(engine.pickedStats))
+              .put("saldo_centavos",engine.balance).put("drawdown_centavos",engine.drawdown).put("operacoes_liquidadas",engine.pickedStats.n()).put("custos_liquidados_centavos",engine.pickedStats.n()*ShortDemo.FEE).put("resultado_carteira",stats(engine.pickedStats))
               .put("selecoes_sem_liquidacao",engine.unresolved).put("consultas",scans).put("erros_consulta",errors).put("decisoes_atrasadas",late)
               .put("nota","Decisões persistidas antes do candle alvo; abertura/fechamento teóricos posteriores, sem fill, spread ou slippage observado. Payout/custo hipotéticos. Janela histórica congelada por ativo, resultado prospectivo separado. Mínimo 30 sinais, lucro histórico/observado positivo e ranking Wilson nominal, não garantia estatística. Sem Gale. Carteira única, reiniciada por sessão. Não são preços IQ Option nem execução Spot.");
             JSONArray markets=new JSONArray(),rules=new JSONArray(),rounds=new JSONArray();
@@ -152,7 +161,7 @@ public final class ProspectiveActivity extends Activity {
                     available.put(new JSONObject().put("ativo",ProspectiveScan.SYMBOLS[i]).put("status",r.availability[i]).put("sha256_amostra_sinal",r.digests[i]==null?JSONObject.NULL:r.digests[i]));
                     CandleCsv.Candle b=r.outcomes[i];if(b!=null)bars.put(new JSONObject().put("ativo",ProspectiveScan.SYMBOLS[i]).put("abertura_utc_ms",b.time.toEpochMilli()).put("open",b.o.toPlainString()).put("high",b.h.toPlainString()).put("low",b.l.toPlainString()).put("close",b.c.toPlainString()));
                 }
-                rounds.put(new JSONObject().put("decisao_utc_ms",r.decision).put("fonte_inicio_ms",r.serverStart).put("fonte_fim_ms",r.serverEnd).put("fim_sinais_exclusivo_ms",r.signalEnd).put("alvo_abertura_utc_ms",r.target).put("alvo_fechamento_utc_ms",r.target+60000).put("estado",r.state).put("motivo",r.reason).put("avaliado_utc_ms",r.resolvedAt).put("resultado_carteira_centavos",r.net).put("saldo_centavos",r.balance).put("mercados",available).put("candidatos",cs).put("candles_alvo",bars));
+                rounds.put(new JSONObject().put("decisao_utc_ms",r.decision).put("primeira_persistencia_confirmada_utc_ms",r.persistedAt==0?JSONObject.NULL:r.persistedAt).put("fonte_inicio_ms",r.serverStart).put("fonte_fim_ms",r.serverEnd).put("fim_sinais_exclusivo_ms",r.signalEnd).put("alvo_abertura_utc_ms",r.target).put("alvo_fechamento_utc_ms",r.target+60000).put("estado",r.state).put("motivo",r.reason).put("avaliado_utc_ms",r.resolvedAt).put("resultado_carteira_centavos",r.net).put("saldo_centavos",r.balance).put("mercados",available).put("candidatos",cs).put("candles_alvo",bars));
             }
             j.put("mercados",markets).put("por_estrategia",rules).put("rodadas",rounds);
             String newReport=j.toString(2);report=newReport;

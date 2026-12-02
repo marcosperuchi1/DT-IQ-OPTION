@@ -34,7 +34,10 @@ final class ProspectiveFeed {
             for(int k=0;k<n;k++){
                 JSONArray row=a.getJSONArray(k);
                 if(row.length()!=12)throw new IOException("Formato");
-                long t=RecentM1.epoch(row.get(0).toString()),close=RecentM1.epoch(row.get(6).toString());
+                Object openRaw=row.get(0),closeRaw=row.get(6),tradeRaw=row.get(8);
+                if(!(openRaw instanceof Long||openRaw instanceof Integer)||!(closeRaw instanceof Long||closeRaw instanceof Integer)||!(tradeRaw instanceof Long||tradeRaw instanceof Integer))throw new IOException("Formato temporal");
+                for(int j=1;j<=4;j++)if(!(row.get(j) instanceof String))throw new IOException("Formato OHLC");
+                long t=RecentM1.epoch(openRaw.toString()),close=RecentM1.epoch(closeRaw.toString());
                 if(t!=first+k*ProspectiveScan.MINUTE||close!=t+ProspectiveScan.MINUTE-1)throw new IOException("Grade");
                 String[] x={Instant.ofEpochMilli(t).toString(),row.getString(1),row.getString(2),row.getString(3),row.getString(4)};
                 CandleCsv.Candle c=new CandleCsv.Candle(x);rows.add(c);
@@ -44,7 +47,7 @@ final class ProspectiveFeed {
             }
             return new Item(new ProspectiveScan.Market(i,end,rows,traded,train,RecentM1.sha(digest.toString())),traded[n-1]?"DISPONIVEL":"SEM_NEGOCIOS_ULTIMO_CANDLE");
         }catch(RecentM1Public.HttpStatusException e){if(e.stopAutomatic())throw e;return new Item(null,"HTTP_"+e.status);}
-        catch(InterruptedException|InterruptedIOException e){throw e;}
+        catch(InterruptedIOException e){throw e;}
         catch(Exception e){return new Item(null,"DADOS_INDISPONIVEIS_OU_INVALIDOS");}
     }
     static ProspectiveScan.Batch fetch(boolean[] train)throws Exception{

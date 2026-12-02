@@ -28,19 +28,24 @@ public final class ProspectiveScanTest{
         ok(e.pickedStats.n()==0&&e.balance==ProspectiveScan.INITIAL);
         ok(e.plan(b,END+7000,END+600000)==null);
         ok(!e.settle(b,END+8000)&&e.pickedStats.n()==0);
+        ok(!e.settle(batch(END+120000,false,true,false),END+126000));
+        ok(e.confirmPersisted(r,END+7000));
+        ok(!e.confirmPersisted(r,END+8000));
         ok(e.settle(batch(END+120000,false,true,false),END+126000));
         ok(e.balance==ProspectiveScan.INITIAL+ShortDemo.WIN&&e.pickedStats.wins==1&&e.shadow[5][0].wins==1);
         ok(!e.settle(batch(END+120000,false,true,false),END+127000));
         ok(e.plan(b,END+6000,END+600000)==null);
         r=e.plan(batch(END+120000,false,true,false),END+126000,END+600000);
         ok(r!=null&&r.picked.basis.equals("HISTORICO_CONGELADO")&&r.picked.n==50);
+        ok(e.confirmPersisted(r,END+127000));
         ok(e.settle(batch(END+240000,false,false,true),END+246000)&&e.uncertain&&e.unresolved==1&&e.pickedStats.n()==1);
         ok(e.plan(batch(END+240000,false,true,false),END+246000,END+600000)==null);
         e=new ProspectiveScan();e.balance=ProspectiveScan.INITIAL-ProspectiveScan.LIMIT+ProspectiveScan.RISK-1;
-        r=e.plan(b,END+6000,END+600000);ok(r!=null&&r.picked==null&&r.reason.equals("LIMITE_RISCO"));
+        r=e.plan(b,END+6000,END+600000);ok(r!=null&&r.picked==null&&r.reason.equals("LIMITE_RISCO"));ok(e.confirmPersisted(r,END+7000));
         ok(e.settle(batch(END+120000,false,true,false),END+126000)&&e.pickedStats.n()==0&&e.shadow[0][0].wins==1);
         e=new ProspectiveScan();ok(e.plan(b,END+6000,END+120000)==null);
-        e.plan(b,END+6000,END+600000);e.stop("PAROU");ok(e.unresolved==1&&e.pickedStats.n()==0);
+        r=e.plan(b,END+6000,END+600000);ok(e.confirmPersisted(r,END+7000));e.stop("PAROU");ok(e.unresolved==1&&e.pickedStats.n()==0);
+        e=new ProspectiveScan();r=e.plan(b,END+6000,END+600000);ok(!e.confirmPersisted(r,r.target-4999));e.invalidate("ATRASO");ok(r.picked!=null&&r.persistedAt==0&&e.pending==null&&e.pickedStats.n()==0);
         System.out.println(n+" prospective checks passed");
     }
 }

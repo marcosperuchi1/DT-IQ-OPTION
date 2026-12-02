@@ -1,24 +1,25 @@
 package br.dt.iqdemo;
 import java.util.*;
 
-/** Prospective, session-local directional paper research. No broker execution. */
+/** Prospective directional paper research, with persistent local evidence. No broker execution. */
 final class ProspectiveScan {
-    static final String VERSION="0.11-prospective-v1";
+    static final String VERSION="0.12-prospective-memory-v1";
     static final String[] SYMBOLS={"BTCUSDT","ETHUSDT","SOLUSDT","BNBUSDT","XRPUSDT","ADAUSDT"};
     static final long MINUTE=60000L, SAFETY_MS=10000L;
-    static final int N=SYMBOLS.length,K=ShortDemo.NAMES.length,ROWS=600,WARMUP=360,MIN_EVIDENCE=30,MAX_ROUNDS=40;
-    static final int INITIAL=ShortDemo.INITIAL,RISK=ShortDemo.RISK,LIMIT=ShortDemo.LIMIT;
+    static final int N=SYMBOLS.length,K=StrategyLab.COUNT,ROWS=600,WARMUP=360,MIN_EVIDENCE=30,MAX_ROUNDS=125;
+    static final int INITIAL=ShortDemo.INITIAL,RISK=ShortDemo.RISK,LIMIT=ShortDemo.LIMIT,WIN=RISK*80/100,LOSS=-RISK,TIE=0;
     static final class Stats{
         int wins,losses,ties;
         int n(){return wins+losses+ties;}
-        int net(){return wins*ShortDemo.WIN+losses*ShortDemo.LOSS+ties*ShortDemo.TIE;}
+        int decisive(){return wins+losses;}
+        long net(){return (long)wins*WIN+(long)losses*LOSS+(long)ties*TIE;}
         void add(int v){if(v>0)wins++;else if(v<0)losses++;else ties++;}
         double score(){
-            double n=n();if(n==0)return 0;
+            double n=decisive();if(n==0)return 0;
             double p=wins/n,z=1.96,z2=z*z;
             return (p+z2/(2*n)-z*Math.sqrt(p*(1-p)/n+z2/(4*n*n)))/(1+z2/n);
         }
-        boolean eligible(){return n()>=MIN_EVIDENCE&&net()>0;}
+        boolean eligible(){return decisive()>=MIN_EVIDENCE&&net()>0;}
     }
     static Stats combined(Stats historical,Stats observed){
         Stats x=new Stats();
@@ -39,14 +40,14 @@ final class ProspectiveScan {
             for(int i=0;i<ROWS;i++)if(rows.get(i).time.toEpochMilli()!=end-(ROWS-i)*MINUTE)throw new IllegalArgumentException("Grade temporal invalida");
             // The signal uses only the last completed candles. Its target opens one full minute
             // after end, allowing the decision to be recorded before that target opens.
-            directions=traded[ROWS-1]?ShortDemo.signals(rows,ROWS):new int[K];
+            directions=traded[ROWS-1]?StrategyLab.expand(ShortDemo.signals(rows,ROWS)):new int[K];
             historical=train?stats():null;
             if(train)for(int i=WARMUP;i<ROWS;i++){
                 if(Thread.currentThread().isInterrupted())throw new IllegalStateException("Cancelado");
                 if(!traded[i]||!traded[i-2])continue;
                 int[] d=ShortDemo.signals(rows,i-1);
                 int actual=rows.get(i).c.compareTo(rows.get(i).o);
-                for(int k=0;k<K;k++)if(d[k]!=0)historical[k].add(d[k]*actual);
+                for(int k=0;k<StrategyLab.BASE;k++)if(d[k]!=0)historical[k].add(d[k]*actual);
             }
         }
         CandleCsv.Candle at(long time){
@@ -66,11 +67,12 @@ final class ProspectiveScan {
         }
     }
     static final class Candidate{
-        final int asset,rule,direction,n,wins,losses,ties,net;
+        final int asset,rule,direction,n,wins,losses,ties;
+        final long net;
         final double score;final String basis;final boolean eligible;
         Integer outcome; // null is never evaluated or never resolved.
-        Candidate(int a,int r,int d,Stats s,String basis){
-            asset=a;rule=r;direction=d;n=s.n();wins=s.wins;losses=s.losses;ties=s.ties;net=s.net();score=s.score();this.basis=basis;eligible=s.eligible();
+        Candidate(int a,int r,int d,Stats s,String basis,boolean permitted){
+            asset=a;rule=r;direction=d;n=s.n();wins=s.wins;losses=s.losses;ties=s.ties;net=s.net();score=s.score();this.basis=basis;eligible=permitted&&s.eligible();
         }
     }
     static final class Round{
@@ -88,9 +90,10 @@ final class ProspectiveScan {
             for(int i=0;i<N;i++)if(b.markets[i]!=null)digests[i]=b.markets[i].digest;
         }
     }
-    final Stats[][] base=new Stats[N][],shadow=new Stats[N][];
-    final long[] baselineEnd=new long[N];
-    final String[] baselineDigest=new String[N];
+    final LearningMemory memory;
+    final Stats[][] base,shadow=new Stats[N][];
+    final long[] baselineEnd;
+    final String[] baselineDigest;
     final Stats pickedStats=new Stats();
     final Stats[] pickedByAsset=new Stats[N],pickedByRule=stats();
     final List<Round> rounds=new ArrayList<>();
@@ -98,7 +101,8 @@ final class ProspectiveScan {
     long lastTarget;
     Round pending;
     boolean uncertain;
-    ProspectiveScan(){for(int i=0;i<N;i++){shadow[i]=stats();pickedByAsset[i]=new Stats();}}
+    ProspectiveScan(){this(new LearningMemory());}
+    ProspectiveScan(LearningMemory memory){this.memory=memory;base=memory.baseline;baselineEnd=memory.baselineEnd;baselineDigest=memory.baselineDigest;lastTarget=memory.lastCommitted;for(int i=0;i<N;i++){shadow[i]=stats();pickedByAsset[i]=new Stats();}}
     boolean[] needsHistory(){boolean[] a=new boolean[N];for(int i=0;i<N;i++)a[i]=base[i]==null;return a;}
     boolean can(){return !uncertain&&balance>=RISK&&balance-RISK>=INITIAL-LIMIT&&balance-RISK>=peak-LIMIT;}
     Round plan(Batch b,long now,long deadline){
@@ -113,10 +117,14 @@ final class ProspectiveScan {
                 base[i]=m.historical;baselineEnd[i]=m.end;baselineDigest[i]=m.digest;
             }
             for(int k=0;k<K;k++)if(m.directions[k]!=0){
-                Stats observed=shadow[i][k];boolean online=observed.n()>=MIN_EVIDENCE;
-                Stats evidence=online?observed:combined(base[i][k],observed);
-                String basis=online?"PROSPECTIVO_SESSAO":observed.n()>0?"HISTORICO_E_PROSPECTIVO":"HISTORICO_CONGELADO";
-                Candidate c=new Candidate(i,k,m.directions[k],evidence,basis);
+                LearningMemory.History history=memory.histories[i][k];
+                Stats observed=history.window();
+                boolean lab=k>=StrategyLab.BASE;
+                StrategyLab.Gate gate=lab?StrategyLab.gate(history):null;
+                boolean online=observed.decisive()>=MIN_EVIDENCE;
+                Stats evidence=lab?gate.validation:online?observed:combined(base[i][k],observed);
+                String basis=lab?"LAB_"+gate.state:online?"MEMORIA_PROSPECTIVA_RECENTE":observed.n()>0?"HISTORICO_E_MEMORIA":"HISTORICO_CONGELADO";
+                Candidate c=new Candidate(i,k,m.directions[k],evidence,basis,!lab||gate.eligible());
                 q.candidates.add(c);
                 if(c.eligible&&(q.picked==null||c.score>q.picked.score))q.picked=c;
             }
@@ -132,7 +140,7 @@ final class ProspectiveScan {
     }
     boolean confirmPersisted(Round r,long now){
         if(r==null||r!=pending||r.persistedAt!=0||now<r.decision||now+5000>=r.target)return false;
-        r.persistedAt=now;return true;
+        memory.commit(r.target);r.persistedAt=now;return true;
     }
     void invalidate(String why){
         if(pending!=null){pending.state=why;pending.persistedAt=0;pending=null;}
@@ -140,6 +148,7 @@ final class ProspectiveScan {
     boolean settle(Batch b,long now){
         Round q=pending;
         if(q==null||q.persistedAt==0||b.end<q.target+MINUTE||now<q.target+MINUTE||b.serverStart<q.target+MINUTE||now<b.serverEnd-5000||now>b.serverEnd+10000)return false;
+        memory.resolve(q.target);
         for(Candidate c:q.candidates){
             Market m=b.markets[c.asset];
             CandleCsv.Candle bar=m==null?null:m.at(q.target);
@@ -147,6 +156,7 @@ final class ProspectiveScan {
             q.outcomes[c.asset]=bar;
             c.outcome=Integer.signum(bar.c.compareTo(bar.o))*c.direction;
             shadow[c.asset][c.rule].add(c.outcome);
+            memory.histories[c.asset][c.rule].add(q.target,c.outcome,c==q.picked);
         }
         q.resolvedAt=now;
         q.state="AVALIADO";
@@ -154,7 +164,7 @@ final class ProspectiveScan {
             Candidate c=q.picked;
             if(c.outcome==null){q.state="SELECAO_SEM_RESULTADO";unresolved++;uncertain=true;}
             else{
-                q.net=c.outcome>0?ShortDemo.WIN:c.outcome<0?ShortDemo.LOSS:ShortDemo.TIE;
+                q.net=c.outcome>0?WIN:c.outcome<0?LOSS:TIE;
                 balance+=q.net;peak=Math.max(peak,balance);drawdown=Math.max(drawdown,peak-balance);
                 pickedStats.add(c.outcome);pickedByAsset[c.asset].add(c.outcome);pickedByRule[c.rule].add(c.outcome);
             }

@@ -90,8 +90,9 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.M1ResearchTest
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/M1AutoSession.java" "$project/tests/M1AutoSessionTest.java"
           java -cp "$work/tests" br.dt.iqdemo.M1AutoSessionTest
-          javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/ProspectiveScan.java" "$project/tests/ProspectiveScanTest.java"
+          javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/ProspectiveScan.java" "$main/java/br/dt/iqdemo/LearningMemory.java" "$main/java/br/dt/iqdemo/StrategyLab.java" "$project/tests/ProspectiveScanTest.java" "$project/tests/LearningMemoryTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ProspectiveScanTest
+          java -cp "$work/tests" br.dt.iqdemo.LearningMemoryTest
           # Enforce the action boundary: only the local simulator has an action path.
           python3 - <<'PY'
           from pathlib import Path

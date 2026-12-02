@@ -20,6 +20,11 @@ final class ProspectiveScan {
         }
         boolean eligible(){return n()>=MIN_EVIDENCE&&net()>0;}
     }
+    static Stats combined(Stats historical,Stats observed){
+        Stats x=new Stats();
+        x.wins=historical.wins+observed.wins;x.losses=historical.losses+observed.losses;x.ties=historical.ties+observed.ties;
+        return x;
+    }
     static Stats[] stats(){Stats[] a=new Stats[K];for(int i=0;i<K;i++)a[i]=new Stats();return a;}
     static final class Market{
         final int asset;final long end;
@@ -108,8 +113,10 @@ final class ProspectiveScan {
                 base[i]=m.historical;baselineEnd[i]=m.end;baselineDigest[i]=m.digest;
             }
             for(int k=0;k<K;k++)if(m.directions[k]!=0){
-                Stats s=shadow[i][k];boolean online=s.n()>=MIN_EVIDENCE;
-                Candidate c=new Candidate(i,k,m.directions[k],online?s:base[i][k],online?"PROSPECTIVO_SESSAO":"HISTORICO_CONGELADO");
+                Stats observed=shadow[i][k];boolean online=observed.n()>=MIN_EVIDENCE;
+                Stats evidence=online?observed:combined(base[i][k],observed);
+                String basis=online?"PROSPECTIVO_SESSAO":observed.n()>0?"HISTORICO_E_PROSPECTIVO":"HISTORICO_CONGELADO";
+                Candidate c=new Candidate(i,k,m.directions[k],evidence,basis);
                 q.candidates.add(c);
                 if(c.eligible&&(q.picked==null||c.score>q.picked.score))q.picked=c;
             }

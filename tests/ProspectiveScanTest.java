@@ -36,7 +36,8 @@ public final class ProspectiveScanTest{
         ok(!e.settle(batch(END+120000,false,true,false),END+127000));
         ok(e.plan(b,END+6000,END+600000)==null);
         r=e.plan(batch(END+120000,false,true,false),END+126000,END+600000);
-        ok(r!=null&&r.picked.basis.equals("HISTORICO_CONGELADO")&&r.picked.n==50);
+        ok(r!=null&&r.picked.basis.equals("HISTORICO_E_PROSPECTIVO")&&r.picked.n==51&&r.picked.wins==41);
+        ok(e.rounds.get(0).picked.n==50&&e.base[0][0].n()==50&&e.shadow[0][0].n()==1);
         ok(e.confirmPersisted(r,END+127000));
         ok(e.settle(batch(END+240000,false,false,true),END+246000)&&e.uncertain&&e.unresolved==1&&e.pickedStats.n()==1);
         ok(e.plan(batch(END+240000,false,true,false),END+246000,END+600000)==null);
@@ -46,6 +47,13 @@ public final class ProspectiveScanTest{
         e=new ProspectiveScan();ok(e.plan(b,END+6000,END+120000)==null);
         r=e.plan(b,END+6000,END+600000);ok(e.confirmPersisted(r,END+7000));e.stop("PAROU");ok(e.unresolved==1&&e.pickedStats.n()==0);
         e=new ProspectiveScan();r=e.plan(b,END+6000,END+600000);ok(!e.confirmPersisted(r,r.target-4999));e.invalidate("ATRASO");ok(r.picked!=null&&r.persistedAt==0&&e.pending==null&&e.pickedStats.n()==0);
+        e=new ProspectiveScan();
+        r=e.plan(b,END+6000,END+600000);e.invalidate("TESTE");
+        for(int i=0;i<30;i++)e.shadow[0][0].add(-1);
+        r=e.plan(batch(END+120000,false,true,false),END+126000,END+600000);
+        ok(r!=null&&r.picked!=null&&r.picked.asset!=0);
+        ProspectiveScan.Candidate zero=r.candidates.get(0);
+        ok(zero.basis.equals("PROSPECTIVO_SESSAO")&&zero.n==30&&!zero.eligible);
         System.out.println(n+" prospective checks passed");
     }
 }

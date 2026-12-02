@@ -1,0 +1,167 @@
+package br.dt.iqdemo;
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import java.time.Instant;
+import java.util.*;
+import org.json.*;
+
+public final class ProspectiveActivity extends Activity {
+    final Handler h=new Handler(Looper.getMainLooper());
+    final int[] minutes={15,30,60};
+    Spinner duration;Button start,stop,share;TextView status,results;
+    ProspectiveScan engine;
+    Thread worker;int generation,scans,errors,late;
+    long begun,deadline,startedWall,next;
+    boolean running;
+    String sessionId="",reason="",report="";
+    String[] availability=new String[ProspectiveScan.N];
+    final Runnable ticker=new Runnable(){public void run(){
+        if(!running)return;
+        long now=SystemClock.elapsedRealtime();
+        if(now>=deadline){finishSession("PRAZO_ENCERRADO");return;}
+        render();
+        if(worker==null&&now>=next){
+            if(engine.pending==null||System.currentTimeMillis()>=engine.pending.target+ProspectiveScan.MINUTE+3000)fetch();
+        }
+        if(running)h.postDelayed(this,1000);
+    }};
+    TextView text(LinearLayout p,String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setPadding(0,8,0,8);p.addView(v);return v;}
+    Button button(LinearLayout p,String s,View.OnClickListener click){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setMinHeight(48);b.setOnClickListener(click);p.addView(b);return b;}
+    @Override public void onCreate(Bundle saved){
+        super.onCreate(saved);
+        ScrollView sc=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setPadding(24,48,24,30);sc.addView(p);
+        text(p,"DT "+AppVersion.display()+" | Robô prospectivo",24);
+        text(p,"6 ativos • 8 regras • 48 combinações",18);
+        text(p,"Dados públicos Binance Spot. Simulação direcional local de 1 minuto, com abertura e fechamento teóricos do candle FUTURO. Não envia ordens, não é execução Spot nem IQ Option. Sem credenciais.",15);
+        text(p,"Capital virtual US$ 10.000 • risco fixo US$ 25 • perda/drawdown máximo US$ 200 • payout hipotético 80% e custo US$ 0,25. Sem Gale. A seleção pode ficar sem operar.",14);
+        text(p,"Duração da sessão",16);
+        duration=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"15 minutos","30 minutos","60 minutos"});a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);duration.setAdapter(a);p.addView(duration);
+        start=button(p,"Iniciar robô multiativo",v->confirm());
+        stop=button(p,"Encerrar sessão",v->finishSession("ENCERRADO_PELO_USUARIO"));stop.setEnabled(false);
+        status=text(p,"Pronto. Mantenha o DT aberto durante a sessão.",15);
+        results=text(p,"Nenhuma sessão iniciada nesta tela.",16);
+        share=button(p,"Exportar relatório do robô",v->export());
+        report=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).getString("last","");
+        share.setEnabled(!report.isEmpty());
+        if(!report.isEmpty()){
+            try{JSONObject prev=new JSONObject(report);results.setText("Último relatório: "+prev.optString("estado")+" | "+prev.optInt("operacoes_liquidadas")+" operações liquidadas | saldo "+money(prev.optInt("saldo_centavos",ProspectiveScan.INITIAL))+". Pendências de sessão interrompida não são liquidadas.");}catch(JSONException ignored){}
+        }
+        setContentView(sc);
+    }
+    void confirm(){
+        if(running)return;
+        int m=minutes[duration.getSelectedItemPosition()];
+        new AlertDialog.Builder(this).setTitle("Iniciar sessão prospectiva").setMessage("Monitorar BTC, ETH, SOL, BNB, XRP e ADA/USDT por "+m+" minutos? O DT consultará somente a fonte pública HTTPS. Registra decisões antes da vela alvo e avalia após o fechamento. A carteira é fictícia. A nova sessão substitui o último relatório deste módulo; exporte-o antes se necessário. Sair da tela encerra a sessão.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Iniciar",(d,w)->begin(m)).show();
+    }
+    void begin(int m){
+        if(running)return;
+        engine=new ProspectiveScan();sessionId=UUID.randomUUID().toString();scans=errors=late=0;Arrays.fill(availability,"AGUARDANDO");
+        generation++;running=true;reason="EM_ANDAMENTO";begun=SystemClock.elapsedRealtime();startedWall=System.currentTimeMillis();deadline=begun+m*60000L;next=begun;
+        start.setEnabled(false);duration.setEnabled(false);stop.setEnabled(true);share.setEnabled(false);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if(!save()){finishSession("FALHA_ARMAZENAMENTO");return;}
+        h.post(ticker);
+    }
+    void fetch(){
+        int ticket=generation;boolean[] train=engine.needsHistory();scans++;next=SystemClock.elapsedRealtime()+30000;
+        status.setText("Consultando mercados públicos e validando candles...");
+        worker=new Thread(()->{
+            try{
+                ProspectiveScan.Batch b=ProspectiveFeed.fetch(train);
+                h.post(()->accept(ticket,b));
+            }catch(RecentM1Public.HttpStatusException e){
+                h.post(()->{if(valid(ticket)){worker=null;errors++;finishSession("FONTE_HTTP_"+e.status);}});
+            }catch(Exception e){h.post(()->{if(valid(ticket)){worker=null;errors++;status.setText("Lote indisponível; nenhuma decisão criada.");next=SystemClock.elapsedRealtime()+30000;if(!save())finishSession("FALHA_ARMAZENAMENTO");}});}
+        },"DT-Prospective");worker.start();
+    }
+    boolean valid(int ticket){return running&&generation==ticket;}
+    void accept(int ticket,ProspectiveScan.Batch b){
+        if(!valid(ticket))return;
+        worker=null;long mono=SystemClock.elapsedRealtime(),now=System.currentTimeMillis();
+        if(mono>=deadline){finishSession("PRAZO_ENCERRADO");return;}
+        if(Math.abs((now-startedWall)-(mono-begun))>2000){finishSession("RELOGIO_ALTERADO");return;}
+        availability=b.status.clone();
+        if(engine.settle(b,now)){
+            if(!save()){finishSession("FALHA_ARMAZENAMENTO");return;}
+            if(engine.uncertain){finishSession("RESULTADO_SELECIONADO_INDISPONIVEL");return;}
+        }
+        if(engine.pending==null){
+            ProspectiveScan.Round q=engine.plan(b,now,startedWall+(deadline-begun));
+            if(q!=null){
+                if(!save()){engine.invalidate("DECISAO_NAO_PERSISTIDA");finishSession("FALHA_ARMAZENAMENTO");return;}
+                if(System.currentTimeMillis()+5000>=q.target){late++;engine.invalidate("DECISAO_FORA_DO_PRAZO");if(!save()){finishSession("FALHA_ARMAZENAMENTO");return;}}
+            }
+        }
+        next=SystemClock.elapsedRealtime()+15000;
+        status.setText(engine.pending==null?"Aguardando próxima janela de decisão.":"Decisão registrada. Aguardando fechamento da vela alvo.");
+        if(!save()){finishSession("FALHA_ARMAZENAMENTO");return;}
+        render();
+    }
+    void finishSession(String why){
+        if(!running)return;
+        running=false;generation++;h.removeCallbacks(ticker);
+        if(worker!=null){worker.interrupt();worker=null;}
+        reason=why;engine.stop("NAO_LIQUIDADO_"+why);
+        boolean saved=save();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setEnabled(true);duration.setEnabled(true);stop.setEnabled(false);share.setEnabled(!report.isEmpty());
+        status.setText(why+(saved?" | relatório disponível.":" | falha de gravação; último registro persistido preservado, relatório em memória se disponível."));render();
+    }
+    @Override protected void onPause(){if(running)finishSession("SAIU_DA_TELA");super.onPause();}
+    @Override protected void onDestroy(){if(running)finishSession("TELA_ENCERRADA");super.onDestroy();}
+    static String money(int cents){return String.format(new Locale("pt","BR"),"US$ %,.2f",cents/100.0);}
+    void render(){
+        if(engine==null)return;
+        StringBuilder s=new StringBuilder("Saldo virtual: ").append(money(engine.balance)).append("\nResultado: ").append(money(engine.balance-ProspectiveScan.INITIAL))
+          .append(" | drawdown: ").append(money(engine.drawdown)).append("\nOperações liquidadas: ").append(engine.pickedStats.n())
+          .append(" | V/D/E: ").append(engine.pickedStats.wins).append('/').append(engine.pickedStats.losses).append('/').append(engine.pickedStats.ties)
+          .append("\nRodadas registradas: ").append(engine.rounds.size()).append(" | consultas: ").append(scans);
+        if(running)s.append(" | restante: ").append(Math.max(0,(deadline-SystemClock.elapsedRealtime())/1000)).append(" s");
+        if(engine.pending!=null){ProspectiveScan.Round r=engine.pending;s.append("\nVela alvo: ").append(Instant.ofEpochMilli(r.target)).append("\n").append(r.picked==null?"Sem operação na carteira; avaliação paralela":ProspectiveScan.SYMBOLS[r.picked.asset]+" • "+ShortDemo.NAMES[r.picked.rule]+" • "+(r.picked.direction>0?"ALTA":"BAIXA"));}
+        for(int i=0;i<ProspectiveScan.N;i++){
+            int n=0;for(ProspectiveScan.Stats t:engine.shadow[i])n+=t.n();
+            s.append("\n").append(ProspectiveScan.SYMBOLS[i]).append(" | ").append(availability[i]).append(" | ").append(n).append(" sinais avaliados");
+        }
+        results.setText(s.toString());
+    }
+    static JSONObject stats(ProspectiveScan.Stats s)throws JSONException{
+        return new JSONObject().put("n",s.n()).put("vitorias",s.wins).put("derrotas",s.losses).put("empates",s.ties).put("resultado_teorico_centavos",s.net()).put("score_heuristico",s.score());
+    }
+    boolean save(){
+        try{
+            JSONObject j=new JSONObject().put("app","DT "+AppVersion.name()).put("tipo","ROBO_MULTIATIVO_PROSPECTIVO_LOCAL").put("motor",ProspectiveScan.VERSION).put("motor_sinais",ShortDemo.VERSION)
+              .put("id_sessao",sessionId).put("estado",reason).put("inicio_utc_ms",startedWall).put("duracao_configurada_ms",deadline-begun).put("atualizado_utc_ms",System.currentTimeMillis())
+              .put("fonte",RecentM1.BASE).put("intervalo_segundos",60).put("ordens_corretora",0).put("conta_conectada",false).put("execucao_real",false).put("payout_hipotetico_pct",ShortDemo.PAYOUT_PERCENT)
+              .put("capital_inicial_centavos",ProspectiveScan.INITIAL).put("risco_centavos",ProspectiveScan.RISK).put("custo_centavos",ShortDemo.FEE).put("limite_perda_drawdown_centavos",ProspectiveScan.LIMIT)
+              .put("saldo_centavos",engine.balance).put("drawdown_centavos",engine.drawdown).put("operacoes_liquidadas",engine.pickedStats.n()).put("resultado_carteira",stats(engine.pickedStats))
+              .put("selecoes_sem_liquidacao",engine.unresolved).put("consultas",scans).put("erros_consulta",errors).put("decisoes_atrasadas",late)
+              .put("nota","Decisões persistidas antes do candle alvo; abertura/fechamento teóricos posteriores, sem fill, spread ou slippage observado. Payout/custo hipotéticos. Janela histórica congelada por ativo, resultado prospectivo separado. Mínimo 30 sinais, lucro histórico/observado positivo e ranking Wilson nominal, não garantia estatística. Sem Gale. Carteira única, reiniciada por sessão. Não são preços IQ Option nem execução Spot.");
+            JSONArray markets=new JSONArray(),rules=new JSONArray(),rounds=new JSONArray();
+            for(int i=0;i<ProspectiveScan.N;i++){
+                JSONArray models=new JSONArray();
+                for(int k=0;k<ProspectiveScan.K;k++)models.put(new JSONObject().put("regra",ShortDemo.NAMES[k]).put("historico",engine.base[i]==null?JSONObject.NULL:stats(engine.base[i][k])).put("prospectivo_paralelo",stats(engine.shadow[i][k])));
+                markets.put(new JSONObject().put("ativo",ProspectiveScan.SYMBOLS[i]).put("status_dados",availability[i]).put("fim_historico_exclusivo_ms",engine.baselineEnd[i]).put("sha256_historico",engine.baselineDigest[i]==null?JSONObject.NULL:engine.baselineDigest[i]).put("selecionadas",stats(engine.pickedByAsset[i])).put("modelos",models));
+            }
+            for(int k=0;k<ProspectiveScan.K;k++)rules.put(new JSONObject().put("regra",ShortDemo.NAMES[k]).put("selecionadas",stats(engine.pickedByRule[k])));
+            for(ProspectiveScan.Round r:engine.rounds){
+                JSONArray cs=new JSONArray(),bars=new JSONArray(),available=new JSONArray();
+                for(ProspectiveScan.Candidate c:r.candidates)cs.put(new JSONObject().put("ativo",ProspectiveScan.SYMBOLS[c.asset]).put("regra",ShortDemo.NAMES[c.rule]).put("direcao",c.direction).put("base_score",c.basis).put("n_anterior",c.n).put("vitorias_anteriores",c.wins).put("derrotas_anteriores",c.losses).put("empates_anteriores",c.ties).put("net_anterior_centavos",c.net).put("score",c.score).put("elegivel",c.eligible).put("selecionado",c==r.picked).put("resultado",c.outcome==null?JSONObject.NULL:c.outcome));
+                for(int i=0;i<ProspectiveScan.N;i++){
+                    available.put(new JSONObject().put("ativo",ProspectiveScan.SYMBOLS[i]).put("status",r.availability[i]).put("sha256_amostra_sinal",r.digests[i]==null?JSONObject.NULL:r.digests[i]));
+                    CandleCsv.Candle b=r.outcomes[i];if(b!=null)bars.put(new JSONObject().put("ativo",ProspectiveScan.SYMBOLS[i]).put("abertura_utc_ms",b.time.toEpochMilli()).put("open",b.o.toPlainString()).put("high",b.h.toPlainString()).put("low",b.l.toPlainString()).put("close",b.c.toPlainString()));
+                }
+                rounds.put(new JSONObject().put("decisao_utc_ms",r.decision).put("fonte_inicio_ms",r.serverStart).put("fonte_fim_ms",r.serverEnd).put("fim_sinais_exclusivo_ms",r.signalEnd).put("alvo_abertura_utc_ms",r.target).put("alvo_fechamento_utc_ms",r.target+60000).put("estado",r.state).put("motivo",r.reason).put("avaliado_utc_ms",r.resolvedAt).put("resultado_carteira_centavos",r.net).put("saldo_centavos",r.balance).put("mercados",available).put("candidatos",cs).put("candles_alvo",bars));
+            }
+            j.put("mercados",markets).put("por_estrategia",rules).put("rodadas",rounds);
+            String newReport=j.toString(2);report=newReport;
+            return getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).edit().putString("last",newReport).commit();
+        }catch(Exception e){return false;}
+    }
+    void export(){
+        if(running||report.isEmpty())return;
+        try{android.net.Uri u=ReportProvider.create(this,report);Intent i=new Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM,u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("DT_ROBO_PROSPECTIVO.json",u));startActivity(Intent.createChooser(i,"Relatório prospectivo"));}
+        catch(Exception e){status.setText("Falha ao compartilhar relatório.");}
+    }
+}

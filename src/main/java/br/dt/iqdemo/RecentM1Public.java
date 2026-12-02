@@ -14,7 +14,7 @@ final class RecentM1Public {
         HttpStatusException(int status){super("Fonte pública indisponível (HTTP "+status+"). Nenhuma tentativa alternativa.");this.status=status;}
         boolean stopAutomatic(){return status==418||status==429||status==401||status==403||status==451;}
     }
-    private static String get(String url,int max)throws IOException{
+    static String get(String url,int max)throws IOException{
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cancelado");
         HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();
         c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(10000);c.setReadTimeout(10000);c.setRequestMethod("GET");

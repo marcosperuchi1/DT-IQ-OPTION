@@ -69,7 +69,7 @@ public final class ProspectiveActivity extends Activity {
     void confirm(){
         if(running||storageBlocked)return;
         int m=minutes[duration.getSelectedItemPosition()];
-        new AlertDialog.Builder(this).setTitle("Iniciar sessão prospectiva").setMessage("Monitorar BTC, ETH, SOL, BNB, XRP e ADA/USDT por "+m+" minutos? O DT consultará somente a fonte pública HTTPS. Registra decisões antes da vela alvo e avalia após o fechamento. As duas carteiras são fictícias, reiniciam a cada sessão. A memória anterior é mantida; a contextual começa a ser medida a partir desta versão. O último relatório detalhado é substituído. Exporte-o antes se necessário. Sair da tela encerra a sessão.")
+        new AlertDialog.Builder(this).setTitle("Iniciar sessão prospectiva").setMessage("Monitorar BTC, ETH, SOL, BNB, XRP e ADA/USDT por "+m+" minutos? O DT consultará somente a fonte pública HTTPS. Registra decisões antes da vela alvo e avalia após o fechamento. As duas carteiras são fictícias, reiniciam a cada sessão. A memória legada e contextual anterior é mantida. Novas hipóteses Alex são avaliadas em paralelo, sem selecionar entradas. O último relatório detalhado é substituído. Exporte-o antes se necessário. Sair da tela encerra a sessão.")
             .setNegativeButton("Cancelar",null).setPositiveButton("Iniciar",(d,w)->begin(m)).show();
     }
     void begin(int m){
@@ -174,7 +174,7 @@ public final class ProspectiveActivity extends Activity {
         }
         s.append("\nMemória: ").append(engine.memory.observations()).append(" avaliações acumuladas | ").append(engine.memory.selected()).append(" seleções avaliadas");
         int ready=0;for(int i=0;i<ProspectiveScan.N;i++)for(int k=StrategyLab.BASE;k<ProspectiveScan.K;k++)if(StrategyLab.gate(engine.memory.histories[i][k]).eligible())ready++;
-        s.append("\nLaboratório antigo: ").append(ready).append(" / 168 aprovadas pela regra 0.12.0.").append("\nEvidência contextual: ").append(c.memory.observations()).append(" (variantes novas: ").append(c.memory.variantObservations()).append(").");
+        s.append("\nLaboratório antigo: ").append(ready).append(" / 168 aprovadas pela regra 0.12.0.").append("\nEvidência contextual: ").append(c.memory.observations()).append(" (variantes novas: ").append(c.memory.variantObservations()).append(").").append("\nLaboratório Alex (sombra): ").append(c.memory.alexObservations()).append(" avaliações acumuladas; 12 hipóteses + 2 controles, sem seleção.");
         results.setText(s.toString());
     }
     static JSONObject stats(ProspectiveScan.Stats s)throws JSONException{
@@ -206,6 +206,18 @@ public final class ProspectiveActivity extends Activity {
                 if(regime==ContextMemory.GLOBAL){StrategyLab.Gate gate=StrategyLab.gate(hist);x.put("estado_laboratorio",gate.state).put("triagem",stats(gate.screen)).put("validacao_posterior",stats(gate.validation));}
                 contextRecords.put(x);
             }
+            JSONArray alexModels=new JSONArray();
+            for(int a=0;a<ProspectiveScan.N;a++)for(int k=ContextMemory.ALEX_START;k<ContextMemory.RULES;k++){
+                LearningMemory.History hist=cm.history(a,k,ContextMemory.GLOBAL);StrategyLab.Gate gate=StrategyLab.gate(hist);
+                alexModels.put(new JSONObject().put("ativo",ProspectiveScan.SYMBOLS[a]).put("regra",ContextResearch.name(k)).put("modo","SOMBRA")
+                    .put("controle",k-ContextMemory.ALEX_START>=AlexResearch.HYPOTHESES).put("total",stats(hist.total)).put("recente",stats(hist.window()))
+                    .put("triagem",stats(gate.screen)).put("validacao_posterior",stats(gate.validation)).put("estado_evidencia",gate.state)
+                    .put("resultado_hipotetico_payout72_centavos",1800L*hist.total.wins-2500L*hist.total.losses));
+            }
+            j.put("laboratorio_alex",new JSONObject().put("schema",AlexResearch.VERSION).put("hipoteses",AlexResearch.HYPOTHESES)
+                .put("controles",AlexResearch.COUNT-AlexResearch.HYPOTHESES).put("avaliacoes_acumuladas",cm.alexObservations())
+                .put("nota","Hipoteses OHLC inspiradas nas transcricoes, parametros proprios nao confirmados pelo autor. Somente sombra, nenhum sinal Alex pode selecionar carteira. Pivos confirmados antes do candle de sinal. Payout72 e sensibilidade hipotetica por modelo, sem soma de carteiras. Sinais correlacionados, sem inferencia de rentabilidade. Dados de volume e intravela nao incluidos. Rodadas apenas Alex podem aumentar abstencoes das carteiras anteriores.")
+                .put("modelos",alexModels));
             j.put("memoria_contextual",contextRecords).put("variantes_parametros",variantDefs);
             JSONArray markets=new JSONArray(),rules=new JSONArray(),rounds=new JSONArray();
             for(int i=0;i<ProspectiveScan.N;i++){
@@ -239,7 +251,10 @@ public final class ProspectiveActivity extends Activity {
             }
             j.put("mercados",markets).put("por_estrategia",rules).put("rodadas",rounds);
             String newReport=j.toString(2),oldMemory=engine.memory.encode(),contextMemory=cm.encode(oldMemory);
-            SharedPreferences.Editor editor=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).edit().putString("last",newReport).putString("learning_v1",CheckpointStorage.pack(oldMemory)).putBoolean("learning_initialized",true).putString("context_v1",CheckpointStorage.pack(contextMemory)).putBoolean("context_initialized",true);
+            SharedPreferences checkpoint=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE);
+            SharedPreferences.Editor editor=checkpoint.edit().putString("last",newReport).putString("learning_v1",CheckpointStorage.pack(oldMemory)).putBoolean("learning_initialized",true).putString("context_v1",CheckpointStorage.pack(contextMemory)).putBoolean("context_initialized",true);
+            String previousContext=checkpoint.getString("context_v1","");
+            if(!previousContext.isEmpty()&&!checkpoint.contains("context_pre_alex_v1")&&CheckpointStorage.unpack(previousContext).substring(65).startsWith(ContextMemory.PRE_ALEX_VERSION+"\n"))editor.putString("context_pre_alex_v1",previousContext).putString("learning_pre_alex_v1",checkpoint.getString("learning_v1","")).putString("report_pre_alex_v1",checkpoint.getString("last",""));
             if(!legacyToPreserve.isEmpty())editor.putString("legacy_0_11_1",legacyToPreserve);
             boolean ok=editor.commit();if(ok){legacyToPreserve="";report=newReport;durableReport=newReport;}else{storageBlocked=true;recordStartup(stage.equals("PRIMEIRO_CHECKPOINT")?stage:"GRAVAR_CHECKPOINT",new IllegalStateException("commit retornou false"));}return ok;
         }catch(Exception e){storageBlocked=true;recordStartup(stage.equals("PRIMEIRO_CHECKPOINT")?stage:"SERIALIZAR_CHECKPOINT",e);return false;}

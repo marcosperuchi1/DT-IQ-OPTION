@@ -90,10 +90,11 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.M1ResearchTest
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/M1AutoSession.java" "$project/tests/M1AutoSessionTest.java"
           java -cp "$work/tests" br.dt.iqdemo.M1AutoSessionTest
-          javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/ProspectiveScan.java" "$main/java/br/dt/iqdemo/LearningMemory.java" "$main/java/br/dt/iqdemo/StrategyLab.java" "$main/java/br/dt/iqdemo/MarketContext.java" "$main/java/br/dt/iqdemo/ContextMemory.java" "$main/java/br/dt/iqdemo/ContextResearch.java" "$main/java/br/dt/iqdemo/SessionBootstrap.java" "$main/java/br/dt/iqdemo/CheckpointStorage.java" "$project/tests/CheckpointStorageTest.java" "$project/tests/SessionBootstrapTest.java" "$project/tests/ProspectiveScanTest.java" "$project/tests/LearningMemoryTest.java" "$project/tests/ContextResearchTest.java"
+          javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/ProspectiveScan.java" "$main/java/br/dt/iqdemo/LearningMemory.java" "$main/java/br/dt/iqdemo/StrategyLab.java" "$main/java/br/dt/iqdemo/MarketContext.java" "$main/java/br/dt/iqdemo/AlexResearch.java" "$main/java/br/dt/iqdemo/ContextMemory.java" "$main/java/br/dt/iqdemo/ContextResearch.java" "$main/java/br/dt/iqdemo/SessionBootstrap.java" "$main/java/br/dt/iqdemo/CheckpointStorage.java" "$project/tests/CheckpointStorageTest.java" "$project/tests/SessionBootstrapTest.java" "$project/tests/ProspectiveScanTest.java" "$project/tests/LearningMemoryTest.java" "$project/tests/ContextResearchTest.java" "$project/tests/AlexResearchTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ProspectiveScanTest
           java -cp "$work/tests" br.dt.iqdemo.LearningMemoryTest
           java -cp "$work/tests" br.dt.iqdemo.ContextResearchTest
+          java -cp "$work/tests" br.dt.iqdemo.AlexResearchTest
           java -cp "$work/tests" br.dt.iqdemo.SessionBootstrapTest
           java -cp "$work/tests" br.dt.iqdemo.CheckpointStorageTest
           # Enforce the action boundary: only the local simulator has an action path.

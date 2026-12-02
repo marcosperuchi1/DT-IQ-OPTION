@@ -15,7 +15,7 @@ public final class ContextResearchTest {
         ProspectiveScan.Market m=b.markets[0];int regime=m.context.id;
         ok(regime==0&&m.context.efficiency==0&&Math.abs(m.context.relativeVolatility-1)<1e-8);
         boolean[] missing=new boolean[600];ok(MarketContext.classify(m.rows,missing,600).id==MarketContext.UNKNOWN);
-        ok(ContextMemory.RULES==42&&MarketContext.variants(m.rows,599).length==6);
+        ok(ContextMemory.OLD_RULES==42&&ContextMemory.RULES==56&&MarketContext.variants(m.rows,599).length==20);
         List<CandleCsv.Candle> copyBars=new ArrayList<>(m.rows);
         CandleCsv.Candle tail=m.rows.get(599);
         copyBars.set(599,new CandleCsv.Candle(new String[]{tail.time.toString(),"1.0000","1.5000","0.5000","1.2000"}));

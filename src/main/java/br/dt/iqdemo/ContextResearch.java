@@ -3,7 +3,7 @@ import java.util.*;
 
 /** Conservative challenger vs the exact legacy selector. No historical profit can authorize the challenger. */
 final class ContextResearch {
-    static final String VERSION="context-challenger-v1";
+    static final String VERSION="context-challenger-v2-alex-shadow";
     static final int GLOBAL_MIN=30,CONTEXT_MIN=20,RECENT_MIN=10;
     static final double BREAK_EVEN=5.0/9.0;
     final LearningMemory legacy;
@@ -27,7 +27,7 @@ final class ContextResearch {
         Signal(int a,int k,int d,int r,LearningMemory.History g,LearningMemory.History l,boolean experimental){
             asset=a;rule=k;direction=d;regime=r;global=g.window();local=l.window();last10=recentDecisive(g,RECENT_MIN);
             score=Math.min(global.score(),local.score());
-            gate=experimental&&!StrategyLab.gate(g).eligible()?"LAB_"+StrategyLab.gate(g).state:
+            gate=k>=ContextMemory.ALEX_START?"ALEX_SOMBRA":experimental&&!StrategyLab.gate(g).eligible()?"LAB_"+StrategyLab.gate(g).state:
                 global.decisive()<GLOBAL_MIN?"COLETA_GLOBAL":
                 last10.decisive()<RECENT_MIN||last10.net()<=0?"VETO_RECENTE":
                 global.net()<=0||global.score()<=BREAK_EVEN?"SEM_VANTAGEM_GLOBAL":

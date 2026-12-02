@@ -6,8 +6,10 @@ final class MarketContext {
     static final String VERSION="er20-tr20-vs40-v1";
     static final String[] NAMES={"LATERAL_NORMAL","LATERAL_VOL_ALTA","ALTA_NORMAL","ALTA_VOL_ALTA","BAIXA_NORMAL","BAIXA_VOL_ALTA"};
     static final int COUNT=NAMES.length,UNKNOWN=-1;
-    static final String[] VARIANTS={"LAB EMA 5/13","LAB EMA 12/26","LAB RSI 7","LAB RSI 21","LAB Rompimento 10","LAB Rompimento 40"};
-    static final String[] DEFINITIONS={"Cruzamento EMA5/13","Cruzamento EMA12/26","RSI7 retorna de 30/70","RSI21 retorna de 30/70","Fechamento rompe extremos das 10 velas anteriores","Fechamento rompe extremos das 40 velas anteriores"};
+    static final int ORIGINAL_VARIANTS=6;
+    static final String[] VARIANTS=join(new String[]{"LAB EMA 5/13","LAB EMA 12/26","LAB RSI 7","LAB RSI 21","LAB Rompimento 10","LAB Rompimento 40"},AlexResearch.NAMES);
+    static final String[] DEFINITIONS=join(new String[]{"Cruzamento EMA5/13","Cruzamento EMA12/26","RSI7 retorna de 30/70","RSI21 retorna de 30/70","Fechamento rompe extremos das 10 velas anteriores","Fechamento rompe extremos das 40 velas anteriores"},AlexResearch.DEFINITIONS);
+    static String[] join(String[] a,String[] b){String[] out=Arrays.copyOf(a,a.length+b.length);System.arraycopy(b,0,out,a.length,b.length);return out;}
     final int id;
     final double efficiency,relativeVolatility,atrFraction;
     MarketContext(int id,double e,double v,double a){this.id=id;efficiency=e;relativeVolatility=v;atrFraction=a;}
@@ -54,6 +56,7 @@ final class MarketContext {
     }
     static int[] variants(List<CandleCsv.Candle> rows,int end){
         if(end<100||end>rows.size())throw new IllegalArgumentException("Aquecimento variantes");
-        return new int[]{emaCross(rows,end,5,13),emaCross(rows,end,12,26),rsiReturn(rows,end,7),rsiReturn(rows,end,21),breakout(rows,end,10),breakout(rows,end,40)};
+        int[] old={emaCross(rows,end,5,13),emaCross(rows,end,12,26),rsiReturn(rows,end,7),rsiReturn(rows,end,21),breakout(rows,end,10),breakout(rows,end,40)};
+        int[] out=Arrays.copyOf(old,VARIANTS.length);int[] alex=AlexResearch.signals(rows,end);System.arraycopy(alex,0,out,ORIGINAL_VARIANTS,alex.length);return out;
     }
 }

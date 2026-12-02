@@ -5,6 +5,8 @@ import android.os.*;
 import android.view.*;
 import android.widget.*;
 import java.time.Instant;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.json.*;
 
@@ -52,6 +54,7 @@ public final class ProspectiveActivity extends Activity {
         results=text(p,"Nenhuma sessão iniciada nesta tela.",16);
         share=button(p,"Exportar último relatório de operações",v->export());
         diagnostic=button(p,"Exportar diagnóstico de inicialização",v->exportStartup());
+        button(p,"Recuperar memória por arquivo",v->chooseRecovery());
         startupDiagnostic=getSharedPreferences("dt_startup_diag_v1",MODE_PRIVATE).getString("last","");
         report=storageBlocked?durableReport:getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).getString("last","");
         if(storageBlocked){start.setEnabled(false);status.setText("Gravação não confirmada. Feche o processo do DT antes de iniciar outra sessão.");}
@@ -85,7 +88,7 @@ public final class ProspectiveActivity extends Activity {
             LearningMemory memory=ready.legacy;ContextMemory context=ready.context;
             priorEvidence=memory.observations();priorSelections=memory.selected();priorContext=context.observations();
             stage="CRIAR_MOTOR";memory.sessions++;engine=new ProspectiveScan(memory,context);
-        }catch(Exception e){recordStartup(stage,e);status.setText("Inicialização bloqueada: "+stage+". Exporte o diagnóstico de inicialização. Memória não substituída.");return;}
+        }catch(Exception e){recordStartup(stage,e);status.setText("Inicialização bloqueada: "+stage+". Se houver arquivo de recuperação verificado, use Recuperar memória por arquivo. Exporte o diagnóstico se necessário. Memória não substituída.");return;}
         sessionId=UUID.randomUUID().toString();scans=errors=late=0;Arrays.fill(availability,"AGUARDANDO");
         generation++;running=true;reason="EM_ANDAMENTO";begun=SystemClock.elapsedRealtime();startedWall=System.currentTimeMillis();deadline=begun+m*60000L;next=begun;
         start.setEnabled(false);duration.setEnabled(false);stop.setEnabled(true);share.setEnabled(false);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -236,7 +239,7 @@ public final class ProspectiveActivity extends Activity {
             }
             j.put("mercados",markets).put("por_estrategia",rules).put("rodadas",rounds);
             String newReport=j.toString(2),oldMemory=engine.memory.encode(),contextMemory=cm.encode(oldMemory);
-            SharedPreferences.Editor editor=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).edit().putString("last",newReport).putString("learning_v1",oldMemory).putBoolean("learning_initialized",true).putString("context_v1",contextMemory).putBoolean("context_initialized",true);
+            SharedPreferences.Editor editor=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).edit().putString("last",newReport).putString("learning_v1",CheckpointStorage.pack(oldMemory)).putBoolean("learning_initialized",true).putString("context_v1",CheckpointStorage.pack(contextMemory)).putBoolean("context_initialized",true);
             if(!legacyToPreserve.isEmpty())editor.putString("legacy_0_11_1",legacyToPreserve);
             boolean ok=editor.commit();if(ok){legacyToPreserve="";report=newReport;durableReport=newReport;}else{storageBlocked=true;recordStartup(stage.equals("PRIMEIRO_CHECKPOINT")?stage:"GRAVAR_CHECKPOINT",new IllegalStateException("commit retornou false"));}return ok;
         }catch(Exception e){storageBlocked=true;recordStartup(stage.equals("PRIMEIRO_CHECKPOINT")?stage:"SERIALIZAR_CHECKPOINT",e);return false;}
@@ -249,7 +252,8 @@ public final class ProspectiveActivity extends Activity {
                 .put("tentativa_utc_ms",startupAttempt).put("atualizado_utc_ms",System.currentTimeMillis())
                 .put("android_sdk",Build.VERSION.SDK_INT).put("motor",ProspectiveScan.VERSION).put("checkpoint_nao_confirmado",storageBlocked);
             SharedPreferences prefs=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE);
-            j.put("memoria_legada_presente",prefs.contains("learning_v1")).put("memoria_contextual_presente",prefs.contains("context_v1"));
+            j.put("memoria_legada_presente",prefs.contains("learning_v1")).put("memoria_contextual_presente",prefs.contains("context_v1")).put("backup_recuperacao_presente",prefs.contains("recovery_backup_original_v1"));
+            if(prefs.contains("recovery_checksum_original_coincide"))j.put("checksum_original_coincide",prefs.getBoolean("recovery_checksum_original_coincide",false));
             String old=durableReport.isEmpty()?report:durableReport;
             if(!old.isEmpty())try{JSONObject prev=new JSONObject(old);JSONObject learn=prev.optJSONObject("aprendizado");j.put("ultimo_relatorio_app",prev.optString("app"));if(learn!=null)j.put("avaliacoes_ultimo_relatorio",learn.optLong("avaliacoes_acumuladas"));}catch(JSONException ignored){}
             if(error!=null){
@@ -264,6 +268,54 @@ public final class ProspectiveActivity extends Activity {
             // Separate file: never flush the learning preferences while recording an error.
             getSharedPreferences("dt_startup_diag_v1",MODE_PRIVATE).edit().putString("last",startupDiagnostic).apply();
         }catch(Exception ignored){}
+    }
+    static final int RECOVERY_REQUEST=13102;
+    void chooseRecovery(){
+        if(running||storageBlocked){status.setText("Encerre a sessão ou reinicie o processo antes de recuperar.");return;}
+        try{
+            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            startActivityForResult(i,RECOVERY_REQUEST);
+        }catch(RuntimeException e){status.setText("Seletor de arquivos indisponível.");}
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=RECOVERY_REQUEST||result!=RESULT_OK||data==null||data.getData()==null||running||storageBlocked)return;
+        stage="RECUPERAR_MEMORIA";startupAttempt=System.currentTimeMillis();
+        try{
+            SharedPreferences prefs=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE);
+            String old=prefs.getString("learning_v1",""),last=prefs.getString("last","");
+            durableReport=last;report=last;
+            if(old.isEmpty()||!prefs.contains("learning_initialized")||prefs.contains("context_initialized")||prefs.contains("context_v1")||prefs.contains("recovery_backup_original_v1"))throw new IllegalStateException("Recuperacao nao aplicavel ao estado atual");
+            LearningMemory valid=null;
+            try{valid=LearningMemory.decode(CheckpointStorage.unpack(old));}catch(IllegalArgumentException expected){}
+            if(valid!=null){status.setText("A memória atual já está íntegra: "+valid.observations()+" avaliações. Inicie normalmente.");return;}
+            String imported;
+            try(InputStream in=getContentResolver().openInputStream(data.getData())){
+                if(in==null)throw new IOException("Arquivo indisponivel");
+                ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[8192];int n;
+                while((n=in.read(buf))!=-1){if(n==0)continue;if(out.size()+n>3000000)throw new IOException("Arquivo acima do limite");out.write(buf,0,n);}
+                imported=new String(out.toByteArray(),StandardCharsets.UTF_8);
+            }
+            MemoryRecovery.Verified verified=MemoryRecovery.verify(imported,last,old);
+            String msg="Recuperar "+verified.memory.observations()+" avaliações e "+verified.memory.selected()+" seleções, conferidas com o último relatório local? "+(verified.originalChecksumMatches?"A assinatura original coincide com a reconstrução. ":"A assinatura original não coincide ou não pôde ser lida; a recuperação foi conferida com os resultados e contagens do relatório local. ")+"A cópia original será preservada. A carteira contextual começa sem dados contextuais antigos.";
+            new AlertDialog.Builder(this).setTitle("Confirmar recuperação").setMessage(msg).setNegativeButton("Cancelar",null)
+                .setPositiveButton("Recuperar",(d,v)->applyRecovery(old,last,verified)).show();
+        }catch(Exception e){recordStartup(stage,e);status.setText("Recuperação não realizada. "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())+". Memória anterior preservada.");}
+    }
+    void applyRecovery(String old,String last,MemoryRecovery.Verified verified){
+        if(running||storageBlocked)return;
+        try{
+            SharedPreferences prefs=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE);
+            if(!old.equals(prefs.getString("learning_v1",""))||!last.equals(prefs.getString("last",""))||prefs.contains("context_v1")||prefs.contains("context_initialized")||prefs.contains("recovery_backup_original_v1"))throw new IllegalStateException("Estado mudou durante a confirmacao");
+            String packed=CheckpointStorage.pack(verified.canonical);
+            SessionBootstrap.open(packed,true,"",false,null,x->{});
+            boolean ok=prefs.edit().putString("recovery_backup_original_v1",CheckpointStorage.backupOriginal(old)).putString("recovery_backup_report_v1",last)
+                .putBoolean("recovery_checksum_original_coincide",verified.originalChecksumMatches).putString("learning_v1",packed).putBoolean("learning_initialized",true).commit();
+            if(!ok){storageBlocked=true;throw new IOException("Gravacao nao confirmada");}
+            stage="MEMORIA_RECUPERADA";recordStartup(stage,null);
+            status.setText("Memória recuperada: "+verified.memory.observations()+" avaliações e "+verified.memory.selected()+" seleções. Toque em Iniciar robô multiativo.");
+            results.setText("Cópia original preservada. A próxima sessão criará a memória contextual.");start.setEnabled(true);
+        }catch(Exception e){recordStartup("GRAVAR_RECUPERACAO",e);status.setText("Recuperação não confirmada. Não limpe dados; exporte o diagnóstico.");if(storageBlocked)start.setEnabled(false);}
     }
     void exportStartup(){
         if(running){status.setText("Encerre a sessão antes de exportar o diagnóstico.");return;}

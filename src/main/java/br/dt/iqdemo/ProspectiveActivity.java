@@ -19,17 +19,21 @@ public final class ProspectiveActivity extends Activity {
     long priorEvidence,priorSelections,priorContext;
     static boolean storageBlocked;
     static String durableReport="";
+    String stage="AGUARDANDO",startupDiagnostic="";
+    long startupAttempt;
+    Button diagnostic;
     String sessionId="",reason="",report="",legacyToPreserve="";
     String[] availability=new String[ProspectiveScan.N];
     final Runnable ticker=new Runnable(){public void run(){
         if(!running)return;
         long now=SystemClock.elapsedRealtime();
         if(now>=deadline){finishSession("PRAZO_ENCERRADO");return;}
-        render();
+        try{render();
         if(worker==null&&now>=next){
             if(engine.pending==null||System.currentTimeMillis()>=engine.pending.target+ProspectiveScan.MINUTE+3000)fetch();
         }
         if(running)h.postDelayed(this,1000);
+        }catch(RuntimeException e){abortUncertain("ATUALIZAR_SESSAO",e);}
     }};
     TextView text(LinearLayout p,String s,int size){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setPadding(0,8,0,8);p.addView(v);return v;}
     Button button(LinearLayout p,String s,View.OnClickListener click){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setMinHeight(48);b.setOnClickListener(click);p.addView(b);return b;}
@@ -46,13 +50,16 @@ public final class ProspectiveActivity extends Activity {
         stop=button(p,"Encerrar sessão",v->finishSession("ENCERRADO_PELO_USUARIO"));stop.setEnabled(false);
         status=text(p,"Pronto. Mantenha o DT aberto durante a sessão.",15);
         results=text(p,"Nenhuma sessão iniciada nesta tela.",16);
-        share=button(p,"Exportar relatório do robô",v->export());
+        share=button(p,"Exportar último relatório de operações",v->export());
+        diagnostic=button(p,"Exportar diagnóstico de inicialização",v->exportStartup());
+        startupDiagnostic=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).getString("startup_diagnostic_v1","");
         report=storageBlocked?durableReport:getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).getString("last","");
         if(storageBlocked){start.setEnabled(false);status.setText("Gravação não confirmada. Feche o processo do DT antes de iniciar outra sessão.");}
         share.setEnabled(!report.isEmpty());
         if(!report.isEmpty()){
             try{JSONObject prev=new JSONObject(report);results.setText("Último relatório: "+prev.optString("estado")+" | "+prev.optInt("operacoes_liquidadas")+" operações liquidadas | saldo "+money(prev.optInt("saldo_centavos",ProspectiveScan.INITIAL))+". Pendências de sessão interrompida não são liquidadas.");}catch(JSONException ignored){}
         }
+        if(!report.isEmpty())try{JSONObject old=new JSONObject(report);if(!("DT "+AppVersion.name()).equals(old.optString("app")))status.setText("Versão instalada: "+AppVersion.name()+" | último relatório: "+old.optString("app")+". Toque em iniciar para validar a memória.");}catch(JSONException ignored){}
         button(p,"Exportar relatório anterior 0.11.1 preservado",v->exportLegacy());
         setContentView(sc);
     }
@@ -64,25 +71,28 @@ public final class ProspectiveActivity extends Activity {
     }
     void begin(int m){
         if(running||storageBlocked)return;
+        startupAttempt=System.currentTimeMillis();
+        stage="LER_PREFERENCIAS";
         try{
             SharedPreferences prefs=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE);
             String raw=prefs.getString("learning_v1","");durableReport=prefs.getString("last","");report=durableReport;
-            LearningMemory memory=raw.isEmpty()?new LearningMemory():LearningMemory.decode(raw);
-            if(raw.isEmpty()&&prefs.contains("learning_initialized"))throw new IllegalStateException("Memoria ausente");
-            if(raw.isEmpty()){
-                String old=prefs.getString("last","");
-                if(!old.isEmpty()){memory=ProspectiveMigration.read(old);legacyToPreserve=old;}
+            LearningMemory migrated=null;legacyToPreserve="";
+            if(raw.isEmpty()&&!prefs.contains("learning_initialized")&&!report.isEmpty()){
+                stage="MIGRAR_0111";migrated=ProspectiveMigration.read(report);legacyToPreserve=report;
             }
-            String contextRaw=prefs.getString("context_v1","");
-            if(contextRaw.isEmpty()&&prefs.contains("context_initialized"))throw new IllegalStateException("Contexto ausente");
-            ContextMemory context=contextRaw.isEmpty()?new ContextMemory(memory.lastResolved):ContextMemory.decode(contextRaw,raw,memory);
-            priorEvidence=memory.observations();priorSelections=memory.selected();priorContext=context.observations();memory.sessions++;
-            engine=new ProspectiveScan(memory,context);
-        }catch(Exception e){status.setText("Memória anterior inválida ou incompatível. Sessão bloqueada para não apagar o aprendizado. Exporte o último relatório.");return;}
+            SessionBootstrap.Ready ready=SessionBootstrap.open(raw,prefs.contains("learning_initialized"),
+                prefs.getString("context_v1",""),prefs.contains("context_initialized"),migrated,x->stage=x);
+            LearningMemory memory=ready.legacy;ContextMemory context=ready.context;
+            priorEvidence=memory.observations();priorSelections=memory.selected();priorContext=context.observations();
+            stage="CRIAR_MOTOR";memory.sessions++;engine=new ProspectiveScan(memory,context);
+        }catch(Exception e){recordStartup(stage,e);status.setText("Inicialização bloqueada: "+stage+". Exporte o diagnóstico de inicialização. Memória não substituída.");return;}
         sessionId=UUID.randomUUID().toString();scans=errors=late=0;Arrays.fill(availability,"AGUARDANDO");
         generation++;running=true;reason="EM_ANDAMENTO";begun=SystemClock.elapsedRealtime();startedWall=System.currentTimeMillis();deadline=begun+m*60000L;next=begun;
         start.setEnabled(false);duration.setEnabled(false);stop.setEnabled(true);share.setEnabled(false);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        stage="PRIMEIRO_CHECKPOINT";
         if(!save()){finishSession("FALHA_ARMAZENAMENTO");return;}
+        stage="SESSAO_INICIADA";recordStartup(stage,null);
+        status.setText("Sessão iniciada. Memória recuperada: "+priorEvidence+" avaliações. Consultando mercados...");render();
         h.post(ticker);
     }
     void fetch(){
@@ -91,13 +101,16 @@ public final class ProspectiveActivity extends Activity {
         worker=new Thread(()->{
             try{
                 ProspectiveScan.Batch b=ProspectiveFeed.fetch(train);
-                h.post(()->accept(ticket,b));
+                h.post(()->{if(!valid(ticket))return;try{accept(ticket,b);}catch(RuntimeException e){abortUncertain("PROCESSAR_LOTE",e);}});
             }catch(RecentM1Public.HttpStatusException e){
                 h.post(()->{if(valid(ticket)){worker=null;errors++;finishSession("FONTE_HTTP_"+e.status);}});
             }catch(Exception e){h.post(()->{if(valid(ticket)){worker=null;errors++;status.setText("Lote indisponível; nenhuma decisão criada.");next=SystemClock.elapsedRealtime()+30000;if(!save())finishSession("FALHA_ARMAZENAMENTO");}});}
         },"DT-Prospective");worker.start();
     }
     boolean valid(int ticket){return running&&generation==ticket;}
+    void abortUncertain(String phase,Exception error){
+        storageBlocked=true;recordStartup(phase,error);finishSession("FALHA_INTERNA_"+phase);
+    }
     void accept(int ticket,ProspectiveScan.Batch b){
         if(!valid(ticket))return;
         worker=null;long mono=SystemClock.elapsedRealtime(),now=System.currentTimeMillis();
@@ -136,7 +149,7 @@ public final class ProspectiveActivity extends Activity {
         reason=why;engine.stop("NAO_LIQUIDADO_"+why);
         boolean saved=!storageBlocked&&save();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setEnabled(!storageBlocked);duration.setEnabled(true);stop.setEnabled(false);share.setEnabled(!report.isEmpty());
-        status.setText(why+(saved?" | relatório disponível.":" | falha de gravação; somente o último relatório com gravação confirmada é oferecido. Reinicie o processo do DT."));render();
+        status.setText(why+(saved?" | relatório disponível.":" | exporte o diagnóstico de inicialização. O último relatório confirmado é preservado; reinicie o processo do DT."));if(saved)render();
     }
     @Override protected void onPause(){if(running)finishSession("SAIU_DA_TELA");super.onPause();}
     @Override protected void onDestroy(){if(running)finishSession("TELA_ENCERRADA");super.onDestroy();}
@@ -224,8 +237,37 @@ public final class ProspectiveActivity extends Activity {
             String newReport=j.toString(2),oldMemory=engine.memory.encode(),contextMemory=cm.encode(oldMemory);
             SharedPreferences.Editor editor=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).edit().putString("last",newReport).putString("learning_v1",oldMemory).putBoolean("learning_initialized",true).putString("context_v1",contextMemory).putBoolean("context_initialized",true);
             if(!legacyToPreserve.isEmpty())editor.putString("legacy_0_11_1",legacyToPreserve);
-            boolean ok=editor.commit();if(ok){legacyToPreserve="";report=newReport;durableReport=newReport;}else storageBlocked=true;return ok;
-        }catch(Exception e){storageBlocked=true;return false;}
+            boolean ok=editor.commit();if(ok){legacyToPreserve="";report=newReport;durableReport=newReport;}else{storageBlocked=true;recordStartup(stage.equals("PRIMEIRO_CHECKPOINT")?stage:"GRAVAR_CHECKPOINT",new IllegalStateException("commit retornou false"));}return ok;
+        }catch(Exception e){storageBlocked=true;recordStartup(stage.equals("PRIMEIRO_CHECKPOINT")?stage:"SERIALIZAR_CHECKPOINT",e);return false;}
+    }
+    // Diagnostic is independent of the learning checkpoint and never overwrites the last session.
+    void recordStartup(String phase,Exception error){
+        try{
+            JSONObject j=new JSONObject().put("app","DT "+AppVersion.name()).put("codigo_app",AppVersion.code())
+                .put("tipo","DIAGNOSTICO_INICIALIZACAO_CONTEXTUAL").put("etapa",phase).put("sucesso",error==null)
+                .put("tentativa_utc_ms",startupAttempt).put("atualizado_utc_ms",System.currentTimeMillis())
+                .put("android_sdk",Build.VERSION.SDK_INT).put("motor",ProspectiveScan.VERSION).put("memoria_foi_substituida",false);
+            SharedPreferences prefs=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE);
+            j.put("memoria_legada_presente",prefs.contains("learning_v1")).put("memoria_contextual_presente",prefs.contains("context_v1"));
+            String old=durableReport.isEmpty()?report:durableReport;
+            if(!old.isEmpty())try{JSONObject prev=new JSONObject(old);JSONObject learn=prev.optJSONObject("aprendizado");j.put("ultimo_relatorio_app",prev.optString("app"));if(learn!=null)j.put("avaliacoes_ultimo_relatorio",learn.optLong("avaliacoes_acumuladas"));}catch(JSONException ignored){}
+            if(error!=null){
+                j.put("classe_erro",error.getClass().getSimpleName());
+                JSONArray frames=new JSONArray();for(StackTraceElement f:error.getStackTrace())if(f.getClassName().startsWith("br.dt.iqdemo.")&&frames.length()<8)frames.put(f.getClassName()+"."+f.getMethodName()+":"+f.getLineNumber());
+                j.put("local_erro",frames);
+                // Internal validation reasons only; do not include arbitrary exception payloads.
+                String msg=error.getMessage();
+                if(msg!=null&&msg.length()<=100&&msg.matches("[A-Za-z0-9À-ÿ _.-]+")&&!(error instanceof NumberFormatException))j.put("motivo_erro",msg);
+            }
+            startupDiagnostic=j.toString(2);
+            // Do not attempt additional preference writes if the learning commit failed.
+            if(!storageBlocked)prefs.edit().putString("startup_diagnostic_v1",startupDiagnostic).apply();
+        }catch(Exception ignored){}
+    }
+    void exportStartup(){
+        if(running){status.setText("Encerre a sessão antes de exportar o diagnóstico.");return;}
+        if(startupDiagnostic.isEmpty()){status.setText("Nenhuma tentativa de inicialização registrada.");return;}
+        shareReport(startupDiagnostic,"Diagnóstico de inicialização");
     }
     void exportLegacy(){
         if(running)return;

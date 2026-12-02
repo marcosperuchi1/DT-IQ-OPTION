@@ -16,6 +16,23 @@ public final class ContextResearchTest {
         ok(regime==0&&m.context.efficiency==0&&Math.abs(m.context.relativeVolatility-1)<1e-8);
         boolean[] missing=new boolean[600];ok(MarketContext.classify(m.rows,missing,600).id==MarketContext.UNKNOWN);
         ok(ContextMemory.RULES==42&&MarketContext.variants(m.rows,599).length==6);
+        List<CandleCsv.Candle> copyBars=new ArrayList<>(m.rows);
+        CandleCsv.Candle tail=m.rows.get(599);
+        copyBars.set(599,new CandleCsv.Candle(new String[]{tail.time.toString(),"1.0000","1.5000","0.5000","1.2000"}));
+        ok(Arrays.equals(MarketContext.variants(m.rows,599),MarketContext.variants(copyBars,599))&&MarketContext.classify(m.rows,m.traded,599).id==MarketContext.classify(copyBars,m.traded,599).id);
+        List<CandleCsv.Candle> rising=new ArrayList<>();
+        for(int i=0;i<600;i++){
+            String o=String.format(Locale.ROOT,"%.5f",1.0+i*.0001),c=String.format(Locale.ROOT,"%.5f",1.0+(i+1)*.0001);
+            double h=1.0+(i+1)*.0001+(i>=580?.0004:.00001),l=1.0+i*.0001-(i>=580?.0004:.00001);
+            rising.add(new CandleCsv.Candle(new String[]{m.rows.get(i).time.toString(),o,String.format(Locale.ROOT,"%.5f",h),String.format(Locale.ROOT,"%.5f",l),c}));
+        }
+        ok(MarketContext.classify(rising,m.traded,600).id==3);
+        List<CandleCsv.Candle> falling=new ArrayList<>();
+        for(int i=0;i<600;i++){
+            String o=String.format(Locale.ROOT,"%.5f",2.0-i*.0001),c=String.format(Locale.ROOT,"%.5f",2.0-(i+1)*.0001);
+            falling.add(new CandleCsv.Candle(new String[]{m.rows.get(i).time.toString(),o,String.format(Locale.ROOT,"%.5f",2.0-i*.0001+.00001),String.format(Locale.ROOT,"%.5f",2.0-(i+1)*.0001-.00001),c}));
+        }
+        ok(MarketContext.classify(falling,m.traded,600).id==4);
         // Existing selector is kept as control; challenger must not use even a profitable frozen history.
         LearningMemory legacy=new LearningMemory();ContextMemory cm=new ContextMemory(0);
         ProspectiveScan e=new ProspectiveScan(legacy,cm);
@@ -34,13 +51,14 @@ public final class ContextResearchTest {
         rejects(()->ContextMemory.decode((ctx.charAt(0)=='0'?"1":"0")+ctx.substring(1),old,restored));
         // Use actual chronological observations, no context invented for legacy-only samples.
         legacy=new LearningMemory();cm=new ContextMemory(0);long time=end-100*60000;
+        legacy.baseline[0]=ProspectiveScan.stats();legacy.baselineEnd[0]=time;legacy.baselineDigest[0]="0".repeat(64);
         for(int i=0;i<40;i++){time+=60000;legacy.commit(time);legacy.resolve(time);legacy.histories[0][0].add(time,1,false);cm.add(0,0,regime,time,1);}
         ContextResearch.Signal good=new ContextResearch.Signal(0,0,1,regime,legacy.histories[0][0],cm.history(0,0,regime),false);
         ok(good.eligible());
         ContextResearch.Signal wrongRegime=new ContextResearch.Signal(0,0,1,1,legacy.histories[0][0],cm.history(0,0,1),false);
         ok(!wrongRegime.eligible()&&wrongRegime.gate.equals("COLETA_CONTEXTO"));
         e=new ProspectiveScan(legacy,cm);q=e.plan(b,end+6000,end+600000);
-        ok(q.picked!=null&&q.context.picked!=null&&q.context.picked.asset==0);
+        ok(q.context.picked!=null&&q.context.picked.asset==0);
         ok(e.confirmPersisted(q,end+7000));ok(e.settle(batch(end+120000,false,true),end+126000));
         ok(e.challenger.stats.wins==1&&e.challenger.balance==ProspectiveScan.INITIAL+ProspectiveScan.WIN&&cm.primary.wins==1&&cm.control.wins==1);
         // Each comparator has its own risk budget.

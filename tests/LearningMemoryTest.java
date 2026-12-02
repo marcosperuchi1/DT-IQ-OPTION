@@ -18,7 +18,7 @@ public final class LearningMemoryTest{
         t+=60000;m.commit(t);m.resolve(t);h.add(t,1,false);ok(StrategyLab.gate(h).eligible());
         m.sessions=2;String x=m.encode();LearningMemory copy=LearningMemory.decode(x);
         ok(copy.encode().equals(x)&&copy.histories[0][8].total.n()==81&&copy.observations()==81&&copy.sessions==2);
-        final long old=t;rejects(()->copy.commit(old));rejects(()->copy.resolve(old));rejects(()->LearningMemory.decode("0"+x.substring(1)));
+        final long old=t;rejects(()->copy.commit(old));rejects(()->copy.resolve(old));rejects(()->LearningMemory.decode((x.charAt(0)=='0'?"1":"0")+x.substring(1)));
         for(int i=0;i<60;i++){t+=60000;m.commit(t);m.resolve(t);h.add(t,-1,false);}
         ok(!StrategyLab.gate(h).eligible()&&h.screen().wins==30&&h.validation().losses==50);
         for(int i=0;i<50;i++){t+=60000;m.commit(t);m.resolve(t);h.add(t,1,false);}

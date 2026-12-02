@@ -67,6 +67,6 @@ final class ProspectiveMigration {
             chosenCount+=chosen.n();
         }
         if(chosenCount!=j.getInt("operacoes_liquidadas"))throw new IllegalArgumentException("Carteira antiga");
-        m.origin="MIGRACAO_LOCAL_0.11.1";return LearningMemory.decode(m.encode());
+        m.origin="MIGRACAO_LOCAL_0.11.1";m.sessions=1;return LearningMemory.decode(m.encode());
     }
 }

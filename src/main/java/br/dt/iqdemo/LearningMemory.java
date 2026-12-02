@@ -1,7 +1,7 @@
 package br.dt.iqdemo;
 import java.util.*;
 
-/** Local prospective evidence only. Bounded recent non-ties plus cumulative counts and fixed cohorts. */
+/** Local prospective evidence only. Bounded recent observations including ties, cumulative counts and fixed cohorts. */
 final class LearningMemory {
     static final String VERSION="memory-v1|"+StrategyLab.VERSION+"|refund80|"+ShortDemo.VERSION;
     static final int RECENT=160, MAX_COUNT=100000000, N=ProspectiveScan.N, K=StrategyLab.COUNT;

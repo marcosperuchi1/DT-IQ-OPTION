@@ -17,7 +17,7 @@ public final class ProspectiveActivity extends Activity {
     long begun,deadline,startedWall,next;
     boolean running;
     long priorEvidence,priorSelections;
-    String sessionId="",reason="",report="";
+    String sessionId="",reason="",report="",legacyToPreserve="";
     String[] availability=new String[ProspectiveScan.N];
     final Runnable ticker=new Runnable(){public void run(){
         if(!running)return;
@@ -50,6 +50,7 @@ public final class ProspectiveActivity extends Activity {
         if(!report.isEmpty()){
             try{JSONObject prev=new JSONObject(report);results.setText("Último relatório: "+prev.optString("estado")+" | "+prev.optInt("operacoes_liquidadas")+" operações liquidadas | saldo "+money(prev.optInt("saldo_centavos",ProspectiveScan.INITIAL))+". Pendências de sessão interrompida não são liquidadas.");}catch(JSONException ignored){}
         }
+        button(p,"Exportar relatório anterior 0.11.1 preservado",v->exportLegacy());
         setContentView(sc);
     }
     void confirm(){
@@ -67,7 +68,7 @@ public final class ProspectiveActivity extends Activity {
             if(raw.isEmpty()&&prefs.contains("learning_initialized"))throw new IllegalStateException("Memoria ausente");
             if(raw.isEmpty()){
                 String old=prefs.getString("last","");
-                if(!old.isEmpty())memory=ProspectiveMigration.read(old);
+                if(!old.isEmpty()){memory=ProspectiveMigration.read(old);legacyToPreserve=old;}
             }
             priorEvidence=memory.observations();priorSelections=memory.selected();memory.sessions++;
             engine=new ProspectiveScan(memory);
@@ -146,13 +147,13 @@ public final class ProspectiveActivity extends Activity {
             int n=0;for(ProspectiveScan.Stats t:engine.shadow[i])n+=t.n();
             s.append("\n").append(ProspectiveScan.SYMBOLS[i]).append(" | ").append(availability[i]).append(" | ").append(n).append(" sinais avaliados");
         }
-        s.append("\\nMemória: ").append(engine.memory.observations()).append(" avaliações acumuladas | ").append(engine.memory.selected()).append(" seleções avaliadas");
+        s.append("\nMemória: ").append(engine.memory.observations()).append(" avaliações acumuladas | ").append(engine.memory.selected()).append(" seleções avaliadas");
         int ready=0;for(int i=0;i<ProspectiveScan.N;i++)for(int k=StrategyLab.BASE;k<ProspectiveScan.K;k++)if(StrategyLab.gate(engine.memory.histories[i][k]).eligible())ready++;
-        s.append("\\nLaboratório: ").append(ready).append(" / 168 combinações liberadas para simulação.");
+        s.append("\nLaboratório: ").append(ready).append(" / 168 combinações liberadas para simulação.");
         results.setText(s.toString());
     }
     static JSONObject stats(ProspectiveScan.Stats s)throws JSONException{
-        return new JSONObject().put("n",s.n()).put("vitorias",s.wins).put("derrotas",s.losses).put("empates",s.ties).put("resultado_teorico_centavos",s.net()).put("score_heuristico",s.score());
+        return new JSONObject().put("n",s.n()).put("n_decisivos",s.decisive()).put("taxa_acerto_decisiva_pct",s.decisive()==0?JSONObject.NULL:100.0*s.wins/s.decisive()).put("vitorias",s.wins).put("derrotas",s.losses).put("empates",s.ties).put("resultado_teorico_centavos",s.net()).put("score_heuristico",s.score());
     }
     boolean save(){
         try{
@@ -189,12 +190,23 @@ public final class ProspectiveActivity extends Activity {
             }
             j.put("mercados",markets).put("por_estrategia",rules).put("rodadas",rounds);
             String newReport=j.toString(2);report=newReport;
-            return getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).edit().putString("last",newReport).putString("learning_v1",engine.memory.encode()).putBoolean("learning_initialized",true).commit();
+            SharedPreferences.Editor editor=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).edit().putString("last",newReport).putString("learning_v1",engine.memory.encode()).putBoolean("learning_initialized",true);
+            if(!legacyToPreserve.isEmpty())editor.putString("legacy_0_11_1",legacyToPreserve);
+            boolean ok=editor.commit();if(ok)legacyToPreserve="";return ok;
         }catch(Exception e){return false;}
+    }
+    void exportLegacy(){
+        if(running)return;
+        String old=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).getString("legacy_0_11_1","");
+        if(old.isEmpty()){status.setText("Nenhum relatório legado preservado ainda.");return;}
+        shareReport(old,"Relatório anterior 0.11.1");
+    }
+    void shareReport(String content,String title){
+        try{android.net.Uri u=ReportProvider.create(this,content);Intent i=new Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM,u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("DT_ROBO_PROSPECTIVO.json",u));startActivity(Intent.createChooser(i,title));}
+        catch(Exception e){status.setText("Falha ao compartilhar relatório.");}
     }
     void export(){
         if(running||report.isEmpty())return;
-        try{android.net.Uri u=ReportProvider.create(this,report);Intent i=new Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM,u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("DT_ROBO_PROSPECTIVO.json",u));startActivity(Intent.createChooser(i,"Relatório prospectivo"));}
-        catch(Exception e){status.setText("Falha ao compartilhar relatório.");}
+        shareReport(report,"Relatório prospectivo");
     }
 }

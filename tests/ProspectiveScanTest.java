@@ -34,6 +34,12 @@ public final class ProspectiveScanTest{
         ok(e.settle(batch(END+120000,false,true,false),END+126000));
         ok(e.balance==ProspectiveScan.INITIAL+ProspectiveScan.WIN&&e.pickedStats.wins==1&&e.shadow[5][0].wins==1);
         ok(!e.settle(batch(END+120000,false,true,false),END+127000));
+        LearningMemory restored=LearningMemory.decode(e.memory.encode());
+        ProspectiveScan restarted=new ProspectiveScan(restored);
+        ok(restored.observations()==6&&restored.selected()==1&&restarted.balance==ProspectiveScan.INITIAL);
+        ok(restarted.plan(b,END+6000,END+600000)==null);
+        ProspectiveScan.Round next=restarted.plan(batch(END+120000,false,true,false),END+126000,END+600000);
+        ok(next!=null&&next.picked.n==51&&next.picked.basis.equals("HISTORICO_E_MEMORIA")&&next.picked.wins==41);
         ok(e.plan(b,END+6000,END+600000)==null);
         r=e.plan(batch(END+120000,false,true,false),END+126000,END+600000);
         ok(r!=null&&r.picked.basis.equals("HISTORICO_E_MEMORIA")&&r.picked.n==51&&r.picked.wins==41);

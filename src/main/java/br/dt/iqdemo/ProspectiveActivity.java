@@ -16,7 +16,9 @@ public final class ProspectiveActivity extends Activity {
     Thread worker;int generation,scans,errors,late;
     long begun,deadline,startedWall,next;
     boolean running;
-    long priorEvidence,priorSelections;
+    long priorEvidence,priorSelections,priorContext;
+    static boolean storageBlocked;
+    static String durableReport="";
     String sessionId="",reason="",report="",legacyToPreserve="";
     String[] availability=new String[ProspectiveScan.N];
     final Runnable ticker=new Runnable(){public void run(){
@@ -34,10 +36,10 @@ public final class ProspectiveActivity extends Activity {
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         ScrollView sc=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setPadding(24,48,24,30);sc.addView(p);
-        text(p,"DT "+AppVersion.display()+" | Robô prospectivo",24);
-        text(p,"6 ativos • 8 regras originais + 28 combinações experimentais",18);
+        text(p,"DT "+AppVersion.display()+" | Pesquisa contextual",24);
+        text(p,"6 ativos • 42 estratégias/candidatas por ativo (252 combinações)",18);
         text(p,"Dados públicos Binance Spot. Simulação direcional local de 1 minuto, com abertura e fechamento teóricos do candle FUTURO. Não envia ordens, não é execução Spot nem IQ Option. Sem credenciais.",15);
-        text(p,"Capital virtual US$ 10.000 • risco fixo US$ 25 • perda/drawdown máximo US$ 200 • payout hipotético 80%, sem taxa adicional, empate devolvido integralmente. Sem Gale. A seleção pode ficar sem operar.",14);
+        text(p,"Capital virtual US$ 10.000 • risco fixo US$ 25 • perda/drawdown máximo US$ 200 • payout hipotético 80%, sem taxa adicional, empate devolvido integralmente. Sem Gale. Duas carteiras independentes: contextual e controle 0.12.0. A contextual só seleciona se houver evidência prospectiva suficiente.",14);
         text(p,"Duração da sessão",16);
         duration=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"15 minutos","30 minutos","60 minutos","4 horas"});a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);duration.setAdapter(a);p.addView(duration);
         start=button(p,"Iniciar robô multiativo",v->confirm());
@@ -45,7 +47,8 @@ public final class ProspectiveActivity extends Activity {
         status=text(p,"Pronto. Mantenha o DT aberto durante a sessão.",15);
         results=text(p,"Nenhuma sessão iniciada nesta tela.",16);
         share=button(p,"Exportar relatório do robô",v->export());
-        report=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).getString("last","");
+        report=storageBlocked?durableReport:getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).getString("last","");
+        if(storageBlocked){start.setEnabled(false);status.setText("Gravação não confirmada. Feche o processo do DT antes de iniciar outra sessão.");}
         share.setEnabled(!report.isEmpty());
         if(!report.isEmpty()){
             try{JSONObject prev=new JSONObject(report);results.setText("Último relatório: "+prev.optString("estado")+" | "+prev.optInt("operacoes_liquidadas")+" operações liquidadas | saldo "+money(prev.optInt("saldo_centavos",ProspectiveScan.INITIAL))+". Pendências de sessão interrompida não são liquidadas.");}catch(JSONException ignored){}
@@ -54,24 +57,27 @@ public final class ProspectiveActivity extends Activity {
         setContentView(sc);
     }
     void confirm(){
-        if(running)return;
+        if(running||storageBlocked)return;
         int m=minutes[duration.getSelectedItemPosition()];
-        new AlertDialog.Builder(this).setTitle("Iniciar sessão prospectiva").setMessage("Monitorar BTC, ETH, SOL, BNB, XRP e ADA/USDT por "+m+" minutos? O DT consultará somente a fonte pública HTTPS. Registra decisões antes da vela alvo e avalia após o fechamento. A carteira é fictícia. A memória persistente é mantida. A carteira virtual reinicia por sessão; o último relatório detalhado é substituído. Exporte-o antes se necessário. Sair da tela encerra a sessão.")
+        new AlertDialog.Builder(this).setTitle("Iniciar sessão prospectiva").setMessage("Monitorar BTC, ETH, SOL, BNB, XRP e ADA/USDT por "+m+" minutos? O DT consultará somente a fonte pública HTTPS. Registra decisões antes da vela alvo e avalia após o fechamento. As duas carteiras são fictícias, reiniciam a cada sessão. A memória anterior é mantida; a contextual começa a ser medida a partir desta versão. O último relatório detalhado é substituído. Exporte-o antes se necessário. Sair da tela encerra a sessão.")
             .setNegativeButton("Cancelar",null).setPositiveButton("Iniciar",(d,w)->begin(m)).show();
     }
     void begin(int m){
-        if(running)return;
+        if(running||storageBlocked)return;
         try{
             SharedPreferences prefs=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE);
-            String raw=prefs.getString("learning_v1","");
+            String raw=prefs.getString("learning_v1","");durableReport=prefs.getString("last","");report=durableReport;
             LearningMemory memory=raw.isEmpty()?new LearningMemory():LearningMemory.decode(raw);
             if(raw.isEmpty()&&prefs.contains("learning_initialized"))throw new IllegalStateException("Memoria ausente");
             if(raw.isEmpty()){
                 String old=prefs.getString("last","");
                 if(!old.isEmpty()){memory=ProspectiveMigration.read(old);legacyToPreserve=old;}
             }
-            priorEvidence=memory.observations();priorSelections=memory.selected();memory.sessions++;
-            engine=new ProspectiveScan(memory);
+            String contextRaw=prefs.getString("context_v1","");
+            if(contextRaw.isEmpty()&&prefs.contains("context_initialized"))throw new IllegalStateException("Contexto ausente");
+            ContextMemory context=contextRaw.isEmpty()?new ContextMemory(memory.lastResolved):ContextMemory.decode(contextRaw,raw,memory);
+            priorEvidence=memory.observations();priorSelections=memory.selected();priorContext=context.observations();memory.sessions++;
+            engine=new ProspectiveScan(memory,context);
         }catch(Exception e){status.setText("Memória anterior inválida ou incompatível. Sessão bloqueada para não apagar o aprendizado. Exporte o último relatório.");return;}
         sessionId=UUID.randomUUID().toString();scans=errors=late=0;Arrays.fill(availability,"AGUARDANDO");
         generation++;running=true;reason="EM_ANDAMENTO";begun=SystemClock.elapsedRealtime();startedWall=System.currentTimeMillis();deadline=begun+m*60000L;next=begun;
@@ -128,34 +134,38 @@ public final class ProspectiveActivity extends Activity {
         running=false;generation++;h.removeCallbacks(ticker);
         if(worker!=null){worker.interrupt();worker=null;}
         reason=why;engine.stop("NAO_LIQUIDADO_"+why);
-        boolean saved=save();
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setEnabled(true);duration.setEnabled(true);stop.setEnabled(false);share.setEnabled(!report.isEmpty());
-        status.setText(why+(saved?" | relatório disponível.":" | falha de gravação; último registro persistido preservado, relatório em memória se disponível."));render();
+        boolean saved=!storageBlocked&&save();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setEnabled(!storageBlocked);duration.setEnabled(true);stop.setEnabled(false);share.setEnabled(!report.isEmpty());
+        status.setText(why+(saved?" | relatório disponível.":" | falha de gravação; somente o último relatório com gravação confirmada é oferecido. Reinicie o processo do DT."));render();
     }
     @Override protected void onPause(){if(running)finishSession("SAIU_DA_TELA");super.onPause();}
     @Override protected void onDestroy(){if(running)finishSession("TELA_ENCERRADA");super.onDestroy();}
     static String money(int cents){return String.format(new Locale("pt","BR"),"US$ %,.2f",cents/100.0);}
     void render(){
         if(engine==null)return;
-        StringBuilder s=new StringBuilder("Saldo virtual: ").append(money(engine.balance)).append("\nResultado: ").append(money(engine.balance-ProspectiveScan.INITIAL))
+        ContextResearch c=engine.challenger;
+        StringBuilder s=new StringBuilder("CONTEXTUAL | saldo: ").append(money(c.balance)).append(" | resultado: ").append(money(c.balance-ProspectiveScan.INITIAL)).append(" | drawdown: ").append(money(c.drawdown)).append("\nOperações: ").append(c.stats.n()).append(" | V/D/E: ").append(c.stats.wins).append('/').append(c.stats.losses).append('/').append(c.stats.ties).append(" | abstenções: ").append(c.abstain).append("\n\nCONTROLE 0.12.0 | saldo: ").append(money(engine.balance)).append("\nResultado: ").append(money(engine.balance-ProspectiveScan.INITIAL))
           .append(" | drawdown: ").append(money(engine.drawdown)).append("\nOperações liquidadas: ").append(engine.pickedStats.n())
           .append(" | V/D/E: ").append(engine.pickedStats.wins).append('/').append(engine.pickedStats.losses).append('/').append(engine.pickedStats.ties)
           .append("\nRodadas registradas: ").append(engine.rounds.size()).append(" | consultas: ").append(scans);
         if(running)s.append(" | restante: ").append(Math.max(0,(deadline-SystemClock.elapsedRealtime())/1000)).append(" s");
         if(engine.pending!=null){ProspectiveScan.Round r=engine.pending;s.append("\nVela alvo: ").append(Instant.ofEpochMilli(r.target)).append("\n").append(r.picked==null?"Sem operação na carteira; avaliação paralela":ProspectiveScan.SYMBOLS[r.picked.asset]+" • "+StrategyLab.NAMES[r.picked.rule]+" • "+(r.picked.direction>0?"ALTA":"BAIXA"));}
+        if(engine.pending!=null&&engine.pending.context!=null){ContextResearch.Round q=engine.pending.context;s.append("\nContextual: ").append(q.picked==null?q.reason:ProspectiveScan.SYMBOLS[q.picked.asset]+" • "+ContextResearch.name(q.picked.rule)+" • "+MarketContext.NAMES[q.picked.regime]);}
         for(int i=0;i<ProspectiveScan.N;i++){
             int n=0;for(ProspectiveScan.Stats t:engine.shadow[i])n+=t.n();
             s.append("\n").append(ProspectiveScan.SYMBOLS[i]).append(" | ").append(availability[i]).append(" | ").append(n).append(" sinais avaliados");
         }
         s.append("\nMemória: ").append(engine.memory.observations()).append(" avaliações acumuladas | ").append(engine.memory.selected()).append(" seleções avaliadas");
         int ready=0;for(int i=0;i<ProspectiveScan.N;i++)for(int k=StrategyLab.BASE;k<ProspectiveScan.K;k++)if(StrategyLab.gate(engine.memory.histories[i][k]).eligible())ready++;
-        s.append("\nLaboratório: ").append(ready).append(" / 168 combinações liberadas para simulação.");
+        s.append("\nLaboratório antigo: ").append(ready).append(" / 168 aprovadas pela regra 0.12.0.").append("\nEvidência contextual: ").append(c.memory.observations()).append(" (variantes novas: ").append(c.memory.variantObservations()).append(").");
         results.setText(s.toString());
     }
     static JSONObject stats(ProspectiveScan.Stats s)throws JSONException{
         return new JSONObject().put("n",s.n()).put("n_decisivos",s.decisive()).put("taxa_acerto_decisiva_pct",s.decisive()==0?JSONObject.NULL:100.0*s.wins/s.decisive()).put("vitorias",s.wins).put("derrotas",s.losses).put("empates",s.ties).put("resultado_teorico_centavos",s.net()).put("score_heuristico",s.score());
     }
+    static JSONObject wallet(int balance,int dd,int unresolved,ProspectiveScan.Stats s)throws JSONException{return new JSONObject().put("saldo_centavos",balance).put("drawdown_centavos",dd).put("selecoes_sem_liquidacao",unresolved).put("resultado",stats(s));}
     boolean save(){
+        if(storageBlocked)return false;
         try{
             JSONObject j=new JSONObject().put("app","DT "+AppVersion.name()).put("tipo","ROBO_MULTIATIVO_PROSPECTIVO_LOCAL").put("motor",ProspectiveScan.VERSION).put("motor_sinais",ShortDemo.VERSION)
               .put("id_sessao",sessionId).put("estado",reason).put("inicio_utc_ms",startedWall).put("duracao_configurada_ms",deadline-begun).put("atualizado_utc_ms",System.currentTimeMillis())
@@ -163,8 +173,23 @@ public final class ProspectiveActivity extends Activity {
               .put("capital_inicial_centavos",ProspectiveScan.INITIAL).put("risco_centavos",ProspectiveScan.RISK).put("custo_centavos",0).put("empate_resultado_centavos",0).put("modelo_liquidacao","PAYOUT80_SEM_TAXA_EMPATEREEMBOLSO").put("limite_perda_drawdown_centavos",ProspectiveScan.LIMIT)
               .put("saldo_centavos",engine.balance).put("drawdown_centavos",engine.drawdown).put("operacoes_liquidadas",engine.pickedStats.n()).put("custos_liquidados_centavos",0).put("resultado_carteira",stats(engine.pickedStats))
               .put("selecoes_sem_liquidacao",engine.unresolved).put("consultas",scans).put("erros_consulta",errors).put("decisoes_atrasadas",late)
-              .put("nota","Decisões persistidas antes do candle alvo; abertura/fechamento teóricos posteriores, sem fill, spread ou slippage observado. Payout hipotético 80%, sem taxa adicional, empate reembolsado. Histórico inicial congelado por ativo e memória prospectiva separada. Regras originais: mínimo 30 resultados decisivos, resultado positivo e ranking Wilson nominal; após 30 resultados decisivos recentes usa apenas memória recente. Empates não entram na taxa de acerto decisiva. Laboratório: pares de regras concordantes, triagem fixa de 30 resultados decisivos positivos, validação posterior de 50 decisivos com resultado positivo e Wilson nominal superior a 5/9; bloqueio se a validação recente não atender aos critérios. Não são amostras independentes, nem garantia de rentabilidade. Sem Gale. Carteira única, reiniciada por sessão. Não são preços IQ Option nem execução Spot.");
+              .put("nota","Decisões persistidas antes do candle alvo; abertura/fechamento teóricos posteriores, sem fill, spread ou slippage observado. Payout hipotético 80%, sem taxa adicional, empate reembolsado. Histórico inicial congelado por ativo e memória prospectiva separada. Regras originais: mínimo 30 resultados decisivos, resultado positivo e ranking Wilson nominal; após 30 resultados decisivos recentes usa apenas memória recente. Empates não entram na taxa de acerto decisiva. Laboratório: pares de regras concordantes, triagem fixa de 30 resultados decisivos positivos, validação posterior de 50 decisivos com resultado positivo e Wilson nominal superior a 5/9; bloqueio se a validação recente não atender aos critérios. Não são amostras independentes, nem garantia de rentabilidade. Sem Gale. Campos legados descrevem a carteira CONTROLE 0.12.0; carteira_contextual descreve a nova carteira principal. Ambas reiniciadas por sessão. As contagens legadas de selecionadas incluem a seleção do controle e as sessões anteriores. Não são preços IQ Option nem execução Spot.");
             j.put("aprendizado",new JSONObject().put("schema",LearningMemory.VERSION).put("origem",engine.memory.origin).put("sessoes_iniciadas",engine.memory.sessions).put("avaliacoes_antes_sessao",priorEvidence).put("avaliacoes_acumuladas",engine.memory.observations()).put("selecoes_antes_sessao",priorSelections).put("selecoes_acumuladas",engine.memory.selected()).put("ultimo_alvo_comprometido_ms",engine.memory.lastCommitted).put("ultimo_alvo_resolvido_ms",engine.memory.lastResolved).put("janela_recente_max",LearningMemory.RECENT).put("laboratorio",StrategyLab.VERSION).put("regras_originais",StrategyLab.BASE).put("regras_experimentais",ProspectiveScan.K-StrategyLab.BASE));
+            ContextResearch challenger=engine.challenger;ContextMemory cm=challenger.memory;
+            j.put("carteira_contextual",wallet(challenger.balance,challenger.drawdown,challenger.unresolved,challenger.stats).put("abstencoes_rodadas_avaliadas",challenger.abstain));
+            j.put("carteira_controle_0_12",wallet(engine.balance,engine.drawdown,engine.unresolved,engine.pickedStats));
+            j.put("comparacao_contextual",new JSONObject().put("motor",ContextResearch.VERSION).put("schema",ContextMemory.VERSION).put("inicio_apos_ultimo_alvo_legado_ms",cm.since).put("avaliacoes_contextuais_antes",priorContext).put("avaliacoes_contextuais_acumuladas",cm.observations()).put("avaliacoes_variantes_acumuladas",cm.variantObservations()).put("rodadas_com_resultado_acumuladas",cm.rounds)
+                .put("contextual_acumulado",stats(cm.primary)).put("controle_acumulado",stats(cm.control)).put("abstencoes_contextual",cm.primaryAbstain).put("abstencoes_controle",cm.controlAbstain).put("sem_resultado_contextual",cm.primaryMissing).put("sem_resultado_controle",cm.controlMissing)
+                .put("min_global_decisivos",ContextResearch.GLOBAL_MIN).put("min_contexto_decisivos",ContextResearch.CONTEXT_MIN).put("janela_contexto",ContextMemory.WINDOW).put("limite_score",ContextResearch.BREAK_EVEN).put("nota","Campos legados e controle 0.12.0 conservam a seleção anterior. O contextual usa somente resultados prospectivos passados, não histórico inicial: mínimo global 30 e contextual 20 decisivos, ambos lucro positivo e Wilson nominal > 5/9; veto se últimas 10 decisivas globais não forem positivas; experimentais ainda exigem triagem/validação 30/50. Regimes por eficiência direcional 20 candles (>=0.30) e média true range 20 / 40 anteriores (>=1.20 = alta relativa); amostra insuficiente = desconhecido. Limiares são hipóteses fixadas antes dos novos testes, não garantia estatística. Evidências correlacionadas. Rodadas sem sinais de ambos não entram na comparação de rodadas avaliadas. Não atribui contexto a observações antigas."));
+            JSONArray contextRecords=new JSONArray(),variantDefs=new JSONArray();
+            for(int k=StrategyLab.COUNT;k<ContextMemory.RULES;k++)variantDefs.put(new JSONObject().put("regra",ContextResearch.name(k)).put("definicao",ContextResearch.definition(k)));
+            for(Map.Entry<Integer,LearningMemory.History> entry:cm.records.entrySet()){
+                int key=entry.getKey(),asset=ContextMemory.asset(key),rule=ContextMemory.rule(key),regime=ContextMemory.regime(key);LearningMemory.History hist=entry.getValue();
+                JSONObject x=new JSONObject().put("ativo",ProspectiveScan.SYMBOLS[asset]).put("regra",ContextResearch.name(rule)).put("contexto",regime==ContextMemory.GLOBAL?"GLOBAL_VARIANTE":MarketContext.NAMES[regime]).put("total",stats(hist.total)).put("recente",stats(hist.window()));
+                if(regime==ContextMemory.GLOBAL){StrategyLab.Gate gate=StrategyLab.gate(hist);x.put("estado_laboratorio",gate.state).put("triagem",stats(gate.screen)).put("validacao_posterior",stats(gate.validation));}
+                contextRecords.put(x);
+            }
+            j.put("memoria_contextual",contextRecords).put("variantes_parametros",variantDefs);
             JSONArray markets=new JSONArray(),rules=new JSONArray(),rounds=new JSONArray();
             for(int i=0;i<ProspectiveScan.N;i++){
                 JSONArray models=new JSONArray();
@@ -186,14 +211,21 @@ public final class ProspectiveActivity extends Activity {
                     available.put(new JSONObject().put("ativo",ProspectiveScan.SYMBOLS[i]).put("status",r.availability[i]).put("sha256_amostra_sinal",r.digests[i]==null?JSONObject.NULL:r.digests[i]));
                     CandleCsv.Candle b=r.outcomes[i];if(b!=null)bars.put(new JSONObject().put("ativo",ProspectiveScan.SYMBOLS[i]).put("abertura_utc_ms",b.time.toEpochMilli()).put("open",b.o.toPlainString()).put("high",b.h.toPlainString()).put("low",b.l.toPlainString()).put("close",b.c.toPlainString()));
                 }
-                rounds.put(new JSONObject().put("decisao_utc_ms",r.decision).put("primeira_persistencia_confirmada_utc_ms",r.persistedAt==0?JSONObject.NULL:r.persistedAt).put("fonte_inicio_ms",r.serverStart).put("fonte_fim_ms",r.serverEnd).put("fim_sinais_exclusivo_ms",r.signalEnd).put("alvo_abertura_utc_ms",r.target).put("alvo_fechamento_utc_ms",r.target+60000).put("estado",r.state).put("motivo",r.reason).put("avaliado_utc_ms",r.resolvedAt).put("resultado_carteira_centavos",r.net).put("saldo_centavos",r.balance).put("mercados",available).put("candidatos",cs).put("candles_alvo",bars));
+                JSONObject round=new JSONObject().put("decisao_utc_ms",r.decision).put("primeira_persistencia_confirmada_utc_ms",r.persistedAt==0?JSONObject.NULL:r.persistedAt).put("fonte_inicio_ms",r.serverStart).put("fonte_fim_ms",r.serverEnd).put("fim_sinais_exclusivo_ms",r.signalEnd).put("alvo_abertura_utc_ms",r.target).put("alvo_fechamento_utc_ms",r.target+60000).put("estado",r.state).put("motivo",r.reason).put("avaliado_utc_ms",r.resolvedAt).put("resultado_carteira_centavos",r.net).put("saldo_centavos",r.balance).put("mercados",available).put("candidatos",cs).put("candles_alvo",bars);
+                if(r.context!=null){
+                    JSONArray regimes=new JSONArray(),signals=new JSONArray();
+                    for(int i=0;i<ProspectiveScan.N;i++){MarketContext x=r.context.markets[i];regimes.put(new JSONObject().put("ativo",ProspectiveScan.SYMBOLS[i]).put("regime",x==null||x.id==MarketContext.UNKNOWN?"DESCONHECIDO":MarketContext.NAMES[x.id]).put("eficiencia_20",x==null?JSONObject.NULL:x.efficiency).put("volatilidade_relativa",x==null?JSONObject.NULL:x.relativeVolatility).put("true_range_fracao_preco",x==null?JSONObject.NULL:x.atrFraction));}
+                    for(ContextResearch.Signal z:r.context.signals)signals.put(new JSONObject().put("ativo",ProspectiveScan.SYMBOLS[z.asset]).put("regra",ContextResearch.name(z.rule)).put("direcao",z.direction).put("regime",MarketContext.NAMES[z.regime]).put("evidencia_global_antes",stats(z.global)).put("evidencia_contexto_antes",stats(z.local)).put("ultimas_10_decisivas_antes",stats(z.last10)).put("score",z.score).put("motivo",z.gate).put("selecionado",z==r.context.picked).put("resultado",z.outcome==null?JSONObject.NULL:z.outcome));
+                    round.put("contextual",new JSONObject().put("motivo",r.context.reason).put("saldo_centavos",r.context.balance).put("resultado_centavos",r.context.net).put("regimes",regimes).put("sinais",signals));
+                }
+                rounds.put(round);
             }
             j.put("mercados",markets).put("por_estrategia",rules).put("rodadas",rounds);
-            String newReport=j.toString(2);report=newReport;
-            SharedPreferences.Editor editor=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).edit().putString("last",newReport).putString("learning_v1",engine.memory.encode()).putBoolean("learning_initialized",true);
+            String newReport=j.toString(2),oldMemory=engine.memory.encode(),contextMemory=cm.encode(oldMemory);
+            SharedPreferences.Editor editor=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).edit().putString("last",newReport).putString("learning_v1",oldMemory).putBoolean("learning_initialized",true).putString("context_v1",contextMemory).putBoolean("context_initialized",true);
             if(!legacyToPreserve.isEmpty())editor.putString("legacy_0_11_1",legacyToPreserve);
-            boolean ok=editor.commit();if(ok)legacyToPreserve="";return ok;
-        }catch(Exception e){return false;}
+            boolean ok=editor.commit();if(ok){legacyToPreserve="";report=newReport;durableReport=newReport;}else storageBlocked=true;return ok;
+        }catch(Exception e){storageBlocked=true;return false;}
     }
     void exportLegacy(){
         if(running)return;

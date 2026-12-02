@@ -3,7 +3,7 @@ import java.util.*;
 
 /** Prospective directional paper research, with persistent local evidence. No broker execution. */
 final class ProspectiveScan {
-    static final String VERSION="0.12-prospective-memory-v1";
+    static final String VERSION="0.13-contextual-comparison-v1";
     static final String[] SYMBOLS={"BTCUSDT","ETHUSDT","SOLUSDT","BNBUSDT","XRPUSDT","ADAUSDT"};
     static final long MINUTE=60000L, SAFETY_MS=10000L;
     static final int N=SYMBOLS.length,K=StrategyLab.COUNT,ROWS=600,WARMUP=360,MIN_EVIDENCE=30,MAX_ROUNDS=125;
@@ -31,7 +31,8 @@ final class ProspectiveScan {
         final int asset;final long end;
         final List<CandleCsv.Candle> rows;
         final boolean[] traded;
-        final int[] directions;
+        final int[] directions,variants;
+        final MarketContext context;
         final Stats[] historical;
         final String digest;
         Market(int asset,long end,List<CandleCsv.Candle> input,boolean[] traded,boolean train,String digest){
@@ -41,6 +42,8 @@ final class ProspectiveScan {
             // The signal uses only the last completed candles. Its target opens one full minute
             // after end, allowing the decision to be recorded before that target opens.
             directions=traded[ROWS-1]?StrategyLab.expand(ShortDemo.signals(rows,ROWS)):new int[K];
+            context=MarketContext.classify(rows,traded,ROWS);
+            variants=context.id==MarketContext.UNKNOWN?new int[MarketContext.VARIANTS.length]:MarketContext.variants(rows,ROWS);
             historical=train?stats():null;
             if(train)for(int i=WARMUP;i<ROWS;i++){
                 if(Thread.currentThread().isInterrupted())throw new IllegalStateException("Cancelado");
@@ -81,6 +84,7 @@ final class ProspectiveScan {
         final String[] availability,digests=new String[N];
         final CandleCsv.Candle[] outcomes=new CandleCsv.Candle[N];
         Candidate picked;
+        ContextResearch.Round context;
         String reason="SEM_SINAL",state="PENDENTE";
         long persistedAt,resolvedAt;
         int net,balance;
@@ -91,6 +95,7 @@ final class ProspectiveScan {
         }
     }
     final LearningMemory memory;
+    final ContextResearch challenger;
     final Stats[][] base,shadow=new Stats[N][];
     final long[] baselineEnd;
     final String[] baselineDigest;
@@ -102,7 +107,8 @@ final class ProspectiveScan {
     Round pending;
     boolean uncertain;
     ProspectiveScan(){this(new LearningMemory());}
-    ProspectiveScan(LearningMemory memory){this.memory=memory;base=memory.baseline;baselineEnd=memory.baselineEnd;baselineDigest=memory.baselineDigest;lastTarget=memory.lastCommitted;for(int i=0;i<N;i++){shadow[i]=stats();pickedByAsset[i]=new Stats();}}
+    ProspectiveScan(LearningMemory memory){this(memory,null);}
+    ProspectiveScan(LearningMemory memory,ContextMemory context){this.memory=memory;challenger=context==null?null:new ContextResearch(memory,context);base=memory.baseline;baselineEnd=memory.baselineEnd;baselineDigest=memory.baselineDigest;lastTarget=memory.lastCommitted;for(int i=0;i<N;i++){shadow[i]=stats();pickedByAsset[i]=new Stats();}}
     boolean[] needsHistory(){boolean[] a=new boolean[N];for(int i=0;i<N;i++)a[i]=base[i]==null;return a;}
     boolean can(){return !uncertain&&balance>=RISK&&balance-RISK>=INITIAL-LIMIT&&balance-RISK>=peak-LIMIT;}
     Round plan(Batch b,long now,long deadline){
@@ -133,8 +139,9 @@ final class ProspectiveScan {
         else if(q.picked==null)q.reason="SEM_MODELO_ELEGIVEL";
         else if(!can()){q.picked=null;q.reason="LIMITE_RISCO";}
         else q.reason="MELHOR_SCORE_HEURISTICO";
+        if(challenger!=null)q.context=challenger.plan(b,q.candidates);
         lastTarget=target;rounds.add(q);
-        if(q.candidates.isEmpty())q.state="ABSTENCAO";
+        if(q.candidates.isEmpty()&&(q.context==null||q.context.signals.isEmpty()))q.state="ABSTENCAO";
         else pending=q;
         return q;
     }
@@ -169,9 +176,10 @@ final class ProspectiveScan {
                 pickedStats.add(c.outcome);pickedByAsset[c.asset].add(c.outcome);pickedByRule[c.rule].add(c.outcome);
             }
         }
+        if(challenger!=null){challenger.settle(q,b);if(challenger.uncertain){uncertain=true;q.state="SELECAO_SEM_RESULTADO";}}
         q.balance=balance;pending=null;return true;
     }
     void stop(String why){
-        if(pending!=null){pending.state=why;if(pending.picked!=null&&pending.persistedAt!=0)unresolved++;pending=null;}
+        if(pending!=null){if(challenger!=null)challenger.stop(pending);pending.state=why;if(pending.picked!=null&&pending.persistedAt!=0)unresolved++;pending=null;}
     }
 }

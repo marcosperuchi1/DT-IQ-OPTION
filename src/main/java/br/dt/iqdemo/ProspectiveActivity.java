@@ -52,14 +52,14 @@ public final class ProspectiveActivity extends Activity {
         results=text(p,"Nenhuma sessão iniciada nesta tela.",16);
         share=button(p,"Exportar último relatório de operações",v->export());
         diagnostic=button(p,"Exportar diagnóstico de inicialização",v->exportStartup());
-        startupDiagnostic=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).getString("startup_diagnostic_v1","");
+        startupDiagnostic=getSharedPreferences("dt_startup_diag_v1",MODE_PRIVATE).getString("last","");
         report=storageBlocked?durableReport:getSharedPreferences("dt_prospective_v1",MODE_PRIVATE).getString("last","");
         if(storageBlocked){start.setEnabled(false);status.setText("Gravação não confirmada. Feche o processo do DT antes de iniciar outra sessão.");}
         share.setEnabled(!report.isEmpty());
         if(!report.isEmpty()){
             try{JSONObject prev=new JSONObject(report);results.setText("Último relatório: "+prev.optString("estado")+" | "+prev.optInt("operacoes_liquidadas")+" operações liquidadas | saldo "+money(prev.optInt("saldo_centavos",ProspectiveScan.INITIAL))+". Pendências de sessão interrompida não são liquidadas.");}catch(JSONException ignored){}
         }
-        if(!report.isEmpty())try{JSONObject old=new JSONObject(report);if(!("DT "+AppVersion.name()).equals(old.optString("app")))status.setText("Versão instalada: "+AppVersion.name()+" | último relatório: "+old.optString("app")+". Toque em iniciar para validar a memória.");}catch(JSONException ignored){}
+        if(!report.isEmpty())try{JSONObject old=new JSONObject(report);if(!("DT "+AppVersion.name()).equals(old.optString("app")))status.setText("Versão instalada: "+AppVersion.name()+" | último relatório: "+old.optString("app")+(storageBlocked?". Reinicie o processo do DT antes de tentar novamente.":". Toque em iniciar para validar a memória."));}catch(JSONException ignored){}
         button(p,"Exportar relatório anterior 0.11.1 preservado",v->exportLegacy());
         setContentView(sc);
     }
@@ -92,7 +92,8 @@ public final class ProspectiveActivity extends Activity {
         stage="PRIMEIRO_CHECKPOINT";
         if(!save()){finishSession("FALHA_ARMAZENAMENTO");return;}
         stage="SESSAO_INICIADA";recordStartup(stage,null);
-        status.setText("Sessão iniciada. Memória recuperada: "+priorEvidence+" avaliações. Consultando mercados...");render();
+        status.setText("Sessão iniciada. Memória recuperada: "+priorEvidence+" avaliações. Consultando mercados...");
+        try{render();}catch(RuntimeException e){abortUncertain("RENDER_INICIAL",e);return;}
         h.post(ticker);
     }
     void fetch(){
@@ -246,7 +247,7 @@ public final class ProspectiveActivity extends Activity {
             JSONObject j=new JSONObject().put("app","DT "+AppVersion.name()).put("codigo_app",AppVersion.code())
                 .put("tipo","DIAGNOSTICO_INICIALIZACAO_CONTEXTUAL").put("etapa",phase).put("sucesso",error==null)
                 .put("tentativa_utc_ms",startupAttempt).put("atualizado_utc_ms",System.currentTimeMillis())
-                .put("android_sdk",Build.VERSION.SDK_INT).put("motor",ProspectiveScan.VERSION).put("memoria_foi_substituida",false);
+                .put("android_sdk",Build.VERSION.SDK_INT).put("motor",ProspectiveScan.VERSION).put("checkpoint_nao_confirmado",storageBlocked);
             SharedPreferences prefs=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE);
             j.put("memoria_legada_presente",prefs.contains("learning_v1")).put("memoria_contextual_presente",prefs.contains("context_v1"));
             String old=durableReport.isEmpty()?report:durableReport;
@@ -260,8 +261,8 @@ public final class ProspectiveActivity extends Activity {
                 if(msg!=null&&msg.length()<=100&&msg.matches("[A-Za-z0-9À-ÿ _.-]+")&&!(error instanceof NumberFormatException))j.put("motivo_erro",msg);
             }
             startupDiagnostic=j.toString(2);
-            // Do not attempt additional preference writes if the learning commit failed.
-            if(!storageBlocked)prefs.edit().putString("startup_diagnostic_v1",startupDiagnostic).apply();
+            // Separate file: never flush the learning preferences while recording an error.
+            getSharedPreferences("dt_startup_diag_v1",MODE_PRIVATE).edit().putString("last",startupDiagnostic).apply();
         }catch(Exception ignored){}
     }
     void exportStartup(){

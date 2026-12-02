@@ -12,14 +12,16 @@ public final class AlexResearchTest{
     }
     public static void main(String[] args){
         List<CandleCsv.Candle> rows=new ArrayList<>();
-        for(int i=0;i<600;i++){double c=100+(i%4==0?-.6:i%4==2?.6:0);rows.add(bar(i,c,101,99,c));}
-        rows.set(598,bar(598,99.2,100,99.1,99.8));
+        for(int i=0;i<600;i++){double c=100+(i%4==0?-.6:i%4==2?.6:0);rows.add(bar(i,c,c+.1,c-.1,c));}
+        rows.set(586,bar(586,100,101.5,99.9,100));
+        rows.set(587,bar(587,100,100.1,98.5,100));
+        rows.set(598,bar(598,98.7,100,98.55,99.8));
         int[] lateral=AlexResearch.signals(rows,599);ok(lateral[6]==1&&lateral[9]==0);
-        rows.set(598,bar(598,99.3,100,98.5,99.9));
+        rows.set(598,bar(598,98.7,100,98.1,99.9));
         int[] fake=AlexResearch.signals(rows,599);ok(fake[9]==1&&fake[6]==0);
         rows.set(599,bar(599,100,180,80,175));ok(Arrays.equals(fake,AlexResearch.signals(rows,599)));
-        rows.set(598,bar(598,100.7,101.5,100,100.1));ok(AlexResearch.signals(rows,599)[9]==-1);
-        rows.set(598,bar(598,100,101.5,98.5,100));ok(AlexResearch.signals(rows,599)[9]==0);
+        rows.set(598,bar(598,101.3,101.8,100,100.1));ok(AlexResearch.signals(rows,599)[9]==-1);
+        rows.set(598,bar(598,100,101.8,98.1,100));ok(AlexResearch.signals(rows,599)[9]==0);
         // A pivot is not available before all three right-hand neighbors have closed.
         for(int i=0;i<600;i++)rows.set(i,bar(i,100,101,99,100));
         rows.set(595,bar(595,100,103,99,100));

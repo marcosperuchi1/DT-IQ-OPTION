@@ -90,7 +90,7 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.ChartClickProbeTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ChartNavigation.java" "$project/tests/ChartNavigationTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ChartNavigationTest
-          javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ScaleStripPixels.java" "$project/tests/ScaleStripPixelsTest.java"
+          javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/ScaleStripPixels.java" "$main/java/br/dt/iqdemo/ScaleStripProjection.java" "$project/tests/ScaleStripPixelsTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ScaleStripPixelsTest
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/RecentM1.java" "$project/tests/RecentM1Test.java"
           java -cp "$work/tests" br.dt.iqdemo.RecentM1Test

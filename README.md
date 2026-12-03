@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versao 0.20.6 - Recuperacao assistida para escala longa
+
+O teste 0.20.5 voltou quatro vezes a mesma lista (5m a 4H), com deslocamentos de 1-2 grupos de quatro pixels no espelho. A escala 1D foi informada pelo usuario, nao reconhecida pelo Android. A nova comparacao tolera ate dois grupos de ruido para as mesmas duracoes em ambas as listas; nao considera esse retorno progresso e nao aumenta o limite de acoes. Para busca reversa sem alvo e sem progresso, sinaliza escala menor possivelmente necessaria e tenta fechar somente o painel ja validado. Se houver tempo no limite de 45 s, apos tres leituras de fechamento, solicita ajuste manual da escala e aguarda ate 16 s. Somente um periodo nativo menor e estavel em tres leituras, na mesma janela e contexto validado, permite reabrir uma vez, reancorar o periodo e prosseguir com M1/M5. Sem ajuste verificavel, encerra; sem clique direto na escala, sem gesto, sem novas permissoes ou captura de tela. A interface pode nao expor botoes da escala na acessibilidade, portanto nao promete automacao completa dessa etapa. Testes reproduzem ruido observado, recuperacao assistida e interrupcoes.
+
 ## Versao 0.20.5 - Descoberta ampliada da escala grafica
 
 O teste da 0.20.4 confirmou M1 ja exibido, abriu e fechou o menu corretamente e nao encontrou rotulos nativos da escala em seis leituras. A busca v2 admite rotulos estritos em pequenos containers e uma faixa inferior ampliada, incluindo elementos agrupados; registra apenas classes, IDs estaticos sanitizados, retangulos aproximados em percentuais inteiros e flags de nos candidatos sem rotulo, alem de contagens de ramos descartados e duracoes fora da faixa. Nao altera a politica de acoes nem confirma escala a partir da geometria. A ausencia de rotulos na nova busca indica necessidade de diagnostico visual separado, nao autoriza clique por coordenada. O teste M1 deve comecar com periodo diferente de M1 para comprovar nova alteracao.

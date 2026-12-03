@@ -21,7 +21,10 @@ final class ScaleTapAction {
         if(plan==null||target==null||plan.terminal)return;
         try{
             if(s!=LiveVision.active()||!s.scaleOnly||!s.projectionConsent||!s.projectionVisibleNow||!s.projectionResize||
-                !ChartNavigation.PACKAGE.equals(State.target)||State.chartNavigation!=null||State.chartProbe!=null||
+                !ChartNavigation.PACKAGE.equals(State.target)||State.chartProbe!=null||
+                (State.chartNavigation!=null&&!(s.integratedPreparation&&s.preparationPhase==2&&State.chartNavigation.confirmedPeriod()))||
+                (s.integratedPreparation&&(s.preparationPhase==1||s.initialScaleTap==null||
+                    s.initialScaleTap.requests+(s.preparationPhase==2?plan.requests:0)>=2))||
                 !ScaleStripProjection.authorized(State.target,s.projectionLimitMs,new int[]{s.left,s.top,s.right,s.bottom})){
                 plan.blocked("AUTORIZACAO_OU_CONTEXTO_PERDIDO");return;
             }

@@ -16,6 +16,13 @@ final class ScaleTapPlanTest {
         }
         return new ScaleStripPixels.Result("ROTULOS_VISUAIS_CANDIDATOS",list);
     }
+    static ScaleStripPixels.Result hourFrame(String hour,String highlight,int hourMargin,int oneMargin){
+        List<ScaleStripPixels.Candidate> list=new ArrayList<>(frame(highlight,0,false).candidates);
+        ScaleStripPixels.Candidate h=list.get(2),o=list.get(3);
+        list.set(2,new ScaleStripPixels.Candidate(hour,100,hourMargin,hour.equals(highlight)?220:115,h.left,h.top,h.right,h.bottom));
+        list.set(3,new ScaleStripPixels.Candidate("1H",111,oneMargin,"1H".equals(highlight)?220:115,o.left,o.top,o.right,o.bottom));
+        return new ScaleStripPixels.Result("ROTULOS_VISUAIS_CANDIDATOS",list);
+    }
     static ScaleTapPlan.Target ready(ScaleTapPlan p){
         ok(p.observe(frame("2H",0,false),1232,81,7,5000,5000)==null);
         ScaleTapPlan.Target t=p.observe(frame("2H",1,false),1232,81,7,15000,15000);
@@ -98,6 +105,45 @@ final class ScaleTapPlanTest {
             ok(p.observe(unresolved,1232,81,7,tm,tm)==null&&p.requests==0&&!p.terminal);
         ok(p.observe(unresolved,1232,81,7,14200,14200)==null&&p.terminal&&p.requests==0&&
             "FAIXA_OU_ALVO_NAO_VALIDADO_NO_PRAZO".equals(p.result)&&!p.readyForChart(7,14201));
+        // M10 never taps 1H, preserves a stable 3H or observed higher hour
+        // scale, and only taps a uniquely recognized eligible hour glyph.
+        for(String hour:new String[]{"3H","5H","10H","20H"}){
+            for(boolean finalPhase:new boolean[]{false,true}){
+                p=new ScaleTapPlan(true,600,finalPhase);
+                ScaleStripPixels.Result compatible=hourFrame(hour,hour,33,114);
+                ok(p.observe(compatible,1232,81,7,1000,1000)==null);
+                ok(p.observe(compatible,1232,81,7,4000,4000)==null&&p.requests==0&&p.readyForChart(7,4001)&&hour.equals(p.observedScale));
+                ok(!p.permitsLabel("1H",600,finalPhase,true)&&!p.permitsLabel("2H",600,finalPhase,true));
+            }
+        }
+        p=new ScaleTapPlan(true,600,false);
+        ScaleStripPixels.Result weak=hourFrame("3H","1H",33,114);
+        ok(p.observe(weak,1232,81,7,1000,1000)==null);
+        ok(p.observe(weak,1232,81,7,4000,4000)==null&&p.terminal&&p.requests==0&&!p.readyForChart(7,4001));
+        p=new ScaleTapPlan(true,600,false);
+        ScaleStripPixels.Result strong=hourFrame("3H","1H",90,114);
+        ok(p.observe(strong,1232,81,7,1000,1000)==null);
+        t=p.observe(strong,1232,81,7,4000,4000);
+        ok(t!=null&&t.label.equals("3H")&&p.reserve(t,4050));
+        ok(!p.permitsLabel("3H",300,false,true)&&!p.permitsLabel("3H",600,true,true));
+        p.dispatchResult(true);p.callback(true);
+        ok(p.observe(hourFrame("3H","3H",90,114),1232,81,7,7100,7100)==null&&!p.terminal);
+        ok(p.observe(hourFrame("3H","3H",90,114),1232,81,7,10100,10100)==null&&p.readyForChart(7,10101)&&p.observedScale.equals("3H"));
+        // M5 final: keep observed alternate if 1H has not held after a
+        // single accepted gesture; no retry and no claim of 1H success.
+        p=new ScaleTapPlan(true,300,true);
+        ScaleStripPixels.Result alternate=hourFrame("10H","10H",50,114);
+        ok(p.observe(alternate,1232,81,7,1000,1000)==null);
+        t=p.observe(alternate,1232,81,7,4000,4000);
+        ok(t!=null&&t.label.equals("1H")&&p.reserve(t,4050));
+        p.dispatchResult(true);p.callback(true);
+        ok(p.observe(alternate,1232,81,7,7100,7100)==null&&!p.terminal);
+        ok(p.observe(alternate,1232,81,7,10100,10100)==null&&p.readyForChart(7,10101)&&p.requests==1&&p.observedScale.equals("10H"));
+        ok(p.finalStatus().equals("PERIODO_E_ESCALA_ALTERNATIVA_OBSERVADOS"));
+        p=new ScaleTapPlan(true,300,true);
+        ScaleStripPixels.Result weakOne=hourFrame("10H","10H",50,40);
+        ok(p.observe(weakOne,1232,81,7,1000,1000)==null);
+        ok(p.observe(weakOne,1232,81,7,4000,4000)==null&&p.requests==0&&p.readyForChart(7,4001)&&p.observedScale.equals("10H"));
         System.out.println(n+" isolated and integrated scale tap checks passed");
     }
 }

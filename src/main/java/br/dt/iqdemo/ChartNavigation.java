@@ -5,18 +5,20 @@ import java.util.*;
 /** One explicitly consented, non-financial chart display command.
  * No trading, amount, expiry, account, gestures, arbitrary target or retry path. */
 final class ChartNavigation {
-    static final String VERSION="chart-display-only-v10";
+    static final String VERSION="chart-display-only-v11";
     static final String PACKAGE="com.iqoption";
-    static final long LIMIT_MS=45000,LOAD_MS=20000,PHASE_MS=7000;
+    static final long LIMIT_MS=45000,LOAD_MS=20000,PHASE_MS=7000,SCALE_WAIT_MS=16000;
     static final int STABLE=3,MAX_ACTIONS=4,MAX_PERIOD_ACTIONS=10,MAX_SCROLLS=4;
     static final int WAIT=0,OPEN=1,SELECT=2,REOPEN=3,END=4,CLOSE=5,PERIOD=6,SCROLL_NEXT=7,SCROLL_PREV=8;
-    static final int READY=0,MENU=1,AFTER_SELECT=2,VERIFY=3,CLOSING=4,AFTER_PERIOD=5,AFTER_SCROLL=6;
+    static final int READY=0,MENU=1,AFTER_SELECT=2,VERIFY=3,CLOSING=4,AFTER_PERIOD=5,AFTER_SCROLL=6,WAIT_SCALE=7;
     static final String SELECTOR="buttonChartType",CANDLES="candleChart",LINE="linerChart",DISMISS="everything";
     static final Set<String> TYPES=Collections.unmodifiableSet(new TreeSet<>(Arrays.asList("AREA","BARRAS","LINHA","VELAS")));
     final String desired;
     final int periodSeconds;
     int periodFrom,periodObserved,periodClosedObserved,periodRequests,scrollRequests,scrollAccepted;
-    boolean periodAnchor,periodExplicitSelection;
+    boolean periodAnchor,periodExplicitSelection,scaleAdjustmentSuggested,scaleRecoveryUsed;
+    int scaleWaitFrom,scaleWaitObserved;
+    static final String SCALE_REQUIRED="ESCALA_MENOR_PODE_SER_NECESSARIA";
     String scrollViewport="",scrollList="";
     final Set<String> scrolledViewports=new HashSet<>();
     boolean periodConfirmed,periodConfirmedClosed;
@@ -37,7 +39,7 @@ final class ChartNavigation {
         if(period>0)periodResult="AGUARDANDO_PERIODO";
     }
     int maxActions(){return periodSeconds==0?MAX_ACTIONS:MAX_PERIOD_ACTIONS;}
-    String timeout(){return periodSeconds>0&&typeConfirmed&&!periodConfirmed&&phase!=CLOSING?"PERIODO_NAO_CONFIRMADO_POR_TEMPO":typeConfirmed?"FECHAMENTO_NAO_CONFIRMADO_POR_TEMPO":"TEMPO_LIMITE_SEM_CONFIRMACAO";}
+    String timeout(){if(phase==WAIT_SCALE)return SCALE_REQUIRED;return periodSeconds>0&&typeConfirmed&&!periodConfirmed&&phase!=CLOSING?"PERIODO_NAO_CONFIRMADO_POR_TEMPO":typeConfirmed?"FECHAMENTO_NAO_CONFIRMADO_POR_TEMPO":"TEMPO_LIMITE_SEM_CONFIRMACAO";}
     private static String durationText(CharSequence raw){
         return raw.toString().replace('\u00a0',' ').replace('\u202f',' ').replace('\u2007',' ').trim();
     }
@@ -174,6 +176,47 @@ final class ChartNavigation {
         if(target>main.lastKey()&&target>mirror.lastKey())return SCROLL_NEXT;
         return WAIT;
     }
+    // The mirrored list sometimes returns to the same page after a
+    // bounce, with 1-2 bins of geometry noise (a bin is four pixels).
+    // Exact duration sets and all corresponding centers must agree.
+    private static SortedMap<Integer,Integer> viewportPositions(String part){
+        if(!part.startsWith("{")||!part.endsWith("}"))return null;
+        SortedMap<Integer,Integer> result=new TreeMap<>();
+        String body=part.substring(1,part.length()-1).trim();
+        if(body.isEmpty())return result;
+        try{
+            for(String pair:body.split(",\\s*")){
+                if(!pair.matches("[0-9]{1,6}=-?[0-9]{1,6}"))return null;
+                String[] kv=pair.split("=");
+                int label=Integer.parseInt(kv[0]),x=Integer.parseInt(kv[1]);
+                if(label<=0||result.put(label,x)!=null||result.size()>48)return null;
+            }
+        }catch(NumberFormatException e){return null;}
+        return result;
+    }
+    static boolean sameViewport(String a,String b){
+        if(a.equals(b))return true;
+        if(a.length()>4096||b.length()>4096)return false;
+        String[] x=a.split("\\|",-1),y=b.split("\\|",-1);
+        if(x.length!=4||y.length!=4||!x[0].equals(y[0])||!x[1].equals(y[1])||
+            !x[2].startsWith("x4=")||!y[2].startsWith("x4="))return false;
+        for(int i=2;i<=3;i++){
+            SortedMap<Integer,Integer> p=viewportPositions(i==2?x[i].substring(3):x[i]);
+            SortedMap<Integer,Integer> q=viewportPositions(i==2?y[i].substring(3):y[i]);
+            if(p==null||q==null||p.isEmpty()||!p.keySet().equals(q.keySet()))return false;
+            for(int k:p.keySet())if(Math.abs((long)p.get(k)-q.get(k))>2L)return false;
+        }
+        return true;
+    }
+    private boolean newViewport(String v){
+        for(String old:scrolledViewports)if(sameViewport(old,v))return false;
+        return scrolledViewports.add(v);
+    }
+    private void suggestScale(){
+        scaleAdjustmentSuggested=true;
+        periodResult=SCALE_REQUIRED;
+        note(SCALE_REQUIRED);
+    }
     int request(int action,long now){
         if(awaiting||attempts>=maxActions()||action==PERIOD&&(periodSeconds==0||periodRequests!=0)||isScroll(action)&&(periodSeconds==0||periodRequests!=0||scrollRequests>=MAX_SCROLLS))return finish("LIMITE_COMANDOS");
         if(isScroll(action)){scrollRequests++;periodResult="BUSCANDO_PERIODO";}
@@ -194,7 +237,7 @@ final class ChartNavigation {
     }
     int step(long now,int win,boolean practice,boolean safe,boolean context,boolean openMenu,boolean otherMenu,boolean selector,String selection,boolean targetClickable,boolean closeOverlay,IntervalView interval){
         if(done)return END;
-        if(now<start||now-start>=LIMIT_MS||now-phaseStart>=(phase==READY?LOAD_MS:PHASE_MS))return finish(timeout());
+        if(now<start||now-start>=LIMIT_MS||now-phaseStart>=(phase==READY?LOAD_MS:phase==WAIT_SCALE?SCALE_WAIT_MS:PHASE_MS))return finish(timeout());
         if(awaiting)return finish("RESPOSTA_AUSENTE");
         if(!safe||otherMenu)return finish("CONTEXTO_RESTRITO");
         if(!practice||!context||win<0){
@@ -212,6 +255,21 @@ final class ChartNavigation {
             if(!selector){note("SELETOR_INDISPONIVEL");stable=0;key="";return WAIT;}
             return steady("SELETOR")?request(OPEN,now):WAIT;
         }
+        if(phase==WAIT_SCALE){
+            // User-assisted recovery only. No click on the scale strip.
+            // Wait for a stable, smaller native candle-period readback;
+            // this is not proof that a particular scale was selected.
+            if(openMenu||!selector||interval==null||interval.header<=0||interval.header>=scaleWaitFrom){
+                stable=0;key="";return WAIT;
+            }
+            if(!steady("AJUSTE_MANUAL_CANDIDATO:"+interval.header))return WAIT;
+            scaleRecoveryUsed=true;scaleWaitObserved=interval.header;
+            periodAnchor=false;periodFrom=0;periodConfirmed=false;
+            menuClosedConfirmed=false;scrolledViewports.clear();
+            periodResult="REVALIDANDO_APOS_AJUSTE_MANUAL";
+            note(periodResult);
+            return request(REOPEN,now);
+        }
         if(phase==CLOSING){
             // A successful click is not proof of dismissal. Require three
             // compatible closed-menu frames and the unselected exact selector.
@@ -223,6 +281,13 @@ final class ChartNavigation {
             if(periodSeconds>0){
                 periodClosedObserved=header;
                 periodConfirmedClosed=periodConfirmed&&header==periodSeconds;
+                if(!periodConfirmed&&scaleAdjustmentSuggested&&periodRequests==0){
+                    if(!scaleRecoveryUsed&&header==periodFrom&&header>periodSeconds&&LIMIT_MS-(now-start)>SCALE_WAIT_MS){
+                        scaleWaitFrom=header;note("AGUARDANDO_AJUSTE_MANUAL_ESCALA");
+                        next(WAIT_SCALE,now);return WAIT;
+                    }
+                    return finish(SCALE_REQUIRED);
+                }
                 return finish(periodConfirmedClosed?"PERIODO_VISUAL_CONFIRMADO_MENU_FECHADO":periodConfirmed?"PERIODO_NAO_CONFIRMADO_APOS_FECHAR":"TIPO_CONFIRMADO_MENU_FECHADO_PERIODO_NAO_CONFIRMADO");
             }
             return finish(desired.equals(initial)?"TIPO_JA_SELECIONADO_MENU_FECHADO":"ALTERACAO_VISUAL_CONFIRMADA_MENU_FECHADO");
@@ -256,16 +321,19 @@ final class ChartNavigation {
                         periodResult=periodRequests==0?"PERIODO_JA_EXIBIDO":"PERIODO_CONFIRMADO_NO_MENU";
                     }else if(periodRequests>0){
                         periodResult="PERIODO_NAO_CONFIRMADO";
-                    }else if(phase==AFTER_SCROLL&&interval.viewport.equals(scrollViewport)){
+                    }else if(phase==AFTER_SCROLL&&sameViewport(interval.viewport,scrollViewport)){
                         periodResult="ROLAGEM_SEM_AVANCO";note("ROLAGEM_SEM_MUDANCA_NA_ARVORE");
+                        if(lastRequest==SCROLL_PREV&&periodFrom>periodSeconds&&!interval.targetListed)suggestScale();
                     }else if(interval.header==periodFrom&&interval.row&&interval.targetListed&&closeOverlay){
                         return request(PERIOD,now);
                     }else if(interval.header==periodFrom&&!interval.targetListed&&isScroll(interval.scroll)&&closeOverlay&&
-                             scrollRequests<MAX_SCROLLS&&!interval.viewport.isEmpty()&&scrolledViewports.add(interval.viewport)){
+                             scrollRequests<MAX_SCROLLS&&!interval.viewport.isEmpty()&&newViewport(interval.viewport)){
                         scrollViewport=interval.viewport;scrollList=interval.list;return request(interval.scroll,now);
                     }else if(scrollRequests>=MAX_SCROLLS&&!interval.targetListed){
                         periodResult="LIMITE_ROLAGEM";
                     }else periodResult=interval.targetListed?"OPCAO_PERIODO_INDISPONIVEL":"ROLAGEM_INDISPONIVEL";
+                    if(!periodConfirmed&&periodRequests==0&&!interval.targetListed&&periodFrom>periodSeconds&&
+                        (lastRequest==SCROLL_PREV||interval.scroll==SCROLL_PREV))suggestScale();
                 }else periodResult="PERIODO_SEM_CORRESPONDENCIA";
                 if(!periodConfirmed)note(periodResult);
             }

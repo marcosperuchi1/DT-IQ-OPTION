@@ -77,6 +77,40 @@ final class ScaleStripPixelsTest {
         ok(sample.width==520&&sample.height==28&&sample.pooledColors==null&&!sample.dark&&buffer.position()==7);
         for(int pixel:sample.pixels)if(pixel!=0xff1f2021)throw new AssertionError("Outside authorized scale crop");
         ok(!ChartPixels.validCrop(31,93,83,100));
+        // Synthetic 10H and 12H glyphs. The actual Android font and
+        // device pixels still need independent on-device validation.
+        String[] zero={"111","101","101","101","111"};
+        float[] ten=new float[13*5],twelve=new float[13*5];
+        for(int y=0;y<5;y++){
+            for(int x=0;x<3;x++){
+                ten[y*13+x]=twelve[y*13+x]=ONE[y].charAt(x)=='1'?255:0;
+                ten[y*13+x+4]=zero[y].charAt(x)=='1'?255:0;
+                twelve[y*13+x+4]=TWO[y].charAt(x)=='1'?255:0;
+            }
+            for(int x=0;x<5;x++)ten[y*13+x+8]=twelve[y*13+x+8]=H[y].charAt(x)=='1'?255:0;
+        }
+        ScaleStripPixels.Shape tenShape=ScaleStripPixels.shape(ten,13,5),twelveShape=ScaleStripPixels.shape(twelve,13,5);
+        List<ScaleStripPixels.Template> extended=new ArrayList<>(refs);
+        extended.add(new ScaleStripPixels.Template("10H",tenShape));
+        extended.add(new ScaleStripPixels.Template("12H",twelveShape));
+        ok(ScaleStripPixels.compare(tenShape,extended,220).label.equals("10H"));
+        ok(ScaleStripPixels.compare(twelveShape,extended,220).label.equals("12H"));
+        ok(ScaleStripPixels.compare(a,extended,115).label.equals("1H"));
+        ok(ScaleStripPixels.compare(tenShape,Arrays.asList(new ScaleStripPixels.Template("10H",tenShape),new ScaleStripPixels.Template("12H",tenShape)),220).label.equals("INDEFINIDO"));
+        List<String> vocabulary=Arrays.asList(ScaleStripPixels.LABELS);
+        ok(vocabulary.indexOf("12H")<vocabulary.indexOf("10H")&&vocabulary.indexOf("10H")<vocabulary.indexOf("8H"));
+        List<ScaleStripPixels.Candidate> tenStrip=Arrays.asList(
+            new ScaleStripPixels.Candidate("1M",90,112,115),
+            new ScaleStripPixels.Candidate("1D",141,80,115),
+            new ScaleStripPixels.Candidate("10H",100,50,220),
+            new ScaleStripPixels.Candidate("1H",111,114,115),
+            new ScaleStripPixels.Candidate("30m",113,91,115),
+            new ScaleStripPixels.Candidate("15m",116,35,115),
+            new ScaleStripPixels.Candidate("5m",147,48,115));
+        ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,tenStrip)).equals("10H"));
+        ArrayList<ScaleStripPixels.Candidate> oldUncertain=new ArrayList<>(tenStrip);
+        oldUncertain.set(2,new ScaleStripPixels.Candidate("INDEFINIDO",135,2,220));
+        ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,oldUncertain)).isEmpty());
         // No selected-scale confirmation or action even when contrast differs.
         System.out.println(checks+" local scale-strip checks passed");
     }

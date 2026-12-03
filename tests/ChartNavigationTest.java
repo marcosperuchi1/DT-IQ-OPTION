@@ -351,6 +351,21 @@ public final class ChartNavigationTest{
             pframe(requested,10000,false,closedTarget);pframe(requested,11000,false,closedTarget);
             ok(pframe(requested,12000,false,closedTarget)==ChartNavigation.END&&requested.confirmedPeriod());
         }
+        // The user-declared market stays fixed through native chart navigation.
+        ok(ChartNavigation.preparationAssetAllowed("EUR/USD")&&ChartNavigation.preparationAssetAllowed("ETH"));
+        for(String invalid:new String[]{"","ETH OTC","ETH/USD","EUR/USD OTC","BTC","Ethereum"}){
+            ok(!ChartNavigation.preparationAssetAllowed(invalid));
+            boolean refused=false;
+            try{ChartNavigation.afterValidatedScale(0,7,0,0,2400,1080,60,invalid);}
+            catch(IllegalArgumentException expected){refused=true;}
+            ok(refused);
+        }
+        ChartNavigation eth=ChartNavigation.afterValidatedScale(0,7,0,0,2400,1080,300,"ETH");
+        ok("ETH".equals(eth.asset)&&eth.matchesMarket("ETH","blitz"));
+        ok(!eth.matchesMarket("EUR/USD","blitz")&&!eth.matchesMarket("ETH OTC","blitz")&&!eth.matchesMarket("ETH","forex"));
+        ok(eth.step(1000,7,true,true,eth.matchesMarket("EUR/USD","blitz"),false,false,true,"",true,false,closedShort)==ChartNavigation.END&&eth.attempts==0);
+        ChartNavigation original=new ChartNavigation("VELAS",0,60);
+        ok(original.matchesMarket("EUR/USD","blitz")&&!original.matchesMarket("ETH","blitz"));
         System.out.println(checks+" bounded chart display, interval and native scrolling checks passed");
     }
 }

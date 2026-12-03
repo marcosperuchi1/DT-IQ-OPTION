@@ -49,7 +49,8 @@ public final class RecentM1Activity extends Activity{
         text(p,"Versão lida diretamente do Android • "+getPackageName(),13);
         updates=button(p,"Baixar versão mais recente (navegador)",v->openRelease());
         text(p,"Robô multiativo • prospectivo",20);
-        button(p,"Abrir robô multiativo (6 ativos / pesquisa contextual)",v->{if(worker==null&&auto==null)startActivity(new Intent(this,ProspectiveActivity.class));});
+        button(p,"Pesquisa Contextual M1 (6 ativos / 8 vencimentos)",v->{if(worker==null&&auto==null)startActivity(new Intent(this,ProspectiveActivity.class));});
+        button(p,"Pesquisa multitemporal (M5 / M15 / M30)",v->{if(worker==null&&auto==null)startActivity(new Intent(this,FrameStudyActivity.class));});
         text(p,"IQ Option • diagnóstico de leitura",18);
         iqVisual=button(p,"Diagnosticar conta de prática IQ Option",v->{if(worker==null&&auto==null)startActivity(new Intent(this,IqVisualActivity.class));});
         text(p,"Laboratório Binance • histórico separado",18);

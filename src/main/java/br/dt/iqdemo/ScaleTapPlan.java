@@ -8,15 +8,44 @@ final class ScaleTapPlan {
     static final String TARGET="1H";
     static final long LAST_TAP_MS=22000L,MIN_READ_GAP_MS=9000L;
     static final long FAST_INTERVAL_MS=3000L,FAST_READ_GAP_MS=2500L;
-    private final boolean integrated;
+    private final boolean integrated,finalStage;
+    private final int period;
+    final String preferred;
+    String observedScale="",requestedScale="";
+    private String postKey="";
+    private int[] postGeometry;
     ScaleTapPlan(){this(false);}
-    ScaleTapPlan(boolean integrated){this.integrated=integrated;}
+    ScaleTapPlan(boolean integrated){this(integrated,60,false);}
+    ScaleTapPlan(boolean integrated,int period,boolean finalStage){
+        if(period!=60&&period!=300&&period!=600||!integrated&&(period!=60||finalStage))
+            throw new IllegalArgumentException("Perfil visual invalido");
+        this.integrated=integrated;this.period=period;this.finalStage=finalStage;
+        preferred=preferredScale(period);
+    }
+    static String preferredScale(int period){return period==600?"3H":"1H";}
+    private static boolean longHourScale(String label){
+        return Arrays.asList("3H","4H","5H","6H","8H","10H","12H","18H","20H").contains(label);
+    }
+    private boolean compatibleObservation(String label){
+        if(period==600)return longHourScale(label);
+        return TARGET.equals(label)||longHourScale(label)||"2H".equals(label)||"30m".equals(label);
+    }
+    boolean permitsLabel(String label,int selectedPeriod,boolean finalPhase,boolean integratedSession){
+        return integrated==integratedSession&&period==selectedPeriod&&finalStage==finalPhase&&
+            (period==600?longHourScale(label):TARGET.equals(label));
+    }
+    private boolean fallbackAllowed(){return integrated&&(period==600||finalStage);}
+    String finalStatus(){
+        return preferred.equals(observedScale)?"PERIODO_E_ESCALA_FINAL_"+preferred+"_OBSERVADOS":
+            "PERIODO_E_ESCALA_ALTERNATIVA_OBSERVADOS";
+    }
     private long readGap(){return integrated?FAST_READ_GAP_MS:MIN_READ_GAP_MS;}
     static final class Target {
         final int x,y,w,h,window;
         final long observedAt;
-        private Target(int x,int y,int w,int h,int window,long now){
-            this.x=x;this.y=y;this.w=w;this.h=h;this.window=window;observedAt=now;
+        final String label;
+        private Target(int x,int y,int w,int h,int window,long now,String label){
+            this.x=x;this.y=y;this.w=w;this.h=h;this.window=window;observedAt=now;this.label=label;
         }
     }
     private String priorKey="";
@@ -31,7 +60,7 @@ final class ScaleTapPlan {
         return c.left>=2&&c.top>=1&&c.right<=w-2&&c.bottom<=h-1&&c.right-c.left>=4&&c.bottom-c.top>=5&&
             c.right-c.left<=5L*(c.bottom-c.top)&&c.bottom-c.top<=h*.85;
     }
-    private static boolean profile(ScaleStripPixels.Result r,int w,int h){
+    private static boolean stripProfile(ScaleStripPixels.Result r,int w,int h){
         if(!ScaleStripPixels.cropSize(w,h)||r==null||r.candidates.size()!=7||ScaleStripPixels.highlightCandidate(r).isEmpty())return false;
         List<ScaleStripPixels.Candidate> c=r.candidates;
         if(!"1M".equals(c.get(0).label)||!TARGET.equals(c.get(3).label)||!"30m".equals(c.get(4).label)||
@@ -50,8 +79,13 @@ final class ScaleTapPlan {
         }
         int min=Arrays.stream(spacing).min().orElse(0),max=Arrays.stream(spacing).max().orElse(0);
         if(min<=0||max>min*1.45)return false;
-        ScaleStripPixels.Candidate target=c.get(3);
-        return target.score<=160&&target.margin>=75;
+        return true;
+    }
+    private static boolean confidentTarget(ScaleStripPixels.Candidate c){
+        return c.score<=160&&c.margin>=75;
+    }
+    private boolean profile(ScaleStripPixels.Result r,int w,int h){
+        return stripProfile(r,w,h)&&(fallbackAllowed()||confidentTarget(r.candidates.get(3)));
     }
     private static String key(ScaleStripPixels.Result r){
         StringBuilder b=new StringBuilder(ScaleStripPixels.highlightCandidate(r));
@@ -81,11 +115,20 @@ final class ScaleTapPlan {
         if(requests>0){
             if(!completed){finish("TOQUE_SEM_CALLBACK_CONFIRMADO");return null;}
             after=highlight;
-            if(TARGET.equals(highlight)&&window==priorWindow&&r!=null&&r.candidates.size()>=3&&(!integrated||profile(r,w,h))){
+            boolean exact=requestedScale.equals(highlight);
+            boolean alternative=fallbackAllowed()&&compatibleObservation(highlight);
+            if((exact||alternative)&&window==priorWindow&&r!=null&&r.candidates.size()>=3&&(!integrated||profile(r,w,h))){
+                String k=key(r);int[] g=geometry(r,w,h);
+                if(!k.equals(postKey)||!near(g,postGeometry)){
+                    afterReads=0;postKey=k;postGeometry=g;
+                }
                 if(priorMs>=0&&now-priorMs>=readGap())afterReads++;
                 priorMs=now;
-                if(afterReads>=2)finish("MUDANCA_VISUAL_PARA_1H_OBSERVADA");
-            }else{afterReads=0;priorMs=now;result="AGUARDANDO_CONFIRMACAO_1H";}
+                if(afterReads>=2){
+                    observedScale=highlight;
+                    finish(exact?"MUDANCA_VISUAL_PARA_"+requestedScale+"_OBSERVADA":"ESCALA_ALTERNATIVA_APOS_TOQUE_ESTAVEL");
+                }
+            }else{afterReads=0;priorMs=now;postKey="";postGeometry=null;result="AGUARDANDO_CONFIRMACAO_"+requestedScale;}
             return null;
         }
         if(elapsed>(integrated?12000L:LAST_TAP_MS)){
@@ -102,18 +145,36 @@ final class ScaleTapPlan {
         if(now-priorMs<readGap())return null;
         stableBefore++;
         priorMs=now;before=highlight;
-        if(TARGET.equals(highlight)){finish("JA_EM_1H_CANDIDATO");return null;}
-        if(!highlight.equals(r.candidates.get(0).label)&&!highlight.equals(r.candidates.get(1).label)&&!highlight.equals(r.candidates.get(2).label)&&
+        if(preferred.equals(highlight)){
+            observedScale=highlight;finish("JA_EM_"+preferred+"_CANDIDATO");return null;
+        }
+        // M10 must never be forced to 1H. Keep an already observed compatible
+        // hourly scale rather than move a dynamic scale button unnecessarily.
+        if(period==600&&compatibleObservation(highlight)){
+            observedScale=highlight;finish("ESCALA_ALTERNATIVA_ESTAVEL");return null;
+        }
+        List<ScaleStripPixels.Candidate> labels=r.candidates;
+        // Only the known hour-scale slot or the original exact 1H slot.
+        ScaleStripPixels.Candidate c=labels.get(period==600?2:3);
+        boolean allowed=period==600?longHourScale(c.label):TARGET.equals(c.label);
+        if(!allowed||!confidentTarget(c)){
+            if(fallbackAllowed()&&compatibleObservation(highlight)){
+                observedScale=highlight;finish("ESCALA_ALTERNATIVA_ESTAVEL");
+            }else finish("ESCALA_COMPATIVEL_NAO_DISPONIVEL_COM_CONFIANCA");
+            return null;
+        }
+        if(period!=600&&!highlight.equals(labels.get(0).label)&&!highlight.equals(labels.get(1).label)&&!highlight.equals(labels.get(2).label)&&
             !(integrated&&("30m".equals(highlight)||"15m".equals(highlight)||"5m".equals(highlight)))){
             finish("ESCALA_ATUAL_NAO_MAIOR_QUE_1H");return null;
         }
-        ScaleStripPixels.Candidate c=r.candidates.get(3);
-        issued=new Target((c.left+c.right)/2,(c.top+c.bottom)/2,w,h,window,now);
-        result="ALVO_1H_ESTAVEL";
+        requestedScale=c.label;
+        issued=new Target((c.left+c.right)/2,(c.top+c.bottom)/2,w,h,window,now,c.label);
+        result="ALVO_"+requestedScale+"_ESTAVEL";
         return issued;
     }
     boolean reserve(Target t,long now){
-        if(terminal||requests!=0||t==null||t!=issued||stableBefore<2||now<t.observedAt||now-t.observedAt>900)return false;
+        if(terminal||requests!=0||t==null||t!=issued||!requestedScale.equals(t.label)||
+            !permitsLabel(t.label,period,finalStage,integrated)||stableBefore<2||now<t.observedAt||now-t.observedAt>900)return false;
         issued=null;requests=1;priorMs=now;result="TOQUE_SOLICITADO";return true;
     }
     void dispatchResult(boolean ok){if(requests!=1||terminal)return;accepted=ok;if(!ok)finish("TOQUE_RECUSADO_ANDROID");}
@@ -122,8 +183,13 @@ final class ScaleTapPlan {
     // authorized chart-only second stage. No coordinates leave this plan.
     boolean readyForChart(int window,long now){
         if(!terminal||window<0||priorWindow!=window||priorMs<0||now<priorMs||now-priorMs>2000L||stableBefore<2)return false;
-        if("JA_EM_1H_CANDIDATO".equals(result))return requests==0&&TARGET.equals(before);
-        return "MUDANCA_VISUAL_PARA_1H_OBSERVADA".equals(result)&&requests==1&&accepted&&completed&&afterReads>=2&&TARGET.equals(after)&&!TARGET.equals(before)&&!before.isEmpty();
+        if(!compatibleObservation(observedScale))return false;
+        if(requests==0)return observedScale.equals(before)&&
+            (("JA_EM_"+preferred+"_CANDIDATO").equals(result)&&preferred.equals(before)||
+            fallbackAllowed()&&"ESCALA_ALTERNATIVA_ESTAVEL".equals(result));
+        return requests==1&&accepted&&completed&&afterReads>=2&&observedScale.equals(after)&&!before.isEmpty()&&
+            (("MUDANCA_VISUAL_PARA_"+requestedScale+"_OBSERVADA").equals(result)&&requestedScale.equals(after)&&!requestedScale.equals(before)||
+            fallbackAllowed()&&"ESCALA_ALTERNATIVA_APOS_TOQUE_ESTAVEL".equals(result));
     }
     void ended(){if(!terminal)finish(requests>0?"ALTERACAO_NAO_CONFIRMADA":"SEM_TOQUE_VALIDADO");}
 }

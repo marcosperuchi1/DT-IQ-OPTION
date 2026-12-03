@@ -310,9 +310,34 @@ public final class ObserveService extends AccessibilityService {
             android.graphics.Rect w=f.rootBounds;
             // No multi-window / small floating app. Reject rather than infer the shared app.
             if(screen.x<=0||screen.y<=0||w.left<0||w.top<0||w.right>screen.x||w.bottom>screen.y||w.width()<screen.x*.85||w.height()<screen.y*.85||!ProjectionChecks.dimensions(w.width(),w.height()))return ProjectionGate.block("JANELA_NAO_OCUPA_TELA",false);
+            if(s.scaleOnly){
+                if(!ScaleStripProjection.authorized(State.target,s.projectionLimitMs,new int[]{s.left,s.top,s.right,s.bottom})||
+                    f.foreignVisible||f.fundsMentioned||f.chartSelectors!=1||f.selectorActions!=1||
+                    visibleKnown(root,f.rootWindow,"expirations")||
+                    !ScaleStripProjection.anchors(w.width(),w.height(),scaleAnchor(root,w,f.rootWindow,ChartNavigation.SELECTOR,true),scaleAnchor(root,w,f.rootWindow,"currentTime",false)))
+                    return ProjectionGate.block("LIMITES_FAIXA_ESCALA_NAO_VALIDADOS",false);
+            }
             return new ProjectionGate(true,false,"CONTEXTO_CANDIDATO",w.width(),w.height(),root.getWindowId());
         }catch(RuntimeException|JSONException e){return ProjectionGate.block("ERRO_VALIDACAO_JANELA",true);}
         finally{if(root!=null)root.recycle();}
+    }
+    // Read-only boundary anchors for the explicitly consented scale strip.
+    private int[] scaleAnchor(AccessibilityNodeInfo root,android.graphics.Rect window,int win,String id,boolean selector){
+        List<AccessibilityNodeInfo> nodes=root.findAccessibilityNodeInfosByViewId(ChartNavigation.PACKAGE+":id/"+id);
+        if(nodes==null)return null;
+        try{
+            int[] out=null;
+            for(AccessibilityNodeInfo n:nodes){
+                if(n==null||!n.isVisibleToUser())continue;
+                if(out!=null||!ChartNavigation.PACKAGE.equals(str(n.getPackageName()))||n.getWindowId()!=win||
+                    !n.isEnabled()||n.isPassword()||n.isEditable()||n.isSelected()||n.isClickable()!=selector)return null;
+                if(!selector&&(!"android.widget.TextView".equals(str(n.getClassName()))||n.getChildCount()!=0))return null;
+                android.graphics.Rect b=new android.graphics.Rect();n.getBoundsInScreen(b);
+                if(b.isEmpty()||!window.contains(b))return null;
+                out=new int[]{b.left-window.left,b.top-window.top,b.right-window.left,b.bottom-window.top};
+            }
+            return out;
+        }finally{for(AccessibilityNodeInfo n:nodes)if(n!=null)n.recycle();}
     }
     // Only a precisely identified sidebar navigation container is considered.
     // Never classify a form by its clickable property alone.

@@ -129,21 +129,49 @@ final class ScaleTapPlanTest {
         p.dispatchResult(true);p.callback(true);
         ok(p.observe(hourFrame("3H","3H",90,114),1232,81,7,7100,7100)==null&&!p.terminal);
         ok(p.observe(hourFrame("3H","3H",90,114),1232,81,7,10100,10100)==null&&p.readyForChart(7,10101)&&p.observedScale.equals("3H"));
-        // M5 final: keep observed alternate if 1H has not held after a
-        // single accepted gesture; no retry and no claim of 1H success.
+        // M5: 2H is the only authorized gesture. Keep a stable 2H, or
+        // preserve an already observed hour-scale alternative if unavailable.
+        ok(ScaleTapPlan.preferredScale(60).equals("1H")&&ScaleTapPlan.preferredScale(300).equals("2H")&&ScaleTapPlan.preferredScale(600).equals("3H"));
+        for(boolean finalPhase:new boolean[]{false,true}){
+            p=new ScaleTapPlan(true,300,finalPhase);
+            ScaleStripPixels.Result preferred=hourFrame("2H","2H",50,114);
+            ok(p.observe(preferred,1232,81,7,1000,1000)==null);
+            ok(p.observe(preferred,1232,81,7,4000,4000)==null&&p.requests==0&&p.readyForChart(7,4001)&&p.observedScale.equals("2H"));
+            ok(p.permitsLabel("2H",300,finalPhase,true)&&!p.permitsLabel("1H",300,finalPhase,true)&&!p.permitsLabel("3H",300,finalPhase,true));
+            p=new ScaleTapPlan(true,300,finalPhase);
+            ScaleStripPixels.Result alternate=hourFrame("10H","10H",50,114);
+            ok(p.observe(alternate,1232,81,7,1000,1000)==null);
+            ok(p.observe(alternate,1232,81,7,4000,4000)==null&&p.requests==0&&p.readyForChart(7,4001)&&p.observedScale.equals("10H"));
+            ok(p.finalStatus().equals("PERIODO_E_ESCALA_ALTERNATIVA_OBSERVADOS"));
+            p=new ScaleTapPlan(true,300,finalPhase);
+            ScaleStripPixels.Result smaller=hourFrame("2H","1H",90,114);
+            ok(p.observe(smaller,1232,81,7,1000,1000)==null);
+            t=p.observe(smaller,1232,81,7,4000,4000);
+            ok(t!=null&&t.label.equals("2H")&&p.reserve(t,4050)&&!p.reserve(t,4051));
+            p.dispatchResult(true);p.callback(true);
+            ok(p.observe(preferred,1232,81,7,7100,7100)==null&&!p.terminal);
+            ok(p.observe(preferred,1232,81,7,10100,10100)==null&&p.readyForChart(7,10101)&&p.observedScale.equals("2H"));
+            ok(p.finalStatus().equals("PERIODO_E_ESCALA_FINAL_2H_OBSERVADOS"));
+        }
+        // No force click on 2H with insufficient confidence, or success
+        // claim for a minute-scale M5 alternative when 2H is absent.
         p=new ScaleTapPlan(true,300,true);
-        ScaleStripPixels.Result alternate=hourFrame("10H","10H",50,114);
-        ok(p.observe(alternate,1232,81,7,1000,1000)==null);
-        t=p.observe(alternate,1232,81,7,4000,4000);
-        ok(t!=null&&t.label.equals("1H")&&p.reserve(t,4050));
-        p.dispatchResult(true);p.callback(true);
-        ok(p.observe(alternate,1232,81,7,7100,7100)==null&&!p.terminal);
-        ok(p.observe(alternate,1232,81,7,10100,10100)==null&&p.readyForChart(7,10101)&&p.requests==1&&p.observedScale.equals("10H"));
+        ScaleStripPixels.Result weakTwo=hourFrame("2H","1H",40,114);
+        ok(p.observe(weakTwo,1232,81,7,1000,1000)==null);
+        ok(p.observe(weakTwo,1232,81,7,4000,4000)==null&&p.requests==0&&p.readyForChart(7,4001)&&p.observedScale.equals("1H"));
+        p=new ScaleTapPlan(true,300,false);
+        ScaleStripPixels.Result tooSmall=hourFrame("10H","30m",50,114);
+        ok(p.observe(tooSmall,1232,81,7,1000,1000)==null);
+        ok(p.observe(tooSmall,1232,81,7,4000,4000)==null&&p.terminal&&p.requests==0&&!p.readyForChart(7,4001));
+        p=new ScaleTapPlan(true,300,true);
+        ScaleStripPixels.Result initialTwo=hourFrame("2H","1H",90,114);
+        ok(p.observe(initialTwo,1232,81,7,1000,1000)==null);
+        t=p.observe(initialTwo,1232,81,7,4000,4000);
+        ok(t!=null&&p.reserve(t,4050));p.dispatchResult(true);p.callback(true);
+        ScaleStripPixels.Result afterAlternate=hourFrame("10H","10H",50,114);
+        ok(p.observe(afterAlternate,1232,81,7,7100,7100)==null&&!p.terminal);
+        ok(p.observe(afterAlternate,1232,81,7,10100,10100)==null&&p.readyForChart(7,10101)&&p.requests==1&&p.observedScale.equals("10H"));
         ok(p.finalStatus().equals("PERIODO_E_ESCALA_ALTERNATIVA_OBSERVADOS"));
-        p=new ScaleTapPlan(true,300,true);
-        ScaleStripPixels.Result weakOne=hourFrame("10H","10H",50,40);
-        ok(p.observe(weakOne,1232,81,7,1000,1000)==null);
-        ok(p.observe(weakOne,1232,81,7,4000,4000)==null&&p.requests==0&&p.readyForChart(7,4001)&&p.observedScale.equals("10H"));
         System.out.println(n+" isolated and integrated scale tap checks passed");
     }
 }

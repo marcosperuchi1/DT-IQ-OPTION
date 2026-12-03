@@ -333,6 +333,24 @@ public final class ChartNavigationTest{
         ok(pframe(preparedLong,6000,true,invalidLong)==ChartNavigation.CLOSE);preparedLong.acknowledge(ChartNavigation.CLOSE,true,6000);
         pframe(preparedLong,7000,false,closed8H);pframe(preparedLong,8000,false,closed8H);
         ok(pframe(preparedLong,9000,false,closed8H)==ChartNavigation.END&&preparedLong.result.equals(ChartNavigation.SCALE_REQUIRED)&&preparedLong.phase!=ChartNavigation.WAIT_SCALE);
+        // Report 18: M1, M5 and M10 were present in both interval lists.
+        ok(ChartNavigation.periodAllowed(60)&&ChartNavigation.periodAllowed(300)&&ChartNavigation.periodAllowed(600));
+        ok(!ChartNavigation.periodAllowed(900)&&!ChartNavigation.periodAllowed(30));
+        for(int target:new int[]{300,600}){
+            ChartNavigation requested=ChartNavigation.afterValidatedScale(0,7,0,0,2400,1080,target);
+            ok(requested.periodSeconds==target&&!requested.confirmedPeriod()&&!requested.assistedScaleAllowed);
+            frame(requested,1000,false,"");frame(requested,2000,false,"");
+            ok(frame(requested,3000,false,"")==ChartNavigation.OPEN);requested.acknowledge(ChartNavigation.OPEN,true,3000);
+            ChartNavigation.IntervalView before=new ChartNavigation.IntervalView(120,0,0,true,true,"observed",true,true,ChartNavigation.WAIT,"[60,120,300,600]","");
+            pframe(requested,4000,true,before);pframe(requested,5000,true,before);
+            ok(pframe(requested,6000,true,before)==ChartNavigation.PERIOD);requested.acknowledge(ChartNavigation.PERIOD,true,6000);
+            ChartNavigation.IntervalView after=new ChartNavigation.IntervalView(target,0,0,true,true,"observed",true,true,ChartNavigation.WAIT,"[60,120,300,600]","");
+            pframe(requested,7000,true,after);pframe(requested,8000,true,after);
+            ok(pframe(requested,9000,true,after)==ChartNavigation.CLOSE);requested.acknowledge(ChartNavigation.CLOSE,true,9000);
+            ChartNavigation.IntervalView closedTarget=new ChartNavigation.IntervalView(target,0,0,false,false,"MENU_FECHADO");
+            pframe(requested,10000,false,closedTarget);pframe(requested,11000,false,closedTarget);
+            ok(pframe(requested,12000,false,closedTarget)==ChartNavigation.END&&requested.confirmedPeriod());
+        }
         System.out.println(checks+" bounded chart display, interval and native scrolling checks passed");
     }
 }

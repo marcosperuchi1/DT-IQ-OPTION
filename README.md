@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versao 0.17.0 - Bancada DEMO assistida
+
+Registro de testes individuais exclusivamente manuais: ativo, modalidade, hipotese declarada, direcao, grafico, expiracao e valor virtual definidos antes de abrir a IQ Option; declaracao de execucao antes de conhecer o resultado; resultado liquido e saldo declarados reconciliados por aritmetica. Limite experimental de US$ 25 virtuais por registro, uma entrada por vez, persistencia separada e exportacao JSON. Abertura do aplicativo por intent, sem acao de acessibilidade, sem alterar controles ou enviar ordens. A conta e os precos nao sao autenticados; nao usar dinheiro real. Nao calcula sinal para o mercado da IQ Option nem incorpora declaracoes a memoria prospectiva Binance. Pesquisa M1 e multitemporal anteriores intactas.
+
 ## Versao 0.16.0 - Pesquisa multitemporal nativa
 
 Modulo separado da Pesquisa Contextual M1, sem tocar nas memorias existentes. M5/5min, M15/15min e M30/30min, 56 regras x 6 ativos x 3 graficos = 1008 combinacoes adicionais. 600 candles nativos fechados por grafico, sinais apenas na janela depois do fechamento de cada quadro, entrada teorica na abertura M1 um minuto apos esse fechamento, saida no close M1 exato do vencimento. Dados ausentes, janelas atrasadas e pendencias censuradas explicitamente. A memoria e o relatorio multitemporal ficam em preferencias separadas; nenhum sinal participa de selecao ou carteira. Payout hipotetico, sem ordens, credenciais ou execucao real. Teste de 4 horas recomendado para a coleta dos quadros maiores; nao executar os dois modulos simultaneamente. Comparacoes entre sessoes devem levar em conta os diferentes regimes e horarios.

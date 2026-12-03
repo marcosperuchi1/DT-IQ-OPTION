@@ -51,7 +51,8 @@ public final class RecentM1Activity extends Activity{
         text(p,"Robô multiativo • prospectivo",20);
         button(p,"Pesquisa Contextual M1 (6 ativos / 8 vencimentos)",v->{if(worker==null&&auto==null)startActivity(new Intent(this,ProspectiveActivity.class));});
         button(p,"Pesquisa multitemporal (M5 / M15 / M30)",v->{if(worker==null&&auto==null)startActivity(new Intent(this,FrameStudyActivity.class));});
-        text(p,"IQ Option • diagnóstico de leitura",18);
+        text(p,"IQ Option • testes DEMO assistidos",18);
+        button(p,"Bancada DEMO — registrar entrada e resultado",v->{if(worker==null&&auto==null)startActivity(new Intent(this,DemoTicketActivity.class));});
         iqVisual=button(p,"Diagnosticar conta de prática IQ Option",v->{if(worker==null&&auto==null)startActivity(new Intent(this,IqVisualActivity.class));});
         text(p,"Laboratório Binance • histórico separado",18);
         text(p,"Simulação histórica local. Sem conexão à corretora, cliques externos ou ordens. Fonte: candles públicos Binance Spot.",14);

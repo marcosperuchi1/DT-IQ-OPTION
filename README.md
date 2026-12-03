@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versao 0.18.1 - Leitura dirigida de menus
+
+Evolui o reconhecimento da interface a partir de identificadores observados no diagnostico 0.18.0: chartTypeTitle, zoneChart, linerChart, candleChart, barChart, timerIntervalListWhite, timerIntervalList, name, expirations e itemExpirationTitle. Diagnostico separado dos menus, somente leitura, tres observacoes consecutivas, opcoes normalizadas, selecao explicita e estado desabilitado separados. Nao infere valor efetivo, nao le textos de campos editaveis, nao envia ordens nem usa coordenadas. Sessao ate 90 segundos, pode encerrar assim que observar os dois menus. Memorias dos laboratorios e bancada preservadas.
+
 ## Versao 0.18.0 - Reconhecimento de parametros IQ Option
 
 Diagnostico estrutural voluntario de 90 segundos, sem digitacao de operacoes no DT. Separa periodo e tipo de grafico, expiracao exibida e temporizador ambiguo, valor de entrada, payout, alta e baixa. Registra candidatos semanticos em contexto de pratica e mercado unico visivel compativel; tres leituras consecutivas, sem ambiguidades ou menu aberto. Campos editaveis apenas contabilizados e nunca lidos; moedas e relogios ambiguos nao sao convertidos em valores confirmados. Nenhum saldo, credencial, imagem, coordenada, clique ou ordem. O relatorio permite identificar quais campos a versao instalada da IQ Option expoe para leitura. Nao autentica conta, nao altera parametros, nao calcula sinal com cotacoes da corretora. Laboratorios e bancada manual preservados.

@@ -45,7 +45,7 @@ public final class ObserveService extends AccessibilityService {
         AccessibilityNodeInfo root=null;
         try{
             root=getRootInActiveWindow();
-            if(root==null||!State.target.equals(str(root.getPackageName()))||!Labels.allowed(str(root.getPackageName()))){State.missing++;if(State.controlSurvey!=null)State.controlSurvey.block("JANELA_ALVO_AUSENTE");LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,"JANELA_ALVO_AUSENTE");ChartClickProbe p=State.chartProbe;if(p!=null&&p.step(android.os.SystemClock.elapsedRealtime(),-1,false,false,false,false,false,false,false)==ChartClickProbe.END)State.stop(p.result);return;}
+            if(root==null||!State.target.equals(str(root.getPackageName()))||!Labels.allowed(str(root.getPackageName()))){State.missing++;if(State.controlSurvey!=null)State.controlSurvey.block("JANELA_ALVO_AUSENTE");if(State.menuSurvey!=null)State.menuSurvey.reset();LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,"JANELA_ALVO_AUSENTE");ChartClickProbe p=State.chartProbe;if(p!=null&&p.step(android.os.SystemClock.elapsedRealtime(),-1,false,false,false,false,false,false,false)==ChartClickProbe.END)State.stop(p.result);return;}
             Frame f=new Frame();f.rootWindow=root.getWindowId();root.getBoundsInScreen(f.rootBounds);walk(root,0,f);
             if(f.password){if(State.chartProbe!=null){recordProbe(State.chartProbe,f);State.chartProbe.finish("CAMPO_SENHA");}LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,"CAMPO_SENHA");State.privateScreens++;State.ignoredSensitive+=f.sensitive;State.stop("Tela sensível: observação interrompida");return;}
             String account=Vision.combineAccount(f.demo,f.real,f.conflict,f.unknown,f.otherReal);
@@ -63,9 +63,70 @@ public final class ObserveService extends AccessibilityService {
                 else if(State.lastVisibleAsset.isEmpty()||State.lastVisibleMode.isEmpty()||!Selection.mode(State.modality).equals(Selection.mode(State.lastVisibleMode)))survey.block("MERCADO_UNICO_NAO_IDENTIFICADO");
                 else survey.observe(f.controls,android.os.SystemClock.elapsedRealtime()-State.began);
             }
+            if(State.menuSurvey!=null&&State.active()){
+                if(Vision.DEMO.equals(account)&&!f.truncated&&!f.foreignVisible&&!f.otherReal&&!f.assetMenu&&!f.fundsMentioned&&f.chart&&f.accountSeen&&f.balanceSeen&&!State.lastVisibleAsset.isEmpty()&&!State.lastVisibleMode.isEmpty()&&Selection.mode(State.modality).equals(Selection.mode(State.lastVisibleMode))){
+                    MenuReadout.Options[] menus=new MenuReadout.Options[MenuReadout.FAMILIES.length];
+                    if(f.chartMenuTitle){
+                        menus[MenuReadout.TYPE]=readChartTypes(root,f.rootWindow);
+                        menus[MenuReadout.WHITE]=readMenu(root,f.rootWindow,"timerIntervalListWhite","name",ControlReadout.PERIOD);
+                        menus[MenuReadout.INTERVAL]=readMenu(root,f.rootWindow,"timerIntervalList","name",ControlReadout.PERIOD);
+                    }
+                    menus[MenuReadout.EXPIRY]=readMenu(root,f.rootWindow,"expirations","itemExpirationTitle",ControlReadout.EXPIRY);
+                    State.menuSurvey.observe(menus,android.os.SystemClock.elapsedRealtime()-State.began);
+                }else State.menuSurvey.reset();
+            }
             if(State.chartProbe!=null&&State.active())probeChart(root,f,account);
         }catch(RuntimeException|JSONException e){State.stop("Leitura interrompida por erro de compatibilidade");}
         finally{if(root!=null)root.recycle();}
+    }
+    private boolean menuNode(AccessibilityNodeInfo n,int window){
+        return n!=null&&State.target.equals(str(n.getPackageName()))&&n.getWindowId()==window&&n.isVisibleToUser()&&!n.isPassword()&&!n.isEditable();
+    }
+    private MenuReadout.Options readChartTypes(AccessibilityNodeInfo root,int window){
+        String[] ids={"zoneChart","linerChart","candleChart","barChart"},names={"AREA","LINHA","VELAS","BARRAS"};
+        MenuReadout.Options o=new MenuReadout.Options();
+        for(int i=0;i<ids.length;i++){
+            List<AccessibilityNodeInfo> nodes=root.findAccessibilityNodeInfosByViewId(State.target+":id/"+ids[i]);
+            if(nodes==null)continue;
+            try{int count=0;for(AccessibilityNodeInfo n:nodes)if(menuNode(n,window)){count++;o.add(names[i],n.isSelected()||n.isCheckable()&&n.isChecked(),n.isEnabled());}if(count>1)o.invalid=true;}
+            finally{for(AccessibilityNodeInfo n:nodes)if(n!=null)n.recycle();}
+        }
+        return o;
+    }
+    private MenuReadout.Options readMenu(AccessibilityNodeInfo root,int window,String container,String item,int role){
+        List<AccessibilityNodeInfo> nodes=root.findAccessibilityNodeInfosByViewId(State.target+":id/"+container);
+        if(nodes==null)return null;
+        MenuReadout.Options o=new MenuReadout.Options();int count=0;
+        try{
+            for(AccessibilityNodeInfo n:nodes)if(menuNode(n,window)){
+                count++;int[] visited={0};
+                for(int k=0;k<n.getChildCount();k++){
+                    AccessibilityNodeInfo child=n.getChild(k);if(child==null){o.invalid=true;continue;}
+                    try{readMenuChildren(child,window,item,role,0,false,n.isEnabled(),visited,o);}finally{child.recycle();}
+                    if(o.invalid)break;
+                }
+            }
+            if(count>1)o.invalid=true;
+            return count==0?null:o;
+        }finally{for(AccessibilityNodeInfo n:nodes)if(n!=null)n.recycle();}
+    }
+    private void readMenuChildren(AccessibilityNodeInfo n,int window,String item,int role,int depth,boolean parentSelected,boolean parentEnabled,int[] visited,MenuReadout.Options o){
+        if(o.invalid)return;
+        if(depth>6||++visited[0]>120){o.invalid=true;return;}
+        if(!n.isVisibleToUser())return;
+        if(!menuNode(n,window)){o.invalid=true;return;}
+        String id=Labels.safeId(n.getViewIdResourceName(),State.target);
+        if(Vision.OMIT.equals(Vision.role(id,State.target))||Vision.ACCOUNT.equals(Vision.role(id,State.target))||Vision.BALANCE.equals(Vision.role(id,State.target))){o.invalid=true;return;}
+        // No arbitrary text extraction: only the known label leaf within the exact list.
+        boolean selected=parentSelected||n.isSelected()||n.isCheckable()&&n.isChecked(),enabled=parentEnabled&&n.isEnabled();
+        if(id.equals(State.target+":id/"+item)&&"android.widget.TextView".equals(str(n.getClassName()))&&n.getChildCount()==0){
+            o.add(ControlReadout.consistent(role,n.getText(),n.getContentDescription()),selected,enabled);return;
+        }
+        for(int i=0;i<n.getChildCount();i++){
+            AccessibilityNodeInfo child=n.getChild(i);if(child==null){o.invalid=true;return;}
+            try{readMenuChildren(child,window,item,role,depth+1,selected,enabled,visited,o);}finally{child.recycle();}
+            if(o.invalid)return;
+        }
     }
     // Passive structural inventory. No external action path exists.
     private static void recordProbe(ChartClickProbe p,Frame f){

@@ -46,8 +46,8 @@ public final class IqVisualActivity extends Activity {
         button(p,"Voltar à tela principal",v->finish());
         text(p,"Leitura estrutural alternativa (sem compartilhamento de tela)",18);
         start=button(p,"Leitura estrutural IQ Option — 45 segundos",v->startStructural(false));
-        controls=button(p,"Reconhecer parâmetros da IQ Option — 90 segundos",v->startStructural(true));
-        text(p,"Teste curto: conta de prática, um ativo e menus fechados. Se desejar, ajuste manualmente período gráfico, vencimento ou valor durante a leitura; não realize entradas. O DT registra apenas campos candidatos reconhecidos de modo consistente, sem pedir que digite valores no DT.",15);
+        controls=button(p,"Reconhecer parâmetros e menus — 90 segundos",v->startStructural(true));
+        text(p,"Teste curto: conta de prática, um ativo. Abra manualmente o menu de gráfico e mantenha-o visível por pelo menos 6 segundos; feche, abra o menu de expiração e mantenha-o visível por pelo menos 6 segundos. Feche e retorne ao DT. Não realize entradas. Opções e seleções candidatas são registradas separadamente.",15);
         text(p,"A geometria dos candles é experimental. O relatório inclui contagens, motivos de bloqueio e formas candidatas, sem imagens, saldo ou credenciais. Não valida preços OHLC nem alimenta estratégias. Os históricos Binance permanecem separados.",14);
         setContentView(sc);
     }
@@ -57,7 +57,7 @@ public final class IqVisualActivity extends Activity {
         String[] names={"IQ Option (aplicativo principal)","IQ Option (Trading Online)"};
         new AlertDialog.Builder(this).setTitle(controlTest?"Reconhecimento de controles — 90 s":"Leitura estrutural voluntária — 45 s")
             .setItems(names,(d,index)->new AlertDialog.Builder(this).setTitle("Confirmar conta de prática")
-                .setMessage(controlTest?"Deixe a IQ Option na conta de prática, EUR/USD Blitz, uma aba e menus fechados. O DT observará por até 90 segundos os rótulos de controles e valores candidatos não editáveis. Se desejar, mude manualmente período, vencimento ou valor, feche o menu e permaneça alguns segundos. Não abra telas de depósito, conta real ou senha. Não execute entradas neste teste. Sem cliques do DT, imagens ou leitura de saldo.":"Deixe a IQ Option na conta de prática, EUR/USD Blitz, uma aba e menus fechados. O DT abrirá a corretora e lerá somente rótulos e estrutura por 45 segundos, sem compartilhar tela, ler pixels, clicar ou enviar ordens. Se houver indício de conta real ou tela de senha, a leitura será encerrada.")
+                .setMessage(controlTest?"Deixe a IQ Option na conta de prática, EUR/USD Blitz, uma aba. O DT observará por até 90 segundos. Abra manualmente o menu do gráfico, mantenha aberto por 6 segundos, feche-o. Abra o menu de expiração, mantenha aberto por 6 segundos e feche-o. Não é necessário alterar valores nem executar entradas. Não abra depósito, conta real ou senha. Sem cliques do DT, imagens ou leitura de saldo.":"Deixe a IQ Option na conta de prática, EUR/USD Blitz, uma aba e menus fechados. O DT abrirá a corretora e lerá somente rótulos e estrutura por 45 segundos, sem compartilhar tela, ler pixels, clicar ou enviar ordens. Se houver indício de conta real ou tela de senha, a leitura será encerrada.")
                 .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar e abrir IQ Option",(a,b)->launchStructural(packages[index],controlTest)).show())
             .setNegativeButton("Cancelar",null).show();
     }

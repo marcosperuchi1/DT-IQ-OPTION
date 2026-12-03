@@ -8,6 +8,7 @@ final class State {
     static boolean connected;
     static ChartClickProbe chartProbe;
     static ControlReadout controlSurvey;
+    static MenuReadout menuSurvey;
     static long until, began, ended;
     static long sessionLimitMs=45000L;
     static boolean structuralOnly,structuralPersistAttempted;
@@ -32,7 +33,7 @@ final class State {
         startBounded(pkg,selectedMode,DiagnosticMode.STRUCTURAL_MS);LiveVision.clear();structuralOnly=true;
     }
     static synchronized void startControls(String pkg,String selectedMode){
-        startBounded(pkg,selectedMode,ControlReadout.LIMIT_MS);LiveVision.clear();structuralOnly=true;controlSurvey=new ControlReadout();
+        startBounded(pkg,selectedMode,ControlReadout.LIMIT_MS);LiveVision.clear();structuralOnly=true;controlSurvey=new ControlReadout();menuSurvey=new MenuReadout();
     }
     static synchronized void persistStructuralIfEnded(android.content.Context context){
         if(!structuralOnly||structuralPersistAttempted||began==0||active())return;
@@ -48,7 +49,7 @@ final class State {
     }
     private static void reset(){
         structuralOnly=structuralPersistAttempted=false;sessionStartedUtc="";
-        chartProbe=null;controlSurvey=null;sessionLimitMs=SESSION_MS;until=began=ended=0;lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";selectionMatch=selectionMismatch=selectionUnknown=menuFrames=marketBlocked=0;target="";modality="Não informada";lastAccount=Vision.UNKNOWN;
+        chartProbe=null;controlSurvey=null;menuSurvey=null;sessionLimitMs=SESSION_MS;until=began=ended=0;lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";selectionMatch=selectionMismatch=selectionUnknown=menuFrames=marketBlocked=0;target="";modality="Não informada";lastAccount=Vision.UNKNOWN;
         lastVisibleAsset=lastVisibleMode="";uniqueVisiblePairs=0;
         snapshots=missing=visibleNodes=ignoredSensitive=privateScreens=limitedFrames=0;
         demoFrames=realFrames=ambiguousFrames=unknownFrames=discardedInventory=discardedSamples=0;
@@ -128,7 +129,7 @@ final class State {
                 +"\nIndicação de prática: "+demoFrames+" | indefinidas: "+unknownFrames
                 +"\nCampos de mercado reconhecidos: "+valueCounts.size()
                 +"\nValidação de modalidade: "+lastSelection+" | ativo: "+(lastAsset.isEmpty()?"indefinido":lastAsset)
-                +"\nConta demo confirmada: NÃO | Ordens: 0"+(controlSurvey==null?"":"\nControles: "+controlSurvey.stableFields()+" / "+ControlReadout.FIELDS.length+" campos com leitura estável candidata; "+controlSurvey.eligible+" quadros compatíveis")+(chartProbe==null?"":"\nCarregamento: "+chartProbe.loadingFrames+" leituras reconhecidas\nDiagnóstico: "+chartProbe.result+" • cliques externos 0")+(structuralOnly?"\nLeitura estrutural independente • sem projeção de tela":LiveVision.summary());
+                +"\nConta demo confirmada: NÃO | Ordens: 0"+(menuSurvey==null?"":"\nMenus com opções estáveis candidatas: "+menuSurvey.recognized()+" / "+MenuReadout.FAMILIES.length)+(controlSurvey==null?"":"\nControles: "+controlSurvey.stableFields()+" / "+ControlReadout.FIELDS.length+" campos com leitura estável candidata; "+controlSurvey.eligible+" quadros compatíveis")+(chartProbe==null?"":"\nCarregamento: "+chartProbe.loadingFrames+" leituras reconhecidas\nDiagnóstico: "+chartProbe.result+" • cliques externos 0")+(structuralOnly?"\nLeitura estrutural independente • sem projeção de tela":LiveVision.summary());
     }
     static synchronized String report(){
         active();
@@ -161,6 +162,15 @@ final class State {
             a.put("nota","Heurística de rótulo visível, não autenticação. Nenhuma autorização de ordens.");
             j.put("evidencia_tipo_conta",a);
             j.put("nota",structuralOnly?"Leitura estrutural voluntária independente, sem projeção, pixels, saldo, credenciais, texto bruto ou ações externas. Rótulos candidatos não são preços confirmados.":"Diagnóstico estrutural somente leitura, sem saldo, credenciais, texto bruto ou cliques externos. O teste visual voluntário processa pixels de uma região em memória; não salva ou exporta imagens. Formas normalizadas não são preços.");
+            if(menuSurvey!=null){
+                JSONArray menus=new JSONArray();
+                for(int i=0;i<MenuReadout.FAMILIES.length;i++){
+                    MenuReadout.Family f=menuSurvey.families[i];JSONArray changes=new JSONArray();
+                    for(MenuReadout.Change c:f.changes)changes.put(new JSONObject().put("ms_desde_inicio",c.ms).put("opcoes_candidatas",new JSONArray(c.options)).put("selecionadas_candidatas",new JSONArray(c.selected)).put("desabilitadas_candidatas",new JSONArray(c.disabled)));
+                    menus.put(new JSONObject().put("familia",MenuReadout.FAMILIES[i]).put("quadros_menu_presente",f.present).put("quadros_sem_opcao_unica_ou_ambiguos",f.ambiguous).put("quadros_com_opcoes",f.readable).put("quadros_estaveis",f.stable).put("mudancas_estaveis",changes).put("mudancas_excedentes",f.dropped));
+                }
+                j.put("diagnostico_menus",new JSONObject().put("schema",MenuReadout.VERSION).put("familias_reconhecidas",menuSurvey.recognized()).put("leituras_consecutivas_requeridas",ControlReadout.STABLE).put("menus",menus).put("nota","Menus separados da tela principal. Somente identificadores conhecidos da interface Android e rotulos de duracao/relogio estritos em descendentes dos respectivos menus. Selecionado/marcado e desabilitado sao estados distintos; opcao exibida nao comprova parametro aplicado. Listas de intervalo sao candidatas, sem inferir periodo efetivo. Nenhuma ordem, clique, coordenada, leitura de saldo ou campo editavel."));
+            }
             if(controlSurvey!=null){
                 JSONArray controls=new JSONArray();
                 for(int i=0;i<ControlReadout.FIELDS.length;i++){

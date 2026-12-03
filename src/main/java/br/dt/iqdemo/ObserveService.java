@@ -117,7 +117,7 @@ public final class ObserveService extends AccessibilityService {
         // Never act if any unrelated menu or native expiration list is visible.
         boolean expiryMenu=visibleKnown(root,f.rootWindow,"expirations");
         boolean otherMenu=f.assetMenu||expiryMenu||(f.projectionMenu&&!chartMenu);
-        boolean context=f.chart&&f.up&&f.down&&f.accountSeen&&f.balanceSeen&&"EUR/USD".equals(State.lastVisibleAsset)&&"blitz".equals(Selection.mode(State.lastVisibleMode));
+        boolean context=f.chart&&f.up&&f.down&&f.accountSeen&&f.balanceSeen&&nav.matchesMarket(State.lastVisibleAsset,Selection.mode(State.lastVisibleMode));
         boolean selector=safe&&practice&&context&&!otherMenu&&!chartMenu&&f.chartSelectors==1&&f.selectorActions==1&&ChartDisplayAction.uniqueClickable(root,ChartNavigation.SELECTOR,f.rootWindow,f.rootBounds);
         String selected="";boolean clickable=false,closeOverlay=false;
         if(safe&&practice&&context&&chartMenu&&!otherMenu){
@@ -334,7 +334,7 @@ public final class ObserveService extends AccessibilityService {
             }
             if(s.integratedPreparation&&s.preparationPhase==2){
                 ChartNavigation nav=State.chartNavigation;
-                if(nav==null||!nav.confirmedPeriod()||nav.window!=f.rootWindow||!nav.sameHandoffBounds(w.left,w.top,w.width(),w.height())||f.navUnsafe||f.chartMenuTitle)
+                if(nav==null||!nav.confirmedPeriod()||!nav.asset.equals(s.asset)||nav.window!=f.rootWindow||!nav.sameHandoffBounds(w.left,w.top,w.width(),w.height())||f.navUnsafe||f.chartMenuTitle)
                     return ProjectionGate.block("CONTEXTO_FINAL_PERIODO_NAO_VALIDADO",true);
                 ChartNavigation.IntervalView interval=ChartDisplayAction.intervalView(root,f.rootWindow,w,s.preparationPeriod,false);
                 if(interval==null||interval.header!=s.preparationPeriod)

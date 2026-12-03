@@ -5,7 +5,7 @@ import java.util.*;
 /** One explicitly consented, non-financial chart display command.
  * No trading, amount, expiry, account, gestures, arbitrary target or retry path. */
 final class ChartNavigation {
-    static final String VERSION="chart-display-only-v1";
+    static final String VERSION="chart-display-only-v2";
     static final String PACKAGE="com.iqoption";
     static final long LIMIT_MS=45000,LOAD_MS=20000,PHASE_MS=7000;
     static final int STABLE=3,MAX_ACTIONS=3;
@@ -16,7 +16,7 @@ final class ChartNavigation {
     final String desired;
     final long start;
     long phaseStart;
-    int phase=READY,window=-1,stable,attempts,accepted,validFrames;
+    int phase=READY,window=-1,stable,attempts,accepted,validFrames,loadingFrames;
     int lastRequest=WAIT;boolean awaiting,done;
     String key="",initial="",observed="",result="AGUARDANDO_CONTEXTO";
     final ArrayList<String> events=new ArrayList<>();
@@ -37,6 +37,15 @@ final class ChartNavigation {
         note("JANELA_ALVO_AUSENTE");
         if(window>=0||now<start||now-start>=LOAD_MS)return finish("JANELA_AUSENTE_OU_ALTERADA");
         stable=0;key="";return WAIT;
+    }
+    // Loading is a waiting state only. No node becomes actionable or exempt
+    // from the subsequent complete-context checks.
+    int loading(long now){
+        if(done)return END;
+        if(now<start||now-start>=LOAD_MS)return finish("TEMPO_CARREGAMENTO_SEM_CONTEXTO");
+        if(phase!=READY||window>=0||attempts!=0||awaiting)return finish("CARREGAMENTO_APOS_CONTEXTO");
+        loadingFrames++;note("CARREGAMENTO_RECONHECIDO_SEM_ACAO");
+        stable=0;key="";result="AGUARDANDO_CARREGAMENTO";return WAIT;
     }
     boolean steady(String s){
         if(s.equals(key))stable++;else{key=s;stable=1;}

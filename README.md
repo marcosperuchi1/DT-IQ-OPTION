@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versao 0.19.1 - Inicializacao do comando visual
+
+Corrige encerramento prematuro na tela inicial identificada pelo diagnostico 0.19.0. A espera de ate 20 segundos reconhece somente a estrutura de carregamento ja conhecida, sem mercado, conta, menus, campos editaveis, indicios de conta real ou recursos sensiveis classificados. Nenhuma acao e permitida nessa fase. Apos o carregamento, as mesmas verificacoes completas de contexto, nos unicos, geometria e autorizacao continuam obrigatorias. Relatorio contabiliza quadros de carregamento sem acao e categorias fixas dos bloqueios, sem exportar identificadores omitidos ou conteudos privados. Nao modifica a lista de comandos, permissoes, limites ou estrategias.
+
 ## Versao 0.19.0 - Comando visual limitado
 
 Teste voluntario separado dos diagnosticos de leitura: exclusivamente com.iqoption, EUR/USD Blitz, janela horizontal, rotulo de pratica candidato, menus inicialmente fechados. Usuario escolhe Linha ou Velas e autoriza explicitamente. Maquina de estados com tres leituras consecutivas e janela de ate 45 s: abre o menu, altera somente o tipo visual e, se necessario, reabre uma vez para releitura. Maximo de tres pedidos, sem repeticao de recusas; aborta em alteracao de janela/contexto, menu alheio, campo editavel ou recurso privado nao reconhecido. A unica chamada de acessibilidade aceita identificadores fixos buttonChartType, linerChart, candleChart, no mesmo pacote/janela, nos unicos e habilitados. Sem gestos, cliques por coordenada, mudanca intencional de periodo, escala, expiracao, valor, conta ou ordens. A verificacao de selecao nao autentica a conta. A UI pode ficar com o menu aberto ao terminar; usuario fecha manualmente. Nao ha integracao com os laboratorios de estrategia. O limite anterior sem nenhuma acao externa foi substituido apenas por essa excecao auditavel de exibicao, sem alterar permissoes Android.

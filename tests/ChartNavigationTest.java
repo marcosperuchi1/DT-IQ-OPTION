@@ -30,6 +30,21 @@ public final class ChartNavigationTest{
         ChartNavigation other=new ChartNavigation("LINHA",0);
         ok(other.step(1000,7,true,true,true,false,true,true,"",true)==ChartNavigation.END&&other.attempts==0);
         try{new ChartNavigation("COMPRA",0);throw new AssertionError("arbitrary action");}catch(IllegalArgumentException expected){checks++;}
-        System.out.println(checks+" bounded chart display checks passed");
+        ChartNavigation loading=new ChartNavigation("LINHA",0);
+        ok(loading.loading(634)==ChartNavigation.WAIT&&loading.attempts==0&&loading.window==-1&&loading.loadingFrames==1);
+        ok(loading.loading(1500)==ChartNavigation.WAIT&&loading.accepted==0);
+        ok(frame(loading,3000,false,"")==ChartNavigation.WAIT);
+        ok(frame(loading,3800,false,"")==ChartNavigation.WAIT);
+        ok(frame(loading,4600,false,"")==ChartNavigation.OPEN&&loading.attempts==1);
+        ChartNavigation slow=new ChartNavigation("LINHA",0);
+        ok(slow.loading(19999)==ChartNavigation.WAIT&&slow.attempts==0);
+        ok(slow.loading(20000)==ChartNavigation.END&&slow.attempts==0&&slow.result.equals("TEMPO_CARREGAMENTO_SEM_CONTEXTO"));
+        ChartNavigation resumed=new ChartNavigation("LINHA",0);
+        frame(resumed,1000,false,"");
+        ok(resumed.loading(1500)==ChartNavigation.END&&resumed.attempts==0&&resumed.result.equals("CARREGAMENTO_APOS_CONTEXTO"));
+        ChartNavigation restricted=new ChartNavigation("LINHA",0);
+        restricted.loading(634);
+        ok(restricted.step(2000,7,true,false,true,false,false,true,"",true)==ChartNavigation.END&&restricted.attempts==0);
+        System.out.println(checks+" bounded chart display and startup checks passed");
     }
 }

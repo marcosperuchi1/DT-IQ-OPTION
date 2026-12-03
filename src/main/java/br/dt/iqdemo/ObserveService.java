@@ -87,8 +87,29 @@ public final class ObserveService extends AccessibilityService {
         android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
         boolean notice=nm!=null&&nm.areNotificationsEnabled()&&(android.os.Build.VERSION.SDK_INT<33||checkSelfPermission("android.permission.POST_NOTIFICATIONS")==android.content.pm.PackageManager.PERMISSION_GRANTED);
         boolean practice=Vision.DEMO.equals(account);
+        // The startup screen contains omitted resources. It is never eligible
+        // for any action; only the bounded initial wait may continue.
+        boolean noMarket=!f.accountSeen&&!f.balanceSeen&&!f.chart&&!f.up&&!f.down&&!f.assetMenu&&!f.projectionMenu&&f.chartSelectors==0&&!f.chartMenuTitle&&Vision.UNKNOWN.equals(account)&&f.demo==0&&f.real==0&&f.conflict==0;
+        boolean loadingUnsafe=f.password||f.truncated||f.editableVisible||f.otherReal||f.foreignVisible||f.fundsMentioned||!f.privateCategories.isEmpty();
+        if(notice&&root.isVisibleToUser()&&LiveVision.active()==null&&ChartClickProbe.knownLoading(f.loadingBrand,f.loadingProgress,f.visible,noMarket,loadingUnsafe)){
+            int decision=nav.loading(now);
+            if(decision==ChartNavigation.END)State.stop(nav.result);
+            else State.status="Aguardando carregamento da IQ Option — nenhuma ação";
+            return;
+        }
         boolean safe=notice&&root.isVisibleToUser()&&f.rootBounds.width()>f.rootBounds.height()&&!f.password&&!f.truncated&&!f.foreignVisible&&!f.otherReal&&!f.editableVisible&&!f.fundsMentioned&&!f.navUnsafe&&LiveVision.active()==null;
-        if(!safe){for(String s:f.navReasons)nav.note(s);if(f.editableVisible)nav.note("CAMPO_EDITAVEL_VISIVEL");if(f.fundsMentioned)nav.note("ROTULO_FINANCEIRO");if(!notice)nav.note("NOTIFICACOES_INDISPONIVEIS");}
+        if(!safe){
+            for(String s:f.navReasons)nav.note(s);
+            if(f.editableVisible)nav.note("CAMPO_EDITAVEL_VISIVEL");
+            if(f.fundsMentioned)nav.note("ROTULO_FINANCEIRO");
+            if(!notice)nav.note("NOTIFICACOES_INDISPONIVEIS");
+            if(!root.isVisibleToUser())nav.note("JANELA_NAO_VISIVEL");
+            if(f.rootBounds.width()<=f.rootBounds.height())nav.note("ORIENTACAO_NAO_HORIZONTAL");
+            if(f.truncated)nav.note("ESTRUTURA_INCOMPLETA");
+            if(f.foreignVisible)nav.note("OUTRO_PACOTE_VISIVEL");
+            if(f.otherReal)nav.note("INDICIO_REAL");
+            if(LiveVision.active()!=null)nav.note("PROJECAO_CONCORRENTE");
+        }
         boolean chartMenu=f.chartMenuTitle;
         // Never act if any unrelated menu or native expiration list is visible.
         boolean expiryMenu=visibleKnown(root,f.rootWindow,"expirations");
@@ -358,7 +379,7 @@ public final class ObserveService extends AccessibilityService {
             f.visible++;
             String id=Labels.safeId(n.getViewIdResourceName(),State.target);
             String role=Vision.role(id,State.target);
-            if(State.chartProbe!=null&&!n.isClickable()&&!n.isEditable()){
+            if((State.chartProbe!=null||State.chartNavigation!=null)&&!n.isClickable()&&!n.isEditable()){
                 if((ChartClickProbe.PKG+":id/mclarenPartner").equals(id))f.loadingBrand=true;
                 if((ChartClickProbe.PKG+":id/mclarenProgress").equals(id))f.loadingProgress=true;
             }
@@ -427,7 +448,7 @@ public final class ObserveService extends AccessibilityService {
                         String name=id.substring(id.indexOf(":id/")+4);
                         ChromeShape shape=new ChromeShape();
                         boolean header=HeaderChrome.accountName(name)&&HeaderChrome.accountAccepted(name,inspectChrome(n,f,null,false,0,shape),shape.nodes,shape.balance,shape.practice,shape.selector,n.isClickable());
-                        if(!header){f.navUnsafe=true;f.navReasons.add("RECURSO_PRIVADO_NAO_CLASSIFICADO");}
+                        if(!header){f.navUnsafe=true;f.navReasons.add("RECURSO_PRIVADO_NAO_CLASSIFICADO");f.navReasons.add(ChartClickProbe.omissionFamily(id));}
                     }
                     LiveVision.Session live=LiveVision.active();
                     boolean standard=false;

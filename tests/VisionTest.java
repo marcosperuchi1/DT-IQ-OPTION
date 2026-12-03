@@ -29,6 +29,10 @@ public class VisionTest {
         eq(Vision.combineAccount(0,0,0,0,false),Vision.UNKNOWN);
         eq(Vision.value("ATIVO","EUR/USD (OTC)"),"EUR/USD OTC");
         eq(Vision.value("ATIVO","Bitcoin"),"BTC");
+        eq(Vision.value("ATIVO","Ethereum"),"ETH");
+        eq(Vision.value("ATIVO","Ethereum (OTC)"),"ETH OTC");
+        eq(Vision.value("ATIVO","ETH/USD"),"ETH/USD");
+        eq(Vision.consistentValue("ATIVO","Ethereum","ETH OTC"),"");
         eq(Vision.value("ATIVO","João Silva"),"");
         eq(Vision.value("ATIVO","user@example.com"),"");
         eq(Vision.value("RETORNO","88%"),"88%");

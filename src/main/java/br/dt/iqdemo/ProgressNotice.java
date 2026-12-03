@@ -54,7 +54,7 @@ final class ProgressNotice {
         }else if(observed!=0){
             observed=0;lastSecond=-1;if(nm!=null)nm.cancel(RUN);
             if(permitted())try{
-                boolean scaleRequired=State.chartNavigation!=null&&ChartNavigation.SCALE_REQUIRED.equals(State.chartNavigation.result);
+                boolean scaleRequired=(LiveVision.current==null||!LiveVision.current.integratedPreparation)&&State.chartNavigation!=null&&ChartNavigation.SCALE_REQUIRED.equals(State.chartNavigation.result);
                 nm.notify(DONE,base(FINISH).setContentTitle(scaleRequired?"DT - Escala menor pode ser necessária":"DT - Observação encerrada")
                     .setContentText(scaleRequired?"Ajuste a escala para 1H ou 2H e reinicie M1/M5.":State.status+" • "+State.snapshots+" capturas")
                     .setStyle(new Notification.BigTextStyle().bigText(scaleRequired?"Reduza manualmente a escala de visualização do gráfico (1H ou 2H), feche o menu se necessário e autorize novamente o comando de gráfico.":State.status+" • "+State.snapshots+" capturas"))

@@ -318,6 +318,21 @@ public final class ChartNavigationTest{
         ChartNavigation.IntervalView disabledPage=new ChartNavigation.IntervalView(5,0,0,true,false,"disabled",true,true,ChartNavigation.WAIT,"[5,60]","");
         pframe(disabled,4000,true,disabledPage);pframe(disabled,5000,true,disabledPage);
         ok(pframe(disabled,6000,true,disabledPage)==ChartNavigation.CLOSE&&disabled.periodRequests==0&&disabled.periodResult.equals("OPCAO_PERIODO_INDISPONIVEL"));
+        // Integrated stage retains the verified window and geometry and
+        // never requests a manual adjustment of scale.
+        ChartNavigation prepared=ChartNavigation.afterValidatedScale(0,7,0,0,2400,1080);
+        ok(prepared.window==7&&prepared.periodSeconds==60&&!prepared.assistedScaleAllowed&&prepared.sameHandoffBounds(0,0,2400,1080));
+        ok(!prepared.sameHandoffBounds(0,0,2399,1080));
+        ok(prepared.step(1000,8,true,true,true,false,false,true,"",true,false,closedShort)==ChartNavigation.END&&prepared.attempts==0);
+        ChartNavigation preparedMissing=ChartNavigation.afterValidatedScale(0,7,0,0,2400,1080);
+        ok(preparedMissing.missing(1000)==ChartNavigation.END&&preparedMissing.attempts==0);
+        ChartNavigation preparedLong=ChartNavigation.afterValidatedScale(0,7,0,0,2400,1080);
+        frame(preparedLong,1000,false,"");frame(preparedLong,2000,false,"");
+        ok(frame(preparedLong,3000,false,"")==ChartNavigation.OPEN);preparedLong.acknowledge(ChartNavigation.OPEN,true,3000);
+        pframe(preparedLong,4000,true,invalidLong);pframe(preparedLong,5000,true,invalidLong);
+        ok(pframe(preparedLong,6000,true,invalidLong)==ChartNavigation.CLOSE);preparedLong.acknowledge(ChartNavigation.CLOSE,true,6000);
+        pframe(preparedLong,7000,false,closed8H);pframe(preparedLong,8000,false,closed8H);
+        ok(pframe(preparedLong,9000,false,closed8H)==ChartNavigation.END&&preparedLong.result.equals(ChartNavigation.SCALE_REQUIRED)&&preparedLong.phase!=ChartNavigation.WAIT_SCALE);
         System.out.println(checks+" bounded chart display, interval and native scrolling checks passed");
     }
 }

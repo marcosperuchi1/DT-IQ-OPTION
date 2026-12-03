@@ -1,8 +1,8 @@
 package br.dt.iqdemo;
 import java.util.*;
 
-// Read-only recognition of a user-selected cropped image, not a live window.
-// No screen coordinates, gesture capability, account data or trading logic.
+// Read-only recognition inside a local image or an authorized live crop.
+// Bounds are relative to the crop; this class cannot perform actions.
 final class ScaleStripPixels {
     static final String VERSION="scale-strip-local-v1";
     static final String[] LABELS={"1M","1W","7D","3D","2D","1D","18H","12H","8H","6H","4H","3H","2H","1H","30m","15m","10m","5m","2m","1m"};
@@ -16,8 +16,12 @@ final class ScaleStripPixels {
         Template(String l,Shape s){label=l;shape=s;}
     }
     static final class Candidate{
-        final String label;final int score,margin,brightness;
-        Candidate(String l,int s,int m,int b){label=l;score=s;margin=m;brightness=b;}
+        final String label;final int score,margin,brightness,left,top,right,bottom;
+        Candidate(String l,int s,int m,int b){this(l,s,m,b,-1,-1,-1,-1);}
+        Candidate(String l,int s,int m,int b,int x1,int y1,int x2,int y2){
+            label=l;score=s;margin=m;brightness=b;left=x1;top=y1;right=x2;bottom=y2;
+        }
+        Candidate withBounds(int l,int t,int r,int b){return new Candidate(label,score,margin,brightness,l,t,r,b);}
     }
     static final class Result{
         final String state;final List<Candidate> candidates;
@@ -130,7 +134,7 @@ final class ScaleStripPixels {
             if(cw>5*rh||out.size()>=12)return new Result("ROTULOS_NAO_ISOLADOS",Collections.emptyList());
             float[] glyph=new float[cw*rh];int bright=0;
             for(int y=0;y<rh;y++)for(int x=0;x<cw;x++){float v=ink[(top+y)*w+col[0]+x];glyph[y*cw+x]=v;bright=Math.max(bright,(int)v);}
-            out.add(compare(shape(glyph,cw,rh),templates,bright));
+            out.add(compare(shape(glyph,cw,rh),templates,bright).withBounds(col[0],top,col[1]+1,bottom+1));
         }
         Arrays.fill(ink,0);
         if(out.size()<3)return new Result("FAIXA_INSUFICIENTE",Collections.emptyList());

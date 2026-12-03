@@ -116,19 +116,19 @@ public final class ObserveService extends AccessibilityService {
         boolean otherMenu=f.assetMenu||expiryMenu||(f.projectionMenu&&!chartMenu);
         boolean context=f.chart&&f.up&&f.down&&f.accountSeen&&f.balanceSeen&&"EUR/USD".equals(State.lastVisibleAsset)&&"blitz".equals(Selection.mode(State.lastVisibleMode));
         boolean selector=safe&&practice&&context&&!otherMenu&&!chartMenu&&f.chartSelectors==1&&f.selectorActions==1&&ChartDisplayAction.uniqueClickable(root,ChartNavigation.SELECTOR,f.rootWindow,f.rootBounds);
-        String selected="";boolean clickable=false,closeSelector=false;
+        String selected="";boolean clickable=false,closeOverlay=false;
         if(safe&&practice&&context&&chartMenu&&!otherMenu){
             MenuReadout.Options o=readChartTypes(root,f.rootWindow);
             if(o.valid()&&o.options.equals(ChartNavigation.TYPES)&&o.selected.size()==1){
                 selected=o.selected.first();
                 clickable=ChartDisplayAction.uniqueClickable(root,nav.nameFor(ChartNavigation.SELECT),f.rootWindow,f.rootBounds);
-                closeSelector=f.chartSelectors==1&&ChartDisplayAction.uniqueClickable(root,ChartNavigation.SELECTOR,f.rootWindow,f.rootBounds,true);
+                closeOverlay=f.chartSelectors==1&&ChartDisplayAction.uniqueDismiss(root,f.rootWindow,f.rootBounds,nav.desired);
             }
         }
-        int command=nav.step(now,f.rootWindow,practice,safe,context,chartMenu,otherMenu,selector,selected,clickable,closeSelector);
+        int command=nav.step(now,f.rootWindow,practice,safe,context,chartMenu,otherMenu,selector,selected,clickable,closeOverlay);
         if(command==ChartNavigation.END){State.stop(nav.result);return;}
         if(command!=ChartNavigation.WAIT){
-            // Only the exact chart selector or fixed chart-style option is eligible.
+            // Fixed chart selector/style, or strictly validated chart popup dismissal only.
             boolean accepted=ChartDisplayAction.execute(nav,command,root,f.rootWindow,f.rootBounds);
             nav.acknowledge(command,accepted,android.os.SystemClock.elapsedRealtime());
             if(nav.done){State.stop(nav.result);return;}

@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versao 0.19.3 - Fechamento pelo fundo do painel
+
+O diagnostico 0.19.2 confirmou a troca de Linha para Velas e uma unica solicitacao de fechamento aceita, mas nao confirmou menu fechado. Substitui a tentativa no seletor pelo candidato de fundo do painel (everything), exclusivamente apos confirmar o tipo solicitado e se o fundo tiver uma unica estrutura contentLayout menor, filha direta, com titulo e quatro estilos de grafico reconhecidos; a subarvore nao pode conter campos editaveis, controles de conta/operacao, nem outros controles fora do painel. Se a estrutura nao corresponder, nenhuma acao de fechamento e enviada. A semantica do fundo ainda precisa de validacao no aparelho. Registra a sequencia de leituras apos fechamento e exige tres leituras fechadas; nao repete o comando. Mesmas permissoes, limite de quatro acoes, sem gestos, coordenadas, alteracoes financeiras ou ordens. Nao altera estrategias ou memorias.
+
 ## Versao 0.19.2 - Fechamento do menu do grafico
 
 O teste 0.19.1 confirmou selecao de Linha com duas acoes aceitas, mantendo o menu aberto. Nova etapa opcional de encerramento pelo mesmo seletor fixo buttonChartType, unicamente quando selecionado, menu reconhecido e tipo desejado conferido. Sem toque por coordenada, gesto, acao global ou novo identificador acionavel. Maximo de quatro solicitacoes (abrir, selecionar, reabrir se necessario para conferir, fechar), limite total 45 s. Tres leituras consecutivas do menu fechado e seletor desmarcado sao exigidas. Relatorio distingue tipo confirmado no menu de fechamento confirmado; nao presume persistencia do tipo depois de fechar. Se seletor nao estiver disponivel, recusar, ou menu nao fechar, encerra sem repetir. Nenhuma mudanca de permissoes, parametros financeiros, ordens ou estrategias. Comportamento de alternancia do seletor ao fechar ainda depende de teste no aparelho.

@@ -76,6 +76,12 @@ public final class ChartNavigationTest{
         frame(stuck,4000,true,"VELAS");frame(stuck,5000,true,"VELAS");frame(stuck,6000,true,"VELAS");stuck.acknowledge(ChartNavigation.CLOSE,true,6000);
         ok(frame(stuck,12999,true,"VELAS")==ChartNavigation.WAIT);
         ok(frame(stuck,13000,true,"VELAS")==ChartNavigation.END&&stuck.typeConfirmed&&!stuck.menuClosedConfirmed&&stuck.attempts==2);
-        System.out.println(checks+" bounded chart display, startup and dismissal checks passed");
+        ok(ChartNavigation.DISMISS.equals(open.nameFor(ChartNavigation.CLOSE)));
+        ok(ChartNavigation.SELECTOR.equals(open.nameFor(ChartNavigation.OPEN)));
+        ok(open.afterClose.size()==4&&open.afterClose.get(0).endsWith(":ABERTO")&&open.afterClose.get(3).endsWith(":FECHADO"));
+        ok(open.events.stream().filter(x->x.contains(":everything:FECHAR_MENU:SOLICITADO")).count()==1);
+        ok(open.events.stream().noneMatch(x->x.contains("buttonChartType:FECHAR_MENU")));
+        ok(noClose.reasons.containsKey("FUNDO_MENU_NAO_VALIDADO"));
+        System.out.println(checks+" bounded chart display, startup and popup dismissal checks passed");
     }
 }

@@ -5,13 +5,13 @@ import java.util.*;
 /** One explicitly consented, non-financial chart display command.
  * No trading, amount, expiry, account, gestures, arbitrary target or retry path. */
 final class ChartNavigation {
-    static final String VERSION="chart-display-only-v3";
+    static final String VERSION="chart-display-only-v4";
     static final String PACKAGE="com.iqoption";
     static final long LIMIT_MS=45000,LOAD_MS=20000,PHASE_MS=7000;
     static final int STABLE=3,MAX_ACTIONS=4;
     static final int WAIT=0,OPEN=1,SELECT=2,REOPEN=3,END=4,CLOSE=5;
     static final int READY=0,MENU=1,AFTER_SELECT=2,VERIFY=3,CLOSING=4;
-    static final String SELECTOR="buttonChartType",CANDLES="candleChart",LINE="linerChart";
+    static final String SELECTOR="buttonChartType",CANDLES="candleChart",LINE="linerChart",DISMISS="everything";
     static final Set<String> TYPES=Collections.unmodifiableSet(new TreeSet<>(Arrays.asList("AREA","BARRAS","LINHA","VELAS")));
     final String desired;
     final long start;
@@ -19,14 +19,15 @@ final class ChartNavigation {
     int phase=READY,window=-1,stable,attempts,accepted,validFrames,loadingFrames;
     int lastRequest=WAIT;boolean awaiting,done,typeConfirmed,menuClosedConfirmed;
     String key="",initial="",observed="",result="AGUARDANDO_CONTEXTO";
-    final ArrayList<String> events=new ArrayList<>();
+    final ArrayList<String> events=new ArrayList<>(),afterClose=new ArrayList<>();
     final TreeMap<String,Integer> reasons=new TreeMap<>();
     ChartNavigation(String target,long now){
         if(!"LINHA".equals(target)&&!"VELAS".equals(target))throw new IllegalArgumentException("Tipo visual inválido");
         desired=target;start=phaseStart=now;
     }
     String nameFor(int action){
-        if(action==OPEN||action==REOPEN||action==CLOSE)return SELECTOR;
+        if(action==OPEN||action==REOPEN)return SELECTOR;
+        if(action==CLOSE)return DISMISS;
         if(action==SELECT)return "LINHA".equals(desired)?LINE:CANDLES;
         return "";
     }
@@ -65,7 +66,7 @@ final class ChartNavigation {
         accepted++;
         next(action==OPEN?MENU:action==SELECT?AFTER_SELECT:action==CLOSE?CLOSING:VERIFY,now);
     }
-    int step(long now,int win,boolean practice,boolean safe,boolean context,boolean openMenu,boolean otherMenu,boolean selector,String selection,boolean targetClickable,boolean closeSelector){
+    int step(long now,int win,boolean practice,boolean safe,boolean context,boolean openMenu,boolean otherMenu,boolean selector,String selection,boolean targetClickable,boolean closeOverlay){
         if(done)return END;
         if(now<start||now-start>=LIMIT_MS||now-phaseStart>=(phase==READY?LOAD_MS:PHASE_MS))return finish(typeConfirmed?"FECHAMENTO_NAO_CONFIRMADO_POR_TEMPO":"TEMPO_LIMITE_SEM_CONFIRMACAO");
         if(awaiting)return finish("RESPOSTA_AUSENTE");
@@ -86,6 +87,7 @@ final class ChartNavigation {
         if(phase==CLOSING){
             // A successful click is not proof of dismissal. Require three
             // compatible closed-menu frames and the unselected exact selector.
+            if(afterClose.size()<16)afterClose.add((now-start)+"ms:"+(openMenu?"ABERTO":selector?"FECHADO":"INDEFINIDO"));
             if(openMenu||!selector){stable=0;key="";return WAIT;}
             if(!steady("MENU_FECHADO"))return WAIT;
             menuClosedConfirmed=true;
@@ -103,7 +105,7 @@ final class ChartNavigation {
                 }
             }else if(!desired.equals(selection))return finish("ALTERACAO_NAO_CONFIRMADA");
             typeConfirmed=true;
-            if(!closeSelector)return finish("TIPO_CONFIRMADO_FECHAMENTO_INDISPONIVEL");
+            if(!closeOverlay){note("FUNDO_MENU_NAO_VALIDADO");return finish("TIPO_CONFIRMADO_FECHAMENTO_INDISPONIVEL");}
             return request(CLOSE,now);
         }
         // A chart selection may close the menu; reopen once for read-back.

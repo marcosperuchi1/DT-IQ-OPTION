@@ -26,6 +26,15 @@ public final class ChartNavigationTest{
         ok(!ChartNavigation.scaleStripBounds(1068,448,230,395,333,445,437,20,504,63));
         ok(!ChartNavigation.scaleStripBounds(1068,448,230,395,333,445,1030,400,1100,443));
         ok(!ChartNavigation.scaleStripBounds(1068,448,230,80,333,130,437,85,504,128));
+        // Broader read-only discovery includes grouped controls slightly above the selector.
+        ok(ChartNavigation.scaleBandCandidate(1068,448,230,395,333,445,437,365,530,405));
+        ok(!ChartNavigation.scaleStripBounds(1068,448,230,395,333,445,437,365,530,405));
+        ok(ChartNavigation.scaleBandCandidate(1068,448,230,395,333,445,310,390,550,445));
+        ok(!ChartNavigation.scaleBandCandidate(1068,448,230,395,333,445,20,390,120,445));
+        ok(!ChartNavigation.scaleBandCandidate(1068,448,230,395,333,445,437,250,530,290));
+        ok(!ChartNavigation.scaleBandCandidate(1068,448,230,395,333,445,437,380,1060,445));
+        ok(!ChartNavigation.scaleBandCandidate(1068,448,230,395,333,445,437,350,530,448));
+        ok(!ChartNavigation.scaleBandCandidate(1068,448,230,395,333,445,1040,390,1100,445));
         ChartNavigation scaleOnly=new ChartNavigation("VELAS",0,60);
         scaleOnly.recordScale(800,"ROTULOS_CANDIDATOS=2H");
         ok(scaleOnly.scaleReadings.size()==1&&scaleOnly.attempts==0&&scaleOnly.periodRequests==0);

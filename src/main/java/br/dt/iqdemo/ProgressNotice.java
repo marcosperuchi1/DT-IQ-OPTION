@@ -40,12 +40,14 @@ final class ProgressNotice {
             int total=(int)(State.sessionLimitMs/1000L);
             int phase=State.chartNavigation!=null?10+State.chartNavigation.phase:State.chartProbe==null?0:State.chartProbe.readyAt<0?1:2;
             boolean scaleWait=State.chartNavigation!=null&&State.chartNavigation.phase==ChartNavigation.WAIT_SCALE;
+            boolean integrated=LiveVision.current!=null&&LiveVision.current.integratedPreparation;
+            String integratedPhase=State.chartNavigation==null?"Etapa 1/2: escala 1H":"Etapa 2/2: velas M1";
             if(!permitted()||seconds==lastSecond&&phase==lastPhase)return;
             lastSecond=seconds;lastPhase=phase;
             try{
                 nm.notify(RUN,base(QUIET).setCategory(Notification.CATEGORY_PROGRESS).setContentTitle(scaleWait?"DT - Ajuste manual de escala":"DT - Restam "+seconds+" segundos")
-                    .setContentText(scaleWait?"Reduza somente a escala para 1H ou 2H. Aguarde.":(State.chartNavigation!=null?"Comando visual de gráfico":State.structuralOnly?"Leitura estrutural IQ Option":State.chartProbe==null?(LiveVision.active()!=null&&LiveVision.active().scaleTap!=null?"Teste isolado da escala 1H":"Somente leitura"):"Diagnóstico de controles")+" • "+State.snapshots+" leituras")
-                    .setSubText(State.chartProbe==null?"Diagnóstico de "+total+" s":State.chartProbe.readyAt<0?"Carregamento • até 30 s":"Estrutura • até 15 s")
+                    .setContentText(integrated?integratedPhase+" • não abra notificações":scaleWait?"Reduza somente a escala para 1H ou 2H. Aguarde.":(State.chartNavigation!=null?"Comando visual de gráfico":State.structuralOnly?"Leitura estrutural IQ Option":State.chartProbe==null?(LiveVision.active()!=null&&LiveVision.active().scaleTap!=null?"Teste isolado da escala 1H":"Somente leitura"):"Diagnóstico de controles")+" • "+State.snapshots+" leituras")
+                    .setSubText(integrated?"Preparação até 90 s":State.chartProbe==null?"Diagnóstico de "+total+" s":State.chartProbe.readyAt<0?"Carregamento • até 30 s":"Estrutura • até 15 s")
                     .setWhen(System.currentTimeMillis()+remaining).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
                     .setProgress(State.chartProbe==null?total:State.chartProbe.readyAt<0?30:15,Math.max(0,(State.chartProbe==null?total:State.chartProbe.readyAt<0?30:15)-seconds),false).setOngoing(true).setOnlyAlertOnce(true).build());
             }catch(RuntimeException ignored){}

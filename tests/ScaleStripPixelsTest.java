@@ -37,7 +37,47 @@ final class ScaleStripPixelsTest {
             for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)pixels[(14+2*y+dy)*360+40+100*i+2*x+dx]=0xffbababa;
         ScaleStripPixels.Result r=ScaleStripPixels.analyze(pixels,360,40,refs);
         ok(r.state.equals("ROTULOS_VISUAIS_CANDIDATOS")&&r.candidates.size()==3);
-        // No selected-scale inference even when contrast differs.
+        // Reproduce measured contrasts and matching scores of the real report.
+        List<ScaleStripPixels.Candidate> observed=Arrays.asList(
+            new ScaleStripPixels.Candidate("1M",94,106,125),
+            new ScaleStripPixels.Candidate("18H",138,40,220),
+            new ScaleStripPixels.Candidate("3H",87,32,124),
+            new ScaleStripPixels.Candidate("1H",110,112,125),
+            new ScaleStripPixels.Candidate("30m",119,87,130),
+            new ScaleStripPixels.Candidate("15m",114,35,132),
+            new ScaleStripPixels.Candidate("5m",144,47,126));
+        String state="ROTULOS_VISUAIS_CANDIDATOS";
+        ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,observed)).equals("18H"));
+        ArrayList<ScaleStripPixels.Candidate> ambiguous=new ArrayList<>(observed);
+        ambiguous.set(3,new ScaleStripPixels.Candidate("1H",110,112,215));
+        ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,ambiguous)).isEmpty());
+        ambiguous.set(3,new ScaleStripPixels.Candidate("INDEFINIDO",110,10,125));
+        ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,ambiguous)).isEmpty());
+        ambiguous=new ArrayList<>(observed);Collections.reverse(ambiguous);
+        ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,ambiguous)).isEmpty());
+        ok(ScaleStripProjection.authorized("com.iqoption",45000L,new int[]{31,93,83,100}));
+        ok(!ScaleStripProjection.authorized("com.iqoption.twa",45000L,new int[]{31,93,83,100}));
+        ok(!ScaleStripProjection.authorized("com.iqoption",180000L,new int[]{31,93,83,100}));
+        ok(!ScaleStripProjection.authorized("com.iqoption",45000L,new int[]{30,93,83,100}));
+        ok(!ScaleStripProjection.authorized("com.iqoption",45000L,new int[]{31,93,84,100}));
+        int[] selector={576,1005,738,1080},clock={2020,1005,2400,1080};
+        ok(ScaleStripProjection.anchors(2400,1080,selector,clock));
+        ok(!ScaleStripProjection.anchors(2400,1080,new int[]{576,1005,760,1080},clock));
+        ok(!ScaleStripProjection.anchors(2400,1080,selector,new int[]{1980,1005,2400,1080}));
+        ok(!ScaleStripProjection.anchors(2400,1080,selector,null));
+        ok(!ScaleStripProjection.anchors(1080,2400,selector,clock));
+        int sw=1000,sh=400,stride=sw*4+12;
+        java.nio.ByteBuffer buffer=java.nio.ByteBuffer.allocate(stride*sh+7);
+        buffer.position(7);
+        for(int y=0;y<sh;y++)for(int x=0;x<sw;x++){
+            int k=7+y*stride+x*4;boolean inside=x>=310&&x<830&&y>=372;
+            buffer.put(k,(byte)(inside?31:255));buffer.put(k+1,(byte)(inside?32:0));buffer.put(k+2,(byte)(inside?33:0));buffer.put(k+3,(byte)255);
+        }
+        ProjectionChecks.Sample sample=ScaleStripProjection.sample(buffer,sw,sh,stride,4);
+        ok(sample.width==520&&sample.height==28&&sample.pooledColors==null&&!sample.dark&&buffer.position()==7);
+        for(int pixel:sample.pixels)if(pixel!=0xff1f2021)throw new AssertionError("Outside authorized scale crop");
+        ok(!ChartPixels.validCrop(31,93,83,100));
+        // No selected-scale confirmation or action even when contrast differs.
         System.out.println(checks+" local scale-strip checks passed");
     }
 }

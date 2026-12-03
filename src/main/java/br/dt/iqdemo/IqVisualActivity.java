@@ -10,7 +10,7 @@ import android.widget.*;
 /** User-initiated, bounded read-only compatibility diagnostic; no trading actions. */
 public final class IqVisualActivity extends Activity {
     private TextView status;
-    private Button start,controls,visual,export,permission,access,chartCommand;
+    private Button start,controls,visual,export,permission,access,chartCommand,periodCommand;
     private final Handler h=new Handler(Looper.getMainLooper());
     private final Runnable poll=new Runnable(){public void run(){refresh();h.postDelayed(this,1000);}};
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
@@ -26,7 +26,7 @@ public final class IqVisualActivity extends Activity {
         text(p,"DT "+AppVersion.display()+" • IQ Option",25);
         text(p,"IQ Option • compartilhamento e início automático",18);
         text(p,"Abra a conta de prática, gráfico horizontal, uma aba, velas e expiração de 1 minuto. Feche menus e tendências. Não abra depósitos ou conta real durante o teste. Os diagnósticos não clicam, não enviam ordens e não armazenam imagens.",15);
-        text(p,"O serviço de leitura reconhece somente rótulos de contexto durante a sessão. Os diagnósticos são somente leitura. O comando visual abaixo, separado e autorizado a cada uso, pode alterar apenas o tipo de gráfico. A leitura estrutural não precisa de compartilhamento de tela. A captura visual experimental é uma opção separada.",14);
+        text(p,"O serviço de leitura reconhece somente rótulos de contexto durante a sessão. Os diagnósticos são somente leitura. O comando visual abaixo, separado e autorizado a cada uso, pode alterar apenas o tipo ou período visual do gráfico. A leitura estrutural não precisa de compartilhamento de tela. A captura visual experimental é uma opção separada.",14);
         access=button(p,"1. Configurar serviço de diagnóstico e gráfico",v->{
             new AlertDialog.Builder(this).setTitle("Acessibilidade opcional para o diagnóstico")
                 .setMessage("Se desejar participar, habilite voluntariamente somente o serviço DT — Diagnóstico e gráfico. Não desative proteções do Android. Volte ao DT após configurar. Você pode revogar a autorização a qualquer momento.")
@@ -46,6 +46,8 @@ public final class IqVisualActivity extends Activity {
         text(p,"Comando visual autorizado • não financeiro",18);
         chartCommand=button(p,"Testar comando visual — Linha / Velas",v->chooseChartCommand());
         text(p,"Teste até 45 segundos. O DT tenta abrir o menu, selecionar somente Linha ou Velas, reler a seleção e tentar fechar pelo fundo identificado do próprio painel. Não altera expiração, valor, conta ou envia ordens. Voltar ao DT cancela o teste. Nenhum gesto ou coordenada de clique.",14);
+        periodCommand=button(p,"Preparar gráfico de velas — M1 / M5",v->choosePeriodCommand());
+        text(p,"Novo teste visual: seleciona Velas, verifica o período atual e tenta aplicar o intervalo escolhido somente se o Android expuser uma opção única habilitada e a seleção atual coincidir com o seletor do gráfico. Não confunde escala com expiração. Sem ordens. Até 45 s.",14);
         button(p,"Voltar à tela principal",v->finish());
         text(p,"Leitura estrutural alternativa (sem compartilhamento de tela)",18);
         start=button(p,"Leitura estrutural IQ Option — 45 segundos",v->startStructural(false));
@@ -64,11 +66,22 @@ public final class IqVisualActivity extends Activity {
                     .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar somente gráfico",(a,b)->launchChartCommand(desired)).show();
             }).setNegativeButton("Cancelar",null).show();
     }
-    private void launchChartCommand(String desired){
+    private void choosePeriodCommand(){
+        if(State.active()||!State.connected||!notices())return;
+        new AlertDialog.Builder(this).setTitle("Período visual de cada vela")
+            .setItems(new String[]{"M1 — 1 minuto","M5 — 5 minutos"},(d,i)->{
+                int period=i==0?60:300;
+                new AlertDialog.Builder(this).setTitle("Autorizar somente configuração visual")
+                    .setMessage("IQ Option principal, EUR/USD Blitz, conta de prática, horizontal, uma aba, menus fechados. O DT tentará selecionar Velas e período de "+(period/60)+" minuto(s), confirmar e fechar o menu. Se o intervalo não estiver identificado ou habilitado, não tentará selecioná-lo. Não tocar na tela durante o teste. Não altera expiração, valor, conta, nem envia ordens.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar gráfico",(a,b)->launchChartCommand("VELAS",period)).show();
+            }).setNegativeButton("Cancelar",null).show();
+    }
+    private void launchChartCommand(String desired){launchChartCommand(desired,0);}
+    private void launchChartCommand(String desired,int period){
         if(State.active()||!State.connected||!notices())return;
         Intent launch=getPackageManager().getLaunchIntentForPackage(ChartNavigation.PACKAGE);
         if(launch==null){status.setText("IQ Option principal não instalada.");return;}
-        try{stopService(new Intent(this,WindowProjectionService.class));State.clear();State.startChartNavigation(desired);startActivity(launch);}
+        try{stopService(new Intent(this,WindowProjectionService.class));State.clear();State.startChartNavigation(desired,period);startActivity(launch);}
         catch(RuntimeException e){State.stopIfActive("FALHA_ABERTURA_IQ_OPTION");State.persistStructuralIfEnded(this);status.setText("Não foi possível abrir IQ Option.");}
     }
     private void startStructural(boolean controlTest){
@@ -95,7 +108,7 @@ public final class IqVisualActivity extends Activity {
     private void refresh(){
         boolean ready=State.connected&&notices();
         boolean busy=State.active();
-        start.setEnabled(ready&&!busy);controls.setEnabled(ready&&!busy);chartCommand.setEnabled(ready&&!busy);visual.setEnabled(ready&&!busy&&Build.VERSION.SDK_INT>=37);
+        start.setEnabled(ready&&!busy);controls.setEnabled(ready&&!busy);chartCommand.setEnabled(ready&&!busy);periodCommand.setEnabled(ready&&!busy);visual.setEnabled(ready&&!busy&&Build.VERSION.SDK_INT>=37);
         String previous=IqVisualStore.read(this);
         export.setEnabled(!previous.isEmpty()&&!State.active());
         status.setText("Android API "+Build.VERSION.SDK_INT+" | "+(State.connected?"Observação conectada":"Observação não conectada")

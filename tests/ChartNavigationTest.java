@@ -4,6 +4,9 @@ public final class ChartNavigationTest{
     static int frame(ChartNavigation n,long t,boolean menu,String selected){
         return n.step(t,7,true,true,true,menu,false,!menu,selected,true,menu);
     }
+    static int pframe(ChartNavigation n,long t,boolean menu,ChartNavigation.IntervalView v){
+        return n.step(t,7,true,true,true,menu,false,!menu,menu?"VELAS":"",true,menu,v);
+    }
     public static void main(String[] a){
         ChartNavigation n=new ChartNavigation("LINHA",0);
         ok(frame(n,1000,false,"")==0);ok(frame(n,1800,false,"")==0);ok(frame(n,2600,false,"")==ChartNavigation.OPEN);
@@ -82,6 +85,39 @@ public final class ChartNavigationTest{
         ok(open.events.stream().filter(x->x.contains(":everything:FECHAR_MENU:SOLICITADO")).count()==1);
         ok(open.events.stream().noneMatch(x->x.contains("buttonChartType:FECHAR_MENU")));
         ok(noClose.reasons.containsKey("FUNDO_MENU_NAO_VALIDADO"));
-        System.out.println(checks+" bounded chart display, startup and popup dismissal checks passed");
+        ok(ChartNavigation.seconds("M1")==60&&ChartNavigation.seconds("5m")==300&&ChartNavigation.seconds("8H")==28800);
+        ok(ChartNavigation.seconds("1M")==0&&ChartNavigation.seconds("00:30")==0&&ChartNavigation.seconds("89%")==0);
+        ok(ChartNavigation.consistentSeconds("1m","5m")==0&&ChartNavigation.consistentSeconds("1m","")==60&&ChartNavigation.consistentSeconds("1m","1M")==0);
+        try{new ChartNavigation("LINHA",0,60);throw new AssertionError("line period");}catch(IllegalArgumentException expected){checks++;}
+        try{new ChartNavigation("VELAS",0,30);throw new AssertionError("unsupported");}catch(IllegalArgumentException expected){checks++;}
+        ChartNavigation.IntervalView old=new ChartNavigation.IntervalView(300,300,0,true,true,"opcoes");
+        ChartNavigation.IntervalView desired=new ChartNavigation.IntervalView(60,60,60,true,false,"opcoes");
+        ChartNavigation.IntervalView closed=new ChartNavigation.IntervalView(60,0,0,false,false,"MENU_FECHADO");
+        ChartNavigation.IntervalView badInterval=new ChartNavigation.IntervalView(300,60,0,true,true,"divergente");
+        ok(old.agrees()&&desired.agrees()&&!badInterval.agrees()&&!new ChartNavigation.IntervalView(300,300,60,true,true,"").agrees());
+        ChartNavigation period=new ChartNavigation("VELAS",0,60);
+        frame(period,1000,false,"");frame(period,2000,false,"");frame(period,3000,false,"");period.acknowledge(ChartNavigation.OPEN,true,3000);
+        frame(period,4000,true,"LINHA");frame(period,5000,true,"LINHA");
+        ok(frame(period,6000,true,"LINHA")==ChartNavigation.SELECT);period.acknowledge(ChartNavigation.SELECT,true,6000);
+        ok(pframe(period,7000,true,old)==ChartNavigation.WAIT);ok(pframe(period,8000,true,old)==ChartNavigation.WAIT);
+        ok(pframe(period,9000,true,old)==ChartNavigation.PERIOD&&period.periodRequests==1&&period.periodFrom==300);
+        period.acknowledge(ChartNavigation.PERIOD,true,9000);
+        pframe(period,10000,true,desired);pframe(period,11000,true,desired);
+        ok(pframe(period,12000,true,desired)==ChartNavigation.CLOSE&&period.periodConfirmed&&period.attempts==4);
+        period.acknowledge(ChartNavigation.CLOSE,true,12000);
+        pframe(period,13000,false,closed);pframe(period,14000,false,closed);
+        ok(pframe(period,15000,false,closed)==ChartNavigation.END&&period.periodConfirmedClosed&&period.menuClosedConfirmed&&period.result.equals("PERIODO_VISUAL_CONFIRMADO_MENU_FECHADO"));
+        ChartNavigation blocked=new ChartNavigation("VELAS",0,60);
+        frame(blocked,1000,false,"");frame(blocked,2000,false,"");frame(blocked,3000,false,"");blocked.acknowledge(ChartNavigation.OPEN,true,3000);
+        pframe(blocked,4000,true,badInterval);pframe(blocked,5000,true,badInterval);
+        ok(pframe(blocked,6000,true,badInterval)==ChartNavigation.CLOSE&&blocked.periodRequests==0&&!blocked.periodConfirmed);
+        blocked.acknowledge(ChartNavigation.CLOSE,true,6000);pframe(blocked,7000,false,closed);pframe(blocked,8000,false,closed);
+        ok(pframe(blocked,9000,false,closed)==ChartNavigation.END&&!blocked.periodConfirmedClosed);
+        ChartNavigation noRetry=new ChartNavigation("VELAS",0,60);
+        frame(noRetry,1000,false,"");frame(noRetry,2000,false,"");frame(noRetry,3000,false,"");noRetry.acknowledge(ChartNavigation.OPEN,true,3000);
+        pframe(noRetry,4000,true,old);pframe(noRetry,5000,true,old);ok(pframe(noRetry,6000,true,old)==ChartNavigation.PERIOD);noRetry.acknowledge(ChartNavigation.PERIOD,true,6000);
+        pframe(noRetry,7000,true,old);pframe(noRetry,8000,true,old);
+        ok(pframe(noRetry,9000,true,old)==ChartNavigation.CLOSE&&noRetry.periodRequests==1&&!noRetry.periodConfirmed);
+        System.out.println(checks+" bounded chart display, startup, popup dismissal and interval checks passed");
     }
 }

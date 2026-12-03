@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.TreeMap;
 
 /** The only external action site. Fixed chart-display IDs only. No coordinates for actions. */
 final class ChartDisplayAction {
@@ -114,6 +115,111 @@ final class ChartDisplayAction {
         if(n==null)return false;
         try{return allowedDismiss(root,n,win,screen,desired);}finally{n.recycle();}
     }
+    static int headerPeriod(AccessibilityNodeInfo root,int win){
+        AccessibilityNodeInfo selector=unique(root,ChartNavigation.SELECTOR,win);
+        if(selector==null)return 0;
+        try{
+            AccessibilityNodeInfo n=unique(selector,"text",win);
+            if(n==null)return 0;
+            try{
+                if(n.isEditable()||n.isPassword()||n.isClickable()||n.getChildCount()!=0||
+                    !"android.widget.TextView".equals(String.valueOf(n.getClassName()))||!bounds(selector).contains(bounds(n)))return 0;
+                return ChartNavigation.consistentSeconds(n.getText(),n.getContentDescription());
+            }finally{n.recycle();}
+        }finally{selector.recycle();}
+    }
+    private static final class IntervalScan{
+        boolean valid=true;
+        int selected;
+        final TreeMap<Integer,Boolean> options=new TreeMap<>();
+        AccessibilityNodeInfo row;
+        void release(){if(row!=null){row.recycle();row=null;}}
+    }
+    private static boolean empty(CharSequence s){return s==null||s.toString().trim().isEmpty();}
+    private static boolean rowState(AccessibilityNodeInfo n,int win){
+        return sameWindow(n,win)&&n.isVisibleToUser()&&n.isEnabled()&&n.isClickable()&&!n.isSelected()&&!n.isCheckable()&&
+            !n.isEditable()&&!n.isPassword()&&!n.isScrollable()&&!n.isLongClickable()&&
+            empty(n.getViewIdResourceName())&&"WIDGET_ANDROID".equals(Vision.classKind(String.valueOf(n.getClassName())))&&
+            n.getChildCount()==1&&n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
+    }
+    private static boolean exactRow(AccessibilityNodeInfo row,AccessibilityNodeInfo label,int win,int target){
+        if(!rowState(row,win)||!sameWindow(label,win)||!label.isVisibleToUser()||!label.isEnabled()||
+            label.isSelected()||label.isCheckable()||label.isClickable()||label.isPassword()||label.isEditable()||
+            !(PREFIX+"name").equals(label.getViewIdResourceName())||!"android.widget.TextView".equals(String.valueOf(label.getClassName()))||
+            label.getChildCount()!=0||ChartNavigation.consistentSeconds(label.getText(),label.getContentDescription())!=target||
+            bounds(label).isEmpty()||!bounds(row).contains(bounds(label)))return false;
+        if((!empty(row.getText())||!empty(row.getContentDescription()))&&ChartNavigation.consistentSeconds(row.getText(),row.getContentDescription())!=target)return false;
+        AccessibilityNodeInfo child=row.getChild(0);
+        if(child==null)return false;
+        try{return child.equals(label);}finally{child.recycle();}
+    }
+    private static IntervalScan scanIntervals(AccessibilityNodeInfo panel,String listName,int win,int target,boolean actionList){
+        IntervalScan out=new IntervalScan();
+        AccessibilityNodeInfo list=unique(panel,listName,win);
+        if(list==null){out.valid=false;return out;}
+        List<AccessibilityNodeInfo> labels=null;
+        try{
+            if(list.isEditable()||list.isPassword()||list.isClickable()||!bounds(panel).contains(bounds(list))){out.valid=false;return out;}
+            labels=list.findAccessibilityNodeInfosByViewId(PREFIX+"name");
+            if(labels==null||labels.isEmpty()||labels.size()>48){out.valid=false;return out;}
+            for(AccessibilityNodeInfo n:labels){
+                if(n==null){out.valid=false;break;}
+                if(!n.isVisibleToUser())continue;
+                if(!sameWindow(n,win)||n.isEditable()||n.isPassword()||n.isClickable()||n.getChildCount()!=0||
+                    !"android.widget.TextView".equals(String.valueOf(n.getClassName()))){out.valid=false;break;}
+                int v=ChartNavigation.consistentSeconds(n.getText(),n.getContentDescription());
+                if(v==0||out.options.containsKey(v)){out.valid=false;break;}
+                AccessibilityNodeInfo row=n.getParent();
+                if(row==null){out.valid=false;break;}
+                try{
+                    if(!sameWindow(row,win)||!row.isVisibleToUser()||row.isEditable()||row.isPassword()||!bounds(list).contains(bounds(row))||
+                        !bounds(row).contains(bounds(n))){out.valid=false;break;}
+                    boolean enabled=list.isEnabled()&&row.isEnabled()&&n.isEnabled();
+                    boolean selected=n.isSelected()||row.isSelected()||n.isCheckable()&&n.isChecked()||row.isCheckable()&&row.isChecked();
+                    out.options.put(v,enabled);
+                    if(selected){if(out.selected!=0){out.valid=false;break;}out.selected=v;}
+                    if(actionList&&enabled&&!selected&&v==target&&exactRow(row,n,win,target)){
+                        if(out.row!=null){out.valid=false;break;}
+                        out.row=AccessibilityNodeInfo.obtain(row);
+                    }
+                }finally{row.recycle();}
+            }
+            if(out.options.isEmpty())out.valid=false;
+            if(!out.valid)out.release();
+            return out;
+        }catch(RuntimeException e){out.release();throw e;}
+        finally{if(labels!=null)for(AccessibilityNodeInfo n:labels)if(n!=null)n.recycle();list.recycle();}
+    }
+    private static final class IntervalCheck{
+        final ChartNavigation.IntervalView view;
+        AccessibilityNodeInfo row;
+        IntervalCheck(ChartNavigation.IntervalView view,AccessibilityNodeInfo row){this.view=view;this.row=row;}
+        void release(){if(row!=null){row.recycle();row=null;}}
+    }
+    private static IntervalCheck inspectInterval(AccessibilityNodeInfo root,int win,Rect screen,int target){
+        int header=headerPeriod(root,win);
+        ChartNavigation.IntervalView unavailable=new ChartNavigation.IntervalView(header,0,0,false,false,"PAINEL_NAO_VALIDADO");
+        if((target!=60&&target!=300)||!uniqueDismiss(root,win,screen,"VELAS"))return new IntervalCheck(unavailable,null);
+        AccessibilityNodeInfo panel=unique(root,"contentLayout",win);
+        if(panel==null)return new IntervalCheck(unavailable,null);
+        IntervalScan main=null,white=null;
+        try{
+            main=scanIntervals(panel,"timerIntervalList",win,target,true);
+            white=scanIntervals(panel,"timerIntervalListWhite",win,target,false);
+            boolean valid=main.valid&&white.valid&&main.selected>0&&Boolean.TRUE.equals(main.options.get(main.selected))&&
+                (white.selected==0||white.selected==main.selected);
+            boolean row=valid&&header==main.selected&&main.row!=null&&Boolean.TRUE.equals(main.options.get(target));
+            String detail="principal="+main.options+";espelho="+white.options;
+            ChartNavigation.IntervalView view=new ChartNavigation.IntervalView(header,main.selected,white.selected,valid,row,detail);
+            AccessibilityNodeInfo chosen=row?main.row:null;if(row)main.row=null;
+            return new IntervalCheck(view,chosen);
+        }finally{if(main!=null)main.release();if(white!=null)white.release();panel.recycle();}
+    }
+    static ChartNavigation.IntervalView intervalView(AccessibilityNodeInfo root,int win,Rect screen,int target,boolean menu){
+        if(!menu)return new ChartNavigation.IntervalView(headerPeriod(root,win),0,0,false,false,"MENU_FECHADO");
+        IntervalCheck c=inspectInterval(root,win,screen,target);
+        try{return c.view;}finally{c.release();}
+    }
     private static boolean allowedName(String name){
         return ChartNavigation.SELECTOR.equals(name)||ChartNavigation.LINE.equals(name)||ChartNavigation.CANDLES.equals(name);
     }
@@ -122,17 +228,31 @@ final class ChartDisplayAction {
             !ChartNavigation.PACKAGE.equals(State.target)||root==null||!root.isVisibleToUser()||
             root.getWindowId()!=win||!ChartNavigation.PACKAGE.equals(String.valueOf(root.getPackageName())))return false;
         if(action==ChartNavigation.CLOSE&&!nav.typeConfirmed)return false;
-        String name=nav.nameFor(action);if(action==ChartNavigation.CLOSE?!ChartNavigation.DISMISS.equals(name):!allowedName(name))return false;
-        String id=ChartNavigation.PACKAGE+":id/"+name;
-        List<AccessibilityNodeInfo> nodes=root.findAccessibilityNodeInfosByViewId(id);
-        if(nodes==null)return false;
+        if(action==ChartNavigation.PERIOD&&(!nav.typeConfirmed||nav.periodRequests!=1||nav.periodFrom<=0||nav.periodFrom==nav.periodSeconds))return false;
+        String name=nav.nameFor(action);
+        if(action!=ChartNavigation.PERIOD&&(action==ChartNavigation.CLOSE?!ChartNavigation.DISMISS.equals(name):!allowedName(name)))return false;
+        List<AccessibilityNodeInfo> nodes=null;IntervalCheck interval=null;
         try{
-            if(nodes.size()!=1)return false;
-            AccessibilityNodeInfo n=nodes.get(0);
-            if(n==null||!n.refresh())return false;
-            boolean eligible=action==ChartNavigation.CLOSE?allowedDismiss(root,n,win,screen,nav.desired):allowedNode(n,id,win,screen,false);
+            AccessibilityNodeInfo n;
+            boolean eligible;
+            if(action==ChartNavigation.PERIOD){
+                interval=inspectInterval(root,win,screen,nav.periodSeconds);
+                if(!interval.view.agrees()||!interval.view.row||interval.view.header!=nav.periodFrom||interval.row==null)return false;
+                n=interval.row;
+                if(!n.refresh()||!rowState(n,win))return false;
+                AccessibilityNodeInfo label=n.getChild(0);
+                if(label==null)return false;
+                try{eligible=exactRow(n,label,win,nav.periodSeconds);}
+                finally{label.recycle();}
+            }else{
+                String id=PREFIX+name;nodes=root.findAccessibilityNodeInfosByViewId(id);
+                if(nodes==null||nodes.size()!=1)return false;
+                n=nodes.get(0);
+                if(n==null||!n.refresh())return false;
+                eligible=action==ChartNavigation.CLOSE?allowedDismiss(root,n,win,screen,nav.desired):allowedNode(n,id,win,screen,false);
+            }
             if(!eligible||!State.active()||State.chartNavigation!=nav)return false;
             return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-        }finally{for(AccessibilityNodeInfo n:nodes)if(n!=null)n.recycle();}
+        }finally{if(interval!=null)interval.release();if(nodes!=null)for(AccessibilityNodeInfo n:nodes)if(n!=null)n.recycle();}
     }
 }

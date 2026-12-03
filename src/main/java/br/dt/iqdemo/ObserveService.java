@@ -125,7 +125,10 @@ public final class ObserveService extends AccessibilityService {
                 closeOverlay=f.chartSelectors==1&&ChartDisplayAction.uniqueDismiss(root,f.rootWindow,f.rootBounds,nav.desired);
             }
         }
-        int command=nav.step(now,f.rootWindow,practice,safe,context,chartMenu,otherMenu,selector,selected,clickable,closeOverlay);
+        ChartNavigation.IntervalView interval=null;
+        if(nav.periodSeconds>0&&safe&&practice&&context&&!otherMenu&&(!chartMenu||"VELAS".equals(selected)))
+            interval=ChartDisplayAction.intervalView(root,f.rootWindow,f.rootBounds,nav.periodSeconds,chartMenu);
+        int command=nav.step(now,f.rootWindow,practice,safe,context,chartMenu,otherMenu,selector,selected,clickable,closeOverlay,interval);
         if(command==ChartNavigation.END){State.stop(nav.result);return;}
         if(command!=ChartNavigation.WAIT){
             // Fixed chart selector/style, or strictly validated chart popup dismissal only.

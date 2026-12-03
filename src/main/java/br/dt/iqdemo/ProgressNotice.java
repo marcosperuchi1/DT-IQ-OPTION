@@ -41,7 +41,7 @@ final class ProgressNotice {
             int phase=State.chartNavigation!=null?10+State.chartNavigation.phase:State.chartProbe==null?0:State.chartProbe.readyAt<0?1:2;
             boolean scaleWait=State.chartNavigation!=null&&State.chartNavigation.phase==ChartNavigation.WAIT_SCALE;
             boolean integrated=LiveVision.current!=null&&LiveVision.current.integratedPreparation;
-            String integratedPhase=State.chartNavigation==null?"Etapa 1/2: escala 1H":"Etapa 2/2: velas M1";
+            String integratedPhase=!integrated?"":LiveVision.current.preparationPhase==0?"Etapa 1/3: escala 1H":LiveVision.current.preparationPhase==1?"Etapa 2/3: velas M"+(LiveVision.current.preparationPeriod/60):"Etapa 3/3: conferência final";
             if(!permitted()||seconds==lastSecond&&phase==lastPhase)return;
             lastSecond=seconds;lastPhase=phase;
             try{

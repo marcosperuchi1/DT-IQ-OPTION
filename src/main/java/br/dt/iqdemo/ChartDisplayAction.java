@@ -362,7 +362,7 @@ final class ChartDisplayAction {
         return ChartNavigation.SELECTOR.equals(name)||ChartNavigation.LINE.equals(name)||ChartNavigation.CANDLES.equals(name);
     }
     static boolean execute(ChartNavigation nav,int action,AccessibilityNodeInfo root,int win,Rect screen){
-        if(!State.active()||State.chartNavigation!=nav||!nav.awaiting||nav.lastRequest!=action||nav.window!=win||
+        if(!State.active()||State.chartNavigation!=nav||!nav.matchesMarket(State.lastVisibleAsset,Selection.mode(State.lastVisibleMode))||!nav.awaiting||nav.lastRequest!=action||nav.window!=win||
             !ChartNavigation.PACKAGE.equals(State.target)||root==null||!root.isVisibleToUser()||
             root.getWindowId()!=win||!ChartNavigation.PACKAGE.equals(String.valueOf(root.getPackageName())))return false;
         if(action==ChartNavigation.CLOSE&&!nav.typeConfirmed)return false;

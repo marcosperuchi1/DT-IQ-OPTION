@@ -84,6 +84,9 @@ public final class ObserveService extends AccessibilityService {
     private void navigateChart(AccessibilityNodeInfo root,Frame f,String account){
         ChartNavigation nav=State.chartNavigation;long now=android.os.SystemClock.elapsedRealtime();
         if(nav==null||nav.done||!State.active())return;
+        if(!nav.sameHandoffBounds(f.rootBounds.left,f.rootBounds.top,f.rootBounds.width(),f.rootBounds.height())){
+            nav.finish("LIMITES_JANELA_ALTERADOS_APOS_ESCALA");State.stop(nav.result);return;
+        }
         android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
         boolean notice=nm!=null&&nm.areNotificationsEnabled()&&(android.os.Build.VERSION.SDK_INT<33||checkSelfPermission("android.permission.POST_NOTIFICATIONS")==android.content.pm.PackageManager.PERMISSION_GRANTED);
         boolean practice=Vision.DEMO.equals(account);

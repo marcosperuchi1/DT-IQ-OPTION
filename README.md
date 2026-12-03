@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versao 0.20.3 - Rolagem com recorte de borda nas listas
+
+No diagnostico 0.20.2, o seletor indicou 30m. A lista principal continha 5m, 10m, 15m, 30m, 1H, 2H, 4H e o espelho os mesmos periodos ate 2H. A igualdade estrita das listas impedia qualquer rolagem. A nova regra permite no maximo um item nao compartilhado de borda por lista, quando ambas estao ordenadas, ha pelo menos dois periodos comuns, sem lacunas internas, e as posicoes relativas dos itens comuns diferem em ate oito pixels. So procura um alvo fora da faixa de ambas e usa a acao nativa anunciada por uma lista fixa do painel validado. Registra a direcao candidata e IDs das acoes nativas. Nenhuma flexibilizacao de clique, confirmacao, permissao, conta, valor, expiracao ou ordens. Novos testes reproduzem o caso observado e rejeitam divergencias incompatíveis. Validacao em aparelho ainda necessaria.
+
 ## Versao 0.20.2 - Diagnostico de rotulos e deslocamento lateral
 
 O usuario observou deslocamento lateral no teste 0.20.1 apesar de ROLAGEM_SEM_AVANCO no relatorio. O parser ja converte 1m em 60 s; agora tambem normaliza espacos tipograficos e registra somente tokens de duracao conhecidos e seu resultado de conversao nas duas listas fixas, inclusive candidatos marcados invisiveis (sem autorizar clique nesses candidatos). A assinatura da janela considera os centros horizontais relativos em grupos de quatro pixels, alem dos periodos, permitindo detectar deslocamento parcial sem troca imediata dos rotulos. Registra o ID da acao nativa e distingue ausencia de mudanca na arvore de uma falha fisica de rolagem. Mantem os limites, validacoes de contexto, selecao unica, confirmacao de periodo no seletor, fechamento e bloqueios anteriores; sem ordens, gestos ou parametros financeiros. Teste em aparelho ainda necessario.

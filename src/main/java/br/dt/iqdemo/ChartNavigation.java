@@ -5,7 +5,7 @@ import java.util.*;
 /** One explicitly consented, non-financial chart display command.
  * No trading, amount, expiry, account, gestures, arbitrary target or retry path. */
 final class ChartNavigation {
-    static final String VERSION="chart-display-only-v7";
+    static final String VERSION="chart-display-only-v8";
     static final String PACKAGE="com.iqoption";
     static final long LIMIT_MS=45000,LOAD_MS=20000,PHASE_MS=7000;
     static final int STABLE=3,MAX_ACTIONS=4,MAX_PERIOD_ACTIONS=10,MAX_SCROLLS=4;
@@ -115,6 +115,31 @@ final class ChartNavigation {
     }
     void next(int step,long now){phase=step;phaseStart=now;stable=0;key="";}
     static boolean isScroll(int action){return action==SCROLL_NEXT||action==SCROLL_PREV;}
+    private static boolean ascendingCenters(SortedMap<Integer,Integer> centers){
+        if(centers.size()<2)return false;
+        Integer last=null;
+        for(int x:centers.values()){if(last!=null&&x<=last)return false;last=x;}
+        return true;
+    }
+    // Both lists must show the same ordered interval sequence. The native
+    // viewport may clip one extra entry at either edge in one of the lists.
+    // Allow that narrow discrepancy only for determining a scroll direction,
+    // never for selecting or confirming an interval.
+    static int scrollDirection(SortedMap<Integer,Integer> main,SortedMap<Integer,Integer> mirror,int target){
+        if(target<=0||!ascendingCenters(main)||!ascendingCenters(mirror))return WAIT;
+        TreeSet<Integer> common=new TreeSet<>(main.keySet());
+        common.retainAll(mirror.keySet());
+        if(common.size()<2||main.size()-common.size()>1||mirror.size()-common.size()>1)return WAIT;
+        if(!main.keySet().equals(mirror.keySet())){
+            // No interior gaps or conflicting order; common labels must align.
+            for(int v:main.keySet())if(v>common.first()&&v<common.last()&&!common.contains(v))return WAIT;
+            for(int v:mirror.keySet())if(v>common.first()&&v<common.last()&&!common.contains(v))return WAIT;
+            for(int v:common)if(Math.abs((long)main.get(v)-mirror.get(v))>8L)return WAIT;
+        }
+        if(target<main.firstKey()&&target<mirror.firstKey())return SCROLL_PREV;
+        if(target>main.lastKey()&&target>mirror.lastKey())return SCROLL_NEXT;
+        return WAIT;
+    }
     int request(int action,long now){
         if(awaiting||attempts>=maxActions()||action==PERIOD&&(periodSeconds==0||periodRequests!=0)||isScroll(action)&&(periodSeconds==0||periodRequests!=0||scrollRequests>=MAX_SCROLLS))return finish("LIMITE_COMANDOS");
         if(isScroll(action)){scrollRequests++;periodResult="BUSCANDO_PERIODO";}

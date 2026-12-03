@@ -128,6 +128,12 @@ public final class ObserveService extends AccessibilityService {
         ChartNavigation.IntervalView interval=null;
         if(nav.periodSeconds>0&&safe&&practice&&context&&!otherMenu&&(!chartMenu||"VELAS".equals(selected)))
             interval=ChartDisplayAction.intervalView(root,f.rootWindow,f.rootBounds,nav.periodSeconds,chartMenu);
+        // Independent diagnostic: never changes command eligibility or
+        // interprets a scale label as the candle period.
+        if(nav.periodSeconds>0&&selector&&nav.scaleReadings.size()<40){
+            try{nav.recordScale(now,ChartDisplayAction.scaleReadout(root,f.rootWindow,f.rootBounds));}
+            catch(RuntimeException diagnosticError){nav.recordScale(now,"LEITURA_ESCALA_INDISPONIVEL");}
+        }
         int command=nav.step(now,f.rootWindow,practice,safe,context,chartMenu,otherMenu,selector,selected,clickable,closeOverlay,interval);
         if(command==ChartNavigation.END){State.stop(nav.result);return;}
         if(command!=ChartNavigation.WAIT){

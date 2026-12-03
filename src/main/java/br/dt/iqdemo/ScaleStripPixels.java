@@ -5,7 +5,7 @@ import java.util.*;
 // Bounds are relative to the crop; this class cannot perform actions.
 final class ScaleStripPixels {
     static final String VERSION="scale-strip-local-v1";
-    static final String[] LABELS={"1M","1W","7D","3D","2D","1D","18H","12H","10H","8H","6H","4H","3H","2H","1H","30m","15m","10m","5m","2m","1m"};
+    static final String[] LABELS={"1M","1W","7D","3D","2D","1D","18H","12H","10H","8H","6H","5H","4H","3H","2H","1H","30m","15m","10m","5m","2m","1m"};
     static final int NW=20,NH=12;
     static final class Shape{
         final float[] map;final double aspect;

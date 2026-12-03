@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.dt.iqdemo" android:versionCode="64" android:versionName="0.20.7">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.dt.iqdemo" android:versionCode="65" android:versionName="0.20.8">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -18,6 +18,7 @@
         <activity android:name=".DemoTicketActivity" android:exported="false"/>
         <activity android:name=".IqVisualActivity" android:exported="false"/>
         <activity android:name=".ProjectionActivity" android:exported="false"/>
+        <activity android:name=".ScaleImageActivity" android:exported="false"/>
         <service android:name=".ObserveService" android:exported="true" android:label="DT — Diagnóstico e gráfico"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>

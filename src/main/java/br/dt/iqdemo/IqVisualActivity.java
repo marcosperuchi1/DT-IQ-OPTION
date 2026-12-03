@@ -10,7 +10,7 @@ import android.widget.*;
 /** User-initiated, bounded read-only compatibility diagnostic; no trading actions. */
 public final class IqVisualActivity extends Activity {
     private TextView status;
-    private Button start,visual,export,permission,access;
+    private Button start,controls,visual,export,permission,access;
     private final Handler h=new Handler(Looper.getMainLooper());
     private final Runnable poll=new Runnable(){public void run(){refresh();h.postDelayed(this,1000);}};
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
@@ -45,25 +45,27 @@ public final class IqVisualActivity extends Activity {
         export=button(p,"4. Exportar último diagnóstico JSON",v->share());
         button(p,"Voltar à tela principal",v->finish());
         text(p,"Leitura estrutural alternativa (sem compartilhamento de tela)",18);
-        start=button(p,"Leitura estrutural IQ Option — 45 segundos",v->startStructural());
+        start=button(p,"Leitura estrutural IQ Option — 45 segundos",v->startStructural(false));
+        controls=button(p,"Reconhecer parâmetros da IQ Option — 90 segundos",v->startStructural(true));
+        text(p,"Teste curto: conta de prática, um ativo e menus fechados. Se desejar, ajuste manualmente período gráfico, vencimento ou valor durante a leitura; não realize entradas. O DT registra apenas campos candidatos reconhecidos de modo consistente, sem pedir que digite valores no DT.",15);
         text(p,"A geometria dos candles é experimental. O relatório inclui contagens, motivos de bloqueio e formas candidatas, sem imagens, saldo ou credenciais. Não valida preços OHLC nem alimenta estratégias. Os históricos Binance permanecem separados.",14);
         setContentView(sc);
     }
-    private void startStructural(){
+    private void startStructural(boolean controlTest){
         if(State.active()||!State.connected||!notices())return;
         String[] packages={"com.iqoption","com.iqoption.twa"};
         String[] names={"IQ Option (aplicativo principal)","IQ Option (Trading Online)"};
-        new AlertDialog.Builder(this).setTitle("Leitura estrutural voluntária — 45 s")
+        new AlertDialog.Builder(this).setTitle(controlTest?"Reconhecimento de controles — 90 s":"Leitura estrutural voluntária — 45 s")
             .setItems(names,(d,index)->new AlertDialog.Builder(this).setTitle("Confirmar conta de prática")
-                .setMessage("Deixe a IQ Option na conta de prática, EUR/USD Blitz, uma aba e menus fechados. O DT abrirá a corretora e lerá somente rótulos e estrutura por 45 segundos, sem compartilhar tela, ler pixels, clicar ou enviar ordens. Se houver indício de conta real ou tela de senha, a leitura será encerrada.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar e abrir IQ Option",(a,b)->launchStructural(packages[index])).show())
+                .setMessage(controlTest?"Deixe a IQ Option na conta de prática, EUR/USD Blitz, uma aba e menus fechados. O DT observará por até 90 segundos os rótulos de controles e valores candidatos não editáveis. Se desejar, mude manualmente período, vencimento ou valor, feche o menu e permaneça alguns segundos. Não abra telas de depósito, conta real ou senha. Não execute entradas neste teste. Sem cliques do DT, imagens ou leitura de saldo.":"Deixe a IQ Option na conta de prática, EUR/USD Blitz, uma aba e menus fechados. O DT abrirá a corretora e lerá somente rótulos e estrutura por 45 segundos, sem compartilhar tela, ler pixels, clicar ou enviar ordens. Se houver indício de conta real ou tela de senha, a leitura será encerrada.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar e abrir IQ Option",(a,b)->launchStructural(packages[index],controlTest)).show())
             .setNegativeButton("Cancelar",null).show();
     }
-    private void launchStructural(String pkg){
+    private void launchStructural(String pkg,boolean controlTest){
         if(State.active()||!State.connected||!notices())return;
         Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
         if(launch==null){status.setText("Aplicativo indicado não está instalado.");return;}
-        try{State.clear();State.startStructural(pkg,"Blitz");startActivity(launch);}
+        try{State.clear();if(controlTest)State.startControls(pkg,"Blitz");else State.startStructural(pkg,"Blitz");startActivity(launch);}
         catch(RuntimeException e){State.stopIfActive("FALHA_ABERTURA_IQ_OPTION");State.persistStructuralIfEnded(this);status.setText("Não foi possível abrir a IQ Option. Consulte o estado da sessão.");}
     }
     private boolean notices(){
@@ -73,7 +75,7 @@ public final class IqVisualActivity extends Activity {
     private void refresh(){
         boolean ready=State.connected&&notices();
         boolean busy=State.active();
-        start.setEnabled(ready&&!busy);visual.setEnabled(ready&&!busy&&Build.VERSION.SDK_INT>=37);
+        start.setEnabled(ready&&!busy);controls.setEnabled(ready&&!busy);visual.setEnabled(ready&&!busy&&Build.VERSION.SDK_INT>=37);
         String previous=IqVisualStore.read(this);
         export.setEnabled(!previous.isEmpty()&&!State.active());
         status.setText("Android API "+Build.VERSION.SDK_INT+" | "+(State.connected?"Observação conectada":"Observação não conectada")
@@ -97,7 +99,7 @@ public final class IqVisualActivity extends Activity {
         String json=IqVisualStore.read(this);
         if(json.isEmpty()||State.active())return;
         new AlertDialog.Builder(this).setTitle("Compartilhar último diagnóstico")
-            .setMessage(IqVisualStore.describe(json)+"\n\nInclui somente estrutura e, quando disponível, geometria candidata. Não inclui imagens nem dados de conta. Escolha o destinatário.")
+            .setMessage(IqVisualStore.describe(json)+"\n\nInclui estrutura e, quando disponível, geometria ou valores de parâmetros candidatos. Não inclui imagens, saldo ou credenciais. Escolha o destinatário.")
             .setNegativeButton("Cancelar",null).setPositiveButton("Compartilhar",(d,w)->{
                 try{
                     android.net.Uri uri=ReportProvider.create(this,json);

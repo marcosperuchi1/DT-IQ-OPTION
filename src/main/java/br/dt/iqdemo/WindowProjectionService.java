@@ -22,7 +22,7 @@ public final class WindowProjectionService extends Service {
     private final Handler h=new Handler(Looper.getMainLooper());
     private MediaProjection projection;private VirtualDisplay display;private ImageReader reader;
     private LiveVision.Session session;
-    private boolean scaleTapRequested;
+    private boolean scaleTapRequested,prepareChartRequested;
     private java.util.List<ScaleStripPixels.Template> scaleTemplates;
     private SurfaceTexture technicalTexture;private Surface technicalSurface;
     private long technicalSince;
@@ -65,7 +65,7 @@ public final class WindowProjectionService extends Service {
         Intent open=new Intent(this,IqVisualActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent view=PendingIntent.getActivity(this,385,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentTitle("DT: janela compartilhada por até "+(limitMs/1000L)+" s").setContentText(scaleTapRequested?"Teste de escala 1H — máximo um toque, sem ordens":"Somente diagnóstico local, sem áudio ou ordens")
+            .setContentTitle("DT: janela compartilhada por até "+(limitMs/1000L)+" s").setContentText(prepareChartRequested?"Preparação visual 1H e M1 — etapa de escala, não abra notificações":scaleTapRequested?"Teste de escala 1H — máximo um toque, sem ordens":"Somente diagnóstico local, sem áudio ou ordens")
             .setContentIntent(view).addAction(new Notification.Action.Builder(null,"Encerrar",off).build()).setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_SERVICE).build();
     }
@@ -77,11 +77,13 @@ public final class WindowProjectionService extends Service {
         int period=i.getIntExtra("period",0);int[] crop=i.getIntArrayExtra("crop");
         boolean scaleOnly=i.getBooleanExtra("scaleOnly",false);
         scaleTapRequested=i.getBooleanExtra("scaleTap",false);
+        prepareChartRequested=i.getBooleanExtra("prepareChart",false);
         limitMs=i.getLongExtra("durationMs",0L);
         Intent token=i.getParcelableExtra("permission",Intent.class);
         int result=i.getIntExtra("resultCode",Activity.RESULT_CANCELED);
         boolean cropOk=scaleOnly?period==0&&ScaleStripProjection.authorized(pkg,limitMs,crop):
             period>=1&&period<=3600&&crop!=null&&crop.length==4&&ChartPixels.validCrop(crop[0],crop[1],crop[2],crop[3])&&crop[0]>=8&&crop[1]>=14&&crop[2]<=80&&crop[3]<=85;
+        if(prepareChartRequested&&(!scaleOnly||!scaleTapRequested||!ChartNavigation.PACKAGE.equals(pkg)||!"EUR/USD".equals(asset)||!"Blitz".equals(mode))){end("AUTORIZACAO_PREPARACAO_INVALIDA");return START_NOT_STICKY;}
         if(scaleTapRequested&&(!scaleOnly||!ObserveService.scaleTapAvailable())){end("CAPACIDADE_OU_AUTORIZACAO_GESTO_INVALIDA");return START_NOT_STICKY;}
         if(!ProjectionChecks.validSessionLimit(limitMs)||Build.VERSION.SDK_INT<37||!Labels.allowed(pkg)||asset==null||Vision.value("ATIVO",asset).isEmpty()||mode==null||Vision.value("MODALIDADE",mode).isEmpty()||!cropOk||result!=Activity.RESULT_OK||token==null||!State.connected){
             end("PARAMETROS_OU_AUTORIZACAO_INVALIDOS");return START_NOT_STICKY;
@@ -97,6 +99,8 @@ public final class WindowProjectionService extends Service {
             if(scaleOnly)LiveVision.beginScaleProjection(pkg,asset,mode,limitMs,crop,scaleTapRequested);
             else LiveVision.beginProjection(asset,mode,period,crop[0],crop[1],crop[2],crop[3]);
             session=LiveVision.active();
+            session.integratedPreparation=prepareChartRequested;
+            if(prepareChartRequested)session.preparationHandoff="AGUARDANDO_ESCALA";
             begin=SystemClock.elapsedRealtime();
             session.projectionConsent=true;session.projectionLimitMs=limitMs;
             startupPhase="OBTER_MEDIA_PROJECTION";
@@ -255,16 +259,51 @@ public final class WindowProjectionService extends Service {
     private void end(String reason){
         if(ending)return;ending=true;h.removeCallbacks(pulse);
         if(session!=null&&session.scaleTap!=null)session.scaleTap.ended();
-        if(session!=null){session.projectionEnd=reason;session.projectionStartupPhase=startupPhase;session.projectionStartupError=startupError;if(LiveVision.current==session)State.stop(reason);}else if(!State.active()){State.status=reason;}
-        closeTechnical("SESSAO_ENCERRADA_DURANTE_INICIALIZACAO");
+        ObserveService.ProjectionGate handoff=null;
+        boolean integrated=session!=null&&session.integratedPreparation;
+        // Only the successful terminal readback, not timeout/cancellation,
+        // may lead to the separately consented chart-only stage.
+        if(integrated&&session==LiveVision.active()&&session.scaleTap!=null&&
+            reason.equals(session.scaleTap.result)&&visible&&resizeSeen&&reader==null&&
+            technicalSurface==null&&technicalTexture==null&&projection!=null&&display!=null){
+            ObserveService.ProjectionGate fresh=ObserveService.checkProjection(session);
+            if(fresh.ok&&ProjectionChecks.match(contentW,contentH,fresh.width,fresh.height)&&
+                session.scaleTap.readyForChart(fresh.window,SystemClock.elapsedRealtime()))handoff=fresh;
+        }
+        if(session!=null){
+            session.projectionEnd=reason;session.projectionStartupPhase=startupPhase;session.projectionStartupError=startupError;
+            if(integrated)session.preparationHandoff=handoff==null?"TRANSICAO_NAO_AUTORIZADA_OU_CONTEXTO_NAO_VALIDADO":"ENCERRANDO_PROJECAO_ANTES_M1";
+            if(handoff==null&&LiveVision.current==session)State.stop(reason);
+        }else if(!State.active()){State.status=reason;}
+        boolean released=true;
+        try{closeTechnical("SESSAO_ENCERRADA_DURANTE_INICIALIZACAO");}catch(RuntimeException e){released=false;}
         if(session!=null&&session.gateAllowedTicks==0)session.technicalEnd="NAO_INICIADA_CONTEXTO_NAO_VALIDADO";
-        detach();
-        VirtualDisplay d=display;display=null;if(d!=null)d.release();
+        try{detach();}catch(RuntimeException e){released=false;}
+        VirtualDisplay d=display;display=null;
+        if(d!=null)try{d.release();}catch(RuntimeException e){released=false;}
         MediaProjection p=projection;projection=null;
-        if(p!=null){try{p.unregisterCallback(callback);}catch(RuntimeException ignored){}try{p.stop();}catch(RuntimeException ignored){}}
-        if(session!=null&&LiveVision.current==session){try{IqVisualStore.save(this,State.report());}catch(Exception e){State.status+=" | relatório não persistido";}}
-        else if(validatedRequest&&session==null){try{IqVisualStore.saveLaunchFailure(this,requestedPackage,limitMs,reason,startupError);}catch(Exception ignored){State.status+=" | relatório não persistido";}}
-        stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
+        if(p!=null){
+            try{p.unregisterCallback(callback);}catch(RuntimeException e){released=false;}
+            try{p.stop();}catch(RuntimeException e){released=false;}
+        }
+        try{stopForeground(STOP_FOREGROUND_REMOVE);}catch(RuntimeException e){released=false;}
+        boolean continued=false;
+        if(handoff!=null&&session==LiveVision.current){
+            if(released){
+                session.projectionReleasedForPreparation=true;
+                try{continued=State.continueChartPreparation(session,handoff.window,handoff.left,handoff.top,handoff.width,handoff.height,SystemClock.elapsedRealtime());}
+                catch(RuntimeException ignored){continued=false;}
+            }
+            if(!continued){
+                session.preparationHandoff=released?"TRANSICAO_M1_EXPIRADA_OU_INCOMPATIVEL":"FALHA_LIBERACAO_PROJECAO";
+                State.stop(session.preparationHandoff);
+            }
+        }
+        if(!continued){
+            if(session!=null&&LiveVision.current==session){try{IqVisualStore.save(this,State.report());}catch(Exception e){State.status+=" | relatório não persistido";}}
+            else if(validatedRequest&&session==null){try{IqVisualStore.saveLaunchFailure(this,requestedPackage,limitMs,reason,startupError);}catch(Exception ignored){State.status+=" | relatório não persistido";}}
+        }
+        stopSelf();
     }
     @Override public void onDestroy(){end("SERVICO_ENCERRADO");super.onDestroy();}
 }

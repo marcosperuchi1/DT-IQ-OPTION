@@ -38,12 +38,13 @@ final class ProgressNotice {
             if(observed!=State.began){observed=State.began;lastSecond=-1;if(nm!=null)nm.cancel(DONE);}
             int seconds=(int)((remaining+999)/1000);
             int total=(int)(State.sessionLimitMs/1000L);
-            int phase=State.chartProbe==null?0:State.chartProbe.readyAt<0?1:2;
+            int phase=State.chartNavigation!=null?10+State.chartNavigation.phase:State.chartProbe==null?0:State.chartProbe.readyAt<0?1:2;
+            boolean scaleWait=State.chartNavigation!=null&&State.chartNavigation.phase==ChartNavigation.WAIT_SCALE;
             if(!permitted()||seconds==lastSecond&&phase==lastPhase)return;
             lastSecond=seconds;lastPhase=phase;
             try{
-                nm.notify(RUN,base(QUIET).setCategory(Notification.CATEGORY_PROGRESS).setContentTitle("DT - Restam "+seconds+" segundos")
-                    .setContentText((State.chartNavigation!=null?"Comando visual de gráfico":State.structuralOnly?"Leitura estrutural IQ Option":State.chartProbe==null?"Somente leitura":"Diagnóstico de controles")+" • "+State.snapshots+" leituras")
+                nm.notify(RUN,base(QUIET).setCategory(Notification.CATEGORY_PROGRESS).setContentTitle(scaleWait?"DT - Ajuste manual de escala":"DT - Restam "+seconds+" segundos")
+                    .setContentText(scaleWait?"Reduza somente a escala para 1H ou 2H. Aguarde.":(State.chartNavigation!=null?"Comando visual de gráfico":State.structuralOnly?"Leitura estrutural IQ Option":State.chartProbe==null?"Somente leitura":"Diagnóstico de controles")+" • "+State.snapshots+" leituras")
                     .setSubText(State.chartProbe==null?"Diagnóstico de "+total+" s":State.chartProbe.readyAt<0?"Carregamento • até 30 s":"Estrutura • até 15 s")
                     .setWhen(System.currentTimeMillis()+remaining).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
                     .setProgress(State.chartProbe==null?total:State.chartProbe.readyAt<0?30:15,Math.max(0,(State.chartProbe==null?total:State.chartProbe.readyAt<0?30:15)-seconds),false).setOngoing(true).setOnlyAlertOnce(true).build());
@@ -51,8 +52,11 @@ final class ProgressNotice {
         }else if(observed!=0){
             observed=0;lastSecond=-1;if(nm!=null)nm.cancel(RUN);
             if(permitted())try{
-                nm.notify(DONE,base(FINISH).setContentTitle("DT - Observação encerrada")
-                    .setContentText(State.status+" • "+State.snapshots+" capturas").setAutoCancel(true).build());
+                boolean scaleRequired=State.chartNavigation!=null&&ChartNavigation.SCALE_REQUIRED.equals(State.chartNavigation.result);
+                nm.notify(DONE,base(FINISH).setContentTitle(scaleRequired?"DT - Escala menor pode ser necessária":"DT - Observação encerrada")
+                    .setContentText(scaleRequired?"Ajuste a escala para 1H ou 2H e reinicie M1/M5.":State.status+" • "+State.snapshots+" capturas")
+                    .setStyle(new Notification.BigTextStyle().bigText(scaleRequired?"Reduza manualmente a escala de visualização do gráfico (1H ou 2H), feche o menu se necessário e autorize novamente o comando de gráfico.":State.status+" • "+State.snapshots+" capturas"))
+                    .setAutoCancel(true).build());
             }catch(RuntimeException ignored){}
         }
     }

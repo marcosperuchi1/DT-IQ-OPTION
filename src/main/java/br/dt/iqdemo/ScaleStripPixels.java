@@ -1,0 +1,124 @@
+package br.dt.iqdemo;
+import java.util.*;
+
+// Read-only recognition of a user-selected cropped image, not a live window.
+// No screen coordinates, gesture capability, account data or trading logic.
+final class ScaleStripPixels {
+    static final String VERSION="scale-strip-local-v1";
+    static final String[] LABELS={"1M","1W","7D","3D","2D","1D","18H","12H","8H","6H","4H","3H","2H","1H","30m","15m","10m","5m","2m","1m"};
+    static final int NW=20,NH=12;
+    static final class Shape{
+        final float[] map;final double aspect;
+        Shape(float[] m,double a){map=m;aspect=a;}
+    }
+    static final class Template{
+        final String label;final Shape shape;
+        Template(String l,Shape s){label=l;shape=s;}
+    }
+    static final class Candidate{
+        final String label;final int score,margin,brightness;
+        Candidate(String l,int s,int m,int b){label=l;score=s;margin=m;brightness=b;}
+    }
+    static final class Result{
+        final String state;final List<Candidate> candidates;
+        Result(String s,List<Candidate> c){state=s;candidates=Collections.unmodifiableList(new ArrayList<>(c));}
+    }
+    static boolean cropSize(int w,int h){
+        return w>=120&&w<=4096&&h>=16&&h<=240&&w>=5L*h&&w<=50L*h&&w*(long)h<=1000000;
+    }
+    private static float at(float[] a,int w,int h,double x,double y){
+        x=Math.max(0,Math.min(w-1,x));y=Math.max(0,Math.min(h-1,y));
+        int l=(int)x,t=(int)y,r=Math.min(w-1,l+1),b=Math.min(h-1,t+1);
+        double fx=x-l,fy=y-t;
+        return (float)((1-fy)*((1-fx)*a[t*w+l]+fx*a[t*w+r])+fy*((1-fx)*a[b*w+l]+fx*a[b*w+r]));
+    }
+    static Shape shape(float[] a,int w,int h){
+        if(w<1||h<1||a.length!=w*h)return null;
+        float max=0;for(float v:a)max=Math.max(max,v);
+        if(max<1)return null;
+        int l=w,t=h,r=-1,b=-1;
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(a[y*w+x]>max*.18f){
+            l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+        }
+        if(r<l||b<t||r-l<2||b-t<3)return null;
+        int sw=r-l+1,sh=b-t+1;
+        float[] cropped=new float[sw*sh];
+        for(int y=0;y<sh;y++)for(int x=0;x<sw;x++)cropped[y*sw+x]=a[(t+y)*w+l+x]/max;
+        float[] normalized=new float[NW*NH];
+        for(int y=0;y<NH;y++)for(int x=0;x<NW;x++)
+            normalized[y*NW+x]=at(cropped,sw,sh,(x+.5)*sw/NW-.5,(y+.5)*sh/NH-.5);
+        return new Shape(normalized,(double)sw/sh);
+    }
+    private static List<int[]> runs(boolean[] a,int gap){
+        ArrayList<int[]> out=new ArrayList<>();
+        for(int i=0;i<a.length;i++)if(a[i]){
+            if(!out.isEmpty()&&i-out.get(out.size()-1)[1]<=gap+1)out.get(out.size()-1)[1]=i;
+            else out.add(new int[]{i,i});
+        }
+        return out;
+    }
+    private static boolean known(String label){
+        for(String l:LABELS)if(l.equals(label))return true;
+        return false;
+    }
+    static Candidate compare(Shape q,List<Template> templates,int brightness){
+        TreeMap<String,Double> scores=new TreeMap<>();
+        if(q==null)return new Candidate("INDEFINIDO",1000,0,brightness);
+        for(Template t:templates)if(t!=null&&t.shape!=null&&known(t.label)){
+            double sum=0;for(int i=0;i<q.map.length;i++)sum+=Math.abs(q.map[i]-t.shape.map[i]);
+            double score=sum/q.map.length+.10*Math.abs(Math.log(q.aspect/t.shape.aspect));
+            if(!scores.containsKey(t.label)||score<scores.get(t.label))scores.put(t.label,score);
+        }
+        String best="INDEFINIDO";double first=Double.POSITIVE_INFINITY,second=Double.POSITIVE_INFINITY;
+        for(Map.Entry<String,Double> e:scores.entrySet()){
+            if(e.getValue()<first){second=first;first=e.getValue();best=e.getKey();}
+            else if(e.getValue()<second)second=e.getValue();
+        }
+        if(!Double.isFinite(first)||!Double.isFinite(second))return new Candidate("INDEFINIDO",1000,0,brightness);
+        int score=(int)Math.round(first*1000),margin=(int)Math.round((second-first)*1000);
+        // Fixed candidate vocabulary, uncertainty must remain explicit.
+        if(score>240||margin<28)best="INDEFINIDO";
+        return new Candidate(best,score,margin,brightness);
+    }
+    static Result analyze(int[] pixels,int w,int h,List<Template> templates){
+        if(!cropSize(w,h)||pixels==null||pixels.length!=w*h||templates==null||templates.size()>2048)
+            return new Result("RECORTE_INCOMPATIVEL",Collections.emptyList());
+        int[] histogram=new int[256];int opaque=0;
+        for(int p:pixels)if((p>>>24)>=240){
+            int r=(p>>>16)&255,g=(p>>>8)&255,b=p&255;histogram[(r+g+b)/3]++;opaque++;
+        }
+        if(opaque<pixels.length*.98)return new Result("TRANSPARENCIA_EXCESSIVA",Collections.emptyList());
+        int total=0,bg=0;for(;bg<255;bg++){total+=histogram[bg];if(total>=opaque/2)break;}
+        if(bg>100)return new Result("FUNDO_CLARO_OU_INCOMPATIVEL",Collections.emptyList());
+        float[] ink=new float[pixels.length];int[] rowCount=new int[h];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int p=pixels[y*w+x],r=(p>>>16)&255,g=(p>>>8)&255,b=p&255;
+            if(Math.max(r,Math.max(g,b))-Math.min(r,Math.min(g,b))>70)continue;
+            float v=Math.max(0,(r+g+b)/3f-bg);ink[y*w+x]=v;if(v>18)rowCount[y]++;
+        }
+        boolean[] rows=new boolean[h];for(int y=0;y<h;y++)rows[y]=rowCount[y]>=Math.max(5,w*.012);
+        int[] best=null;int count=0,runner=0;
+        for(int[] row:runs(rows,1)){
+            int n=0;for(int y=row[0];y<=row[1];y++)n+=rowCount[y];
+            if(n>count){runner=count;count=n;best=row;}else runner=Math.max(runner,n);
+        }
+        if(best==null||best[1]-best[0]+1<5||best[1]-best[0]+1>h*.8||runner>count*.45)
+            return new Result("FAIXA_DE_TEXTO_NAO_UNICA",Collections.emptyList());
+        int top=Math.max(0,best[0]-1),bottom=Math.min(h-1,best[1]+1),rh=bottom-top+1;
+        boolean[] cols=new boolean[w];for(int x=0;x<w;x++){
+            int n=0;for(int y=top;y<=bottom;y++)if(ink[y*w+x]>15)n++;
+            cols[x]=n>=2;
+        }
+        ArrayList<Candidate> out=new ArrayList<>();
+        for(int[] col:runs(cols,Math.max(2,(int)(rh*.4)))){
+            int cw=col[1]-col[0]+1;if(cw<4)continue;
+            if(cw>5*rh||out.size()>=12)return new Result("ROTULOS_NAO_ISOLADOS",Collections.emptyList());
+            float[] glyph=new float[cw*rh];int bright=0;
+            for(int y=0;y<rh;y++)for(int x=0;x<cw;x++){float v=ink[(top+y)*w+col[0]+x];glyph[y*cw+x]=v;bright=Math.max(bright,(int)v);}
+            out.add(compare(shape(glyph,cw,rh),templates,bright));
+        }
+        Arrays.fill(ink,0);
+        if(out.size()<3)return new Result("FAIXA_INSUFICIENTE",Collections.emptyList());
+        return new Result("ROTULOS_VISUAIS_CANDIDATOS",out);
+    }
+}

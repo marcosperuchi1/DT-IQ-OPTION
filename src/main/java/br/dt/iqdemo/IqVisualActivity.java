@@ -63,7 +63,7 @@ public final class IqVisualActivity extends Activity {
             if(State.active()||!State.connected||!notices())return;
             startActivity(new Intent(this,ProjectionActivity.class).putExtra("scaleOnly",true).putExtra("scaleTap",true).putExtra("prepareChart",true));
         });
-        text(p,"Teste integrado: 1H preferencial para M1/M5, 3H ou escala horária superior reconhecida para M10. Prepara velas sem captura durante o menu e reconfere escala e período. Pode manter alternativa estável ou corrigir a escala uma vez no final. Até 90 s. Não abra notificações nem toque na tela. Nenhuma ordem.",14);
+        text(p,"Teste integrado: 1H preferencial para M1, 2H para M5, 3H ou escala horária superior reconhecida para M10. Prepara velas sem captura durante o menu e reconfere escala e período. Pode manter alternativa estável ou corrigir a escala uma vez no final. Até 90 s. Não abra notificações nem toque na tela. Nenhuma ordem.",14);
         button(p,"Reconhecer faixa de escalas em print recortado",v->{
             if(State.active())return;
             startActivity(new Intent(this,ScaleImageActivity.class));

@@ -129,6 +129,52 @@ final class ChartDisplayAction {
             }finally{n.recycle();}
         }finally{selector.recycle();}
     }
+    // Candidate scale labels only. No screenshots, arbitrary strings, or
+    // actions. A custom chart may expose no accessibility labels at all.
+    private static final class ScaleStrip{
+        int visited;
+        boolean truncated;
+        final ArrayList<String> labels=new ArrayList<>();
+    }
+    private static void scanScale(AccessibilityNodeInfo n,int win,Rect screen,Rect anchor,int depth,ScaleStrip out){
+        if(out.truncated||!sameWindow(n,win)||!n.isVisibleToUser()||n.isEditable()||n.isPassword())return;
+        if(depth>35||++out.visited>600){out.truncated=true;return;}
+        String rawId=n.getViewIdResourceName(),id=Labels.safeId(rawId,ChartNavigation.PACKAGE);
+        String role=Vision.role(id,ChartNavigation.PACKAGE);
+        if(!Vision.OTHER.equals(role)&&!"GRAFICO".equals(role))return;
+        if(!id.isEmpty()&&!ChartPixels.sensitiveResourceCategories(id.substring(PREFIX.length()),n.isClickable()).isEmpty())return;
+        if(n.getChildCount()==0){
+            Rect b=bounds(n);
+            if(rawId!=null&&id.isEmpty()||!ChartNavigation.scaleStripBounds(screen.width(),screen.height(),
+                anchor.left-screen.left,anchor.top-screen.top,anchor.right-screen.left,anchor.bottom-screen.top,
+                b.left-screen.left,b.top-screen.top,b.right-screen.left,b.bottom-screen.top))return;
+            String token=ChartNavigation.scaleToken(n.getText(),n.getContentDescription());
+            if(token.isEmpty())return;
+            if(out.labels.size()>=24){out.truncated=true;return;}
+            out.labels.add("rotulo="+token+",id="+(id.isEmpty()?"SEM_ID":id.substring(PREFIX.length()))+
+                ",x1000="+(int)(((long)b.centerX()-screen.left)*1000/screen.width())+
+                ",habilitado="+n.isEnabled()+",clicavel="+n.isClickable()+
+                ",selecionado="+n.isSelected()+",marcado="+(n.isCheckable()&&n.isChecked()));
+            return;
+        }
+        for(int i=0;i<n.getChildCount()&&!out.truncated;i++){
+            AccessibilityNodeInfo child=n.getChild(i);
+            if(child==null){out.truncated=true;break;}
+            try{scanScale(child,win,screen,anchor,depth+1,out);}finally{child.recycle();}
+        }
+    }
+    static String scaleReadout(AccessibilityNodeInfo root,int win,Rect screen){
+        AccessibilityNodeInfo selector=unique(root,ChartNavigation.SELECTOR,win);
+        if(selector==null)return "SELETOR_NAO_UNICO";
+        try{
+            Rect anchor=bounds(selector);
+            if(anchor.isEmpty()||!screen.contains(anchor)||((long)anchor.top-screen.top)*100<65L*screen.height())return "FAIXA_NAO_VALIDADA";
+            ScaleStrip out=new ScaleStrip();
+            scanScale(root,win,screen,anchor,0,out);
+            if(out.truncated)return "LEITURA_INCOMPLETA";
+            return out.labels.isEmpty()?"SEM_ROTULOS_NATIVOS_NA_FAIXA":"ROTULOS_CANDIDATOS="+out.labels;
+        }finally{selector.recycle();}
+    }
     private static final class IntervalScan{
         boolean valid=true;
         int selected;

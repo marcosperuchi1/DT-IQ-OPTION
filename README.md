@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versao 0.19.2 - Fechamento do menu do grafico
+
+O teste 0.19.1 confirmou selecao de Linha com duas acoes aceitas, mantendo o menu aberto. Nova etapa opcional de encerramento pelo mesmo seletor fixo buttonChartType, unicamente quando selecionado, menu reconhecido e tipo desejado conferido. Sem toque por coordenada, gesto, acao global ou novo identificador acionavel. Maximo de quatro solicitacoes (abrir, selecionar, reabrir se necessario para conferir, fechar), limite total 45 s. Tres leituras consecutivas do menu fechado e seletor desmarcado sao exigidas. Relatorio distingue tipo confirmado no menu de fechamento confirmado; nao presume persistencia do tipo depois de fechar. Se seletor nao estiver disponivel, recusar, ou menu nao fechar, encerra sem repetir. Nenhuma mudanca de permissoes, parametros financeiros, ordens ou estrategias. Comportamento de alternancia do seletor ao fechar ainda depende de teste no aparelho.
+
 ## Versao 0.19.1 - Inicializacao do comando visual
 
 Corrige encerramento prematuro na tela inicial identificada pelo diagnostico 0.19.0. A espera de ate 20 segundos reconhece somente a estrutura de carregamento ja conhecida, sem mercado, conta, menus, campos editaveis, indicios de conta real ou recursos sensiveis classificados. Nenhuma acao e permitida nessa fase. Apos o carregamento, as mesmas verificacoes completas de contexto, nos unicos, geometria e autorizacao continuam obrigatorias. Relatorio contabiliza quadros de carregamento sem acao e categorias fixas dos bloqueios, sem exportar identificadores omitidos ou conteudos privados. Nao modifica a lista de comandos, permissoes, limites ou estrategias.

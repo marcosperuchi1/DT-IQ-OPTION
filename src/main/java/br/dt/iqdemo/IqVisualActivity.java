@@ -45,7 +45,7 @@ public final class IqVisualActivity extends Activity {
         export=button(p,"4. Exportar último diagnóstico JSON",v->share());
         text(p,"Comando visual autorizado • não financeiro",18);
         chartCommand=button(p,"Testar comando visual — Linha / Velas",v->chooseChartCommand());
-        text(p,"Teste até 45 segundos. O DT tenta abrir o menu, selecionar somente Linha ou Velas e reler a seleção. Não altera expiração, valor, conta ou envia ordens. Voltar ao DT cancela o teste. Nenhum gesto ou coordenada de clique.",14);
+        text(p,"Teste até 45 segundos. O DT tenta abrir o menu, selecionar somente Linha ou Velas, reler a seleção e fechar o menu pelo mesmo seletor. Não altera expiração, valor, conta ou envia ordens. Voltar ao DT cancela o teste. Nenhum gesto ou coordenada de clique.",14);
         button(p,"Voltar à tela principal",v->finish());
         text(p,"Leitura estrutural alternativa (sem compartilhamento de tela)",18);
         start=button(p,"Leitura estrutural IQ Option — 45 segundos",v->startStructural(false));
@@ -60,7 +60,7 @@ public final class IqVisualActivity extends Activity {
             .setItems(new String[]{"Linha","Velas"},(d,i)->{
                 String desired=i==0?"LINHA":"VELAS";
                 new AlertDialog.Builder(this).setTitle("Autorizar comando de gráfico")
-                    .setMessage("Abra previamente a IQ Option principal, EUR/USD Blitz, conta de prática, horizontal, uma aba e menus fechados. O DT tentará somente mudar o tipo visual para "+desired+" e conferir a seleção. Não toque na interface durante o teste. Não haverá ordens, gestos, mudanças de valor, expiração ou conta. Se o contexto mudar, a ação será interrompida. O menu pode permanecer aberto na conferência.")
+                    .setMessage("Abra previamente a IQ Option principal, EUR/USD Blitz, conta de prática, horizontal, uma aba e menus fechados. O DT tentará somente mudar o tipo visual para "+desired+" e conferir a seleção. Não toque na interface durante o teste. Não haverá ordens, gestos, mudanças de valor, expiração ou conta. Se o contexto mudar, a ação será interrompida. Após conferir o tipo, tentará fechar o menu pelo mesmo seletor. Se não conseguir, encerra sem tentar outro controle.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar somente gráfico",(a,b)->launchChartCommand(desired)).show();
             }).setNegativeButton("Cancelar",null).show();
     }

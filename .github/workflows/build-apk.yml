@@ -92,6 +92,8 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.ChartNavigationTest
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/ScaleStripPixels.java" "$main/java/br/dt/iqdemo/ScaleStripProjection.java" "$project/tests/ScaleStripPixelsTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ScaleStripPixelsTest
+          javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/ScaleTapPlan.java" "$project/tests/ScaleTapPlanTest.java"
+          java -cp "$work/tests" br.dt.iqdemo.ScaleTapPlanTest
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/RecentM1.java" "$project/tests/RecentM1Test.java"
           java -cp "$work/tests" br.dt.iqdemo.RecentM1Test
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/M1Research.java" "$main/java/br/dt/iqdemo/M1Ledger.java" "$project/tests/M1LedgerTest.java" "$project/tests/M1ResearchTest.java"
@@ -114,7 +116,12 @@ jobs:
           root=Path("src/main/java")
           for p in root.rglob("*.java"):
               s=p.read_text()
-              assert "dispatchGesture(" not in s and "performGlobalAction(" not in s, p
+              assert "performGlobalAction(" not in s, p
+              if p.name == "ScaleTapAction.java":
+                  assert s.count("dispatchGesture(") == 1 and "service.dispatchGesture(gesture," in s, p
+                  assert "plan.reserve(target," in s and "windowClear(service,current,box)" in s, p
+              else:
+                  assert "dispatchGesture(" not in s, p
               if p.name == "ChartDisplayAction.java":
                   assert s.count(".performAction(") == 2 and "return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);" in s and "return n.performAction(scrollAction);" in s, p
                   assert "ACTION_SET_TEXT" not in s, p

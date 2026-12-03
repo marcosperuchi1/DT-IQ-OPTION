@@ -134,7 +134,12 @@ public final class ObserveService extends AccessibilityService {
             try{nav.recordScale(now,ChartDisplayAction.scaleReadout(root,f.rootWindow,f.rootBounds));}
             catch(RuntimeException diagnosticError){nav.recordScale(now,"LEITURA_ESCALA_INDISPONIVEL");}
         }
+        int beforePhase=nav.phase;
         int command=nav.step(now,f.rootWindow,practice,safe,context,chartMenu,otherMenu,selector,selected,clickable,closeOverlay,interval);
+        if(beforePhase!=ChartNavigation.WAIT_SCALE&&nav.phase==ChartNavigation.WAIT_SCALE&&!nav.done){
+            try{android.widget.Toast.makeText(this,"DT: reduza somente a escala do gráfico para 1H ou 2H. Aguarde a conferência.",android.widget.Toast.LENGTH_LONG).show();}
+            catch(RuntimeException ignored){}
+        }
         if(command==ChartNavigation.END){State.stop(nav.result);return;}
         if(command!=ChartNavigation.WAIT){
             // Fixed chart selector/style, or strictly validated chart popup dismissal only.
@@ -142,7 +147,7 @@ public final class ObserveService extends AccessibilityService {
             nav.acknowledge(command,accepted,android.os.SystemClock.elapsedRealtime());
             if(nav.done){State.stop(nav.result);return;}
         }
-        State.status="Comando visual: "+nav.desired+" | "+nav.accepted+" ações aceitas; conferindo interface";
+        State.status=nav.phase==ChartNavigation.WAIT_SCALE?"Reduza manualmente a escala do gráfico para 1H ou 2H; DT aguardando mudança estável":"Comando visual: "+nav.desired+" | "+nav.accepted+" ações aceitas; conferindo interface";
     }
     private boolean visibleKnown(AccessibilityNodeInfo root,int window,String name){
         List<AccessibilityNodeInfo> nodes=root.findAccessibilityNodeInfosByViewId(State.target+":id/"+name);

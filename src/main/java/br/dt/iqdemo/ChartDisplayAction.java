@@ -322,7 +322,7 @@ final class ChartDisplayAction {
     private static IntervalCheck inspectInterval(AccessibilityNodeInfo root,int win,Rect screen,int target){
         int header=headerPeriod(root,win);
         ChartNavigation.IntervalView unavailable=new ChartNavigation.IntervalView(header,0,0,false,false,"PAINEL_NAO_VALIDADO");
-        if((target!=60&&target!=300)||!uniqueDismiss(root,win,screen,"VELAS"))return new IntervalCheck(unavailable,null);
+        if(!ChartNavigation.periodAllowed(target)||!uniqueDismiss(root,win,screen,"VELAS"))return new IntervalCheck(unavailable,null);
         AccessibilityNodeInfo panel=unique(root,"contentLayout",win);
         if(panel==null)return new IntervalCheck(unavailable,null);
         IntervalScan main=null,white=null;

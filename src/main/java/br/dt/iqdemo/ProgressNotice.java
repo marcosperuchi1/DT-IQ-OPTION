@@ -44,7 +44,7 @@ final class ProgressNotice {
             lastSecond=seconds;lastPhase=phase;
             try{
                 nm.notify(RUN,base(QUIET).setCategory(Notification.CATEGORY_PROGRESS).setContentTitle(scaleWait?"DT - Ajuste manual de escala":"DT - Restam "+seconds+" segundos")
-                    .setContentText(scaleWait?"Reduza somente a escala para 1H ou 2H. Aguarde.":(State.chartNavigation!=null?"Comando visual de gráfico":State.structuralOnly?"Leitura estrutural IQ Option":State.chartProbe==null?"Somente leitura":"Diagnóstico de controles")+" • "+State.snapshots+" leituras")
+                    .setContentText(scaleWait?"Reduza somente a escala para 1H ou 2H. Aguarde.":(State.chartNavigation!=null?"Comando visual de gráfico":State.structuralOnly?"Leitura estrutural IQ Option":State.chartProbe==null?(LiveVision.active()!=null&&LiveVision.active().scaleTap!=null?"Teste isolado da escala 1H":"Somente leitura"):"Diagnóstico de controles")+" • "+State.snapshots+" leituras")
                     .setSubText(State.chartProbe==null?"Diagnóstico de "+total+" s":State.chartProbe.readyAt<0?"Carregamento • até 30 s":"Estrutura • até 15 s")
                     .setWhen(System.currentTimeMillis()+remaining).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
                     .setProgress(State.chartProbe==null?total:State.chartProbe.readyAt<0?30:15,Math.max(0,(State.chartProbe==null?total:State.chartProbe.readyAt<0?30:15)-seconds),false).setOngoing(true).setOnlyAlertOnce(true).build());

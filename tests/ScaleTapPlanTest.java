@@ -31,12 +31,16 @@ final class ScaleTapPlanTest {
         ok(p.observe(frame("1H",0,false),1232,81,7,25100,25100)==null&&p.afterReads==1&&!p.terminal);
         ok(p.observe(frame("1H",0,false),1232,81,7,35100,35100)==null&&p.terminal&&p.afterReads==2);
         ok(p.result.equals("MUDANCA_VISUAL_PARA_1H_OBSERVADA")&&p.requests==1);
+        ok(p.readyForChart(7,35101));
+        ok(!p.readyForChart(8,35101));
+        ok(!p.readyForChart(7,37101));
+        ok(!p.readyForChart(7,35100-1));
         ok(p.observe(frame("2H",0,false),1232,81,7,40000,40000)==null);
         p=new ScaleTapPlan();t=ready(p);
         ok(!p.reserve(t,15901)&&p.requests==0);
         p=new ScaleTapPlan();t=ready(p);
         ok(p.reserve(t,15010));p.dispatchResult(false);
-        ok(p.terminal&&p.result.equals("TOQUE_RECUSADO_ANDROID"));
+        ok(p.terminal&&p.result.equals("TOQUE_RECUSADO_ANDROID")&&!p.readyForChart(7,15011));
         p=new ScaleTapPlan();t=ready(p);
         ok(p.reserve(t,15010));p.dispatchResult(true);p.callback(false);
         ok(p.terminal&&p.result.equals("TOQUE_CANCELADO_ANDROID"));
@@ -46,9 +50,10 @@ final class ScaleTapPlanTest {
         p=new ScaleTapPlan();
         ok(p.observe(frame("1H",0,false),1232,81,7,5000,5000)==null);
         ok(p.observe(frame("1H",0,false),1232,81,7,15000,15000)==null&&p.terminal&&p.requests==0&&p.result.equals("JA_EM_1H_CANDIDATO"));
+        ok(p.readyForChart(7,15001)&&!p.readyForChart(8,15001));
         p=new ScaleTapPlan();
         ok(p.observe(frame("30m",0,false),1232,81,7,5000,5000)==null);
-        ok(p.observe(frame("30m",0,false),1232,81,7,15000,15000)==null&&p.terminal&&p.requests==0);
+        ok(p.observe(frame("30m",0,false),1232,81,7,15000,15000)==null&&p.terminal&&p.requests==0&&!p.readyForChart(7,15001));
         p=new ScaleTapPlan();
         ok(p.observe(frame("2H",0,false),1232,81,7,5000,5000)==null);
         ok(p.observe(frame("2H",8,false),1232,81,7,15000,15000)==null&&p.stableBefore==1);
@@ -61,7 +66,7 @@ final class ScaleTapPlanTest {
         ok(p.observe(frame("2H",0,false),1232,81,8,15000,15000)==null&&p.stableBefore==1);
         p=new ScaleTapPlan();t=ready(p);ok(p.reserve(t,15010));p.dispatchResult(true);p.callback(true);
         ok(p.observe(frame("2H",0,false),1232,81,7,25100,25100)==null&&p.afterReads==0);
-        p.ended();ok(p.result.equals("ALTERACAO_NAO_CONFIRMADA")&&p.requests==1);
+        p.ended();ok(p.result.equals("ALTERACAO_NAO_CONFIRMADA")&&p.requests==1&&!p.readyForChart(7,25101));
         System.out.println(n+" isolated scale tap checks passed");
     }
 }

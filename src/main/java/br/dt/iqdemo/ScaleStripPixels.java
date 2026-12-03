@@ -26,6 +26,21 @@ final class ScaleStripPixels {
     static boolean cropSize(int w,int h){
         return w>=120&&w<=4096&&h>=16&&h<=240&&w>=5L*h&&w<=50L*h&&w*(long)h<=1000000;
     }
+    // Contrast is a candidate highlight, never proof of selected scale.
+    // Require a fully recognized, strictly ordered strip and a clear gap.
+    static String highlightCandidate(Result result){
+        if(result==null||!"ROTULOS_VISUAIS_CANDIDATOS".equals(result.state)||result.candidates.size()<3)return "";
+        int prior=-1,peak=0,second=0;String label="";
+        List<String> order=Arrays.asList(LABELS);
+        for(Candidate c:result.candidates){
+            int index=order.indexOf(c.label);
+            if(index<0||index<=prior||c.score>240||c.margin<28||c.brightness<30||c.brightness>255)return "";
+            prior=index;
+            if(c.brightness>peak){second=peak;peak=c.brightness;label=c.label;}
+            else second=Math.max(second,c.brightness);
+        }
+        return peak>=170&&peak-second>=40&&peak*100L>=135L*second?label:"";
+    }
     private static float at(float[] a,int w,int h,double x,double y){
         x=Math.max(0,Math.min(w-1,x));y=Math.max(0,Math.min(h-1,y));
         int l=(int)x,t=(int)y,r=Math.min(w-1,l+1),b=Math.min(h-1,t+1);

@@ -143,12 +143,12 @@ public final class ObserveService extends AccessibilityService {
             try{android.widget.Toast.makeText(this,"DT: reduza somente a escala do gráfico para 1H ou 2H. Aguarde a conferência.",android.widget.Toast.LENGTH_LONG).show();}
             catch(RuntimeException ignored){}
         }
-        if(command==ChartNavigation.END){State.stop(nav.result);return;}
+        if(command==ChartNavigation.END){State.finishChartNavigation(nav);return;}
         if(command!=ChartNavigation.WAIT){
             // Fixed chart selector/style, or strictly validated chart popup dismissal only.
             boolean accepted=ChartDisplayAction.execute(nav,command,root,f.rootWindow,f.rootBounds);
             nav.acknowledge(command,accepted,android.os.SystemClock.elapsedRealtime());
-            if(nav.done){State.stop(nav.result);return;}
+            if(nav.done){State.finishChartNavigation(nav);return;}
         }
         State.status=nav.phase==ChartNavigation.WAIT_SCALE?"Reduza manualmente a escala do gráfico para 1H ou 2H; DT aguardando mudança estável":"Comando visual: "+nav.desired+" | "+nav.accepted+" ações aceitas; conferindo interface";
     }
@@ -331,6 +331,14 @@ public final class ObserveService extends AccessibilityService {
                     visibleKnown(root,f.rootWindow,"expirations")||
                     !ScaleStripProjection.anchors(w.width(),w.height(),scaleAnchor(root,w,f.rootWindow,ChartNavigation.SELECTOR,true),scaleAnchor(root,w,f.rootWindow,"currentTime",false)))
                     return ProjectionGate.block("LIMITES_FAIXA_ESCALA_NAO_VALIDADOS",false);
+            }
+            if(s.integratedPreparation&&s.preparationPhase==2){
+                ChartNavigation nav=State.chartNavigation;
+                if(nav==null||!nav.confirmedPeriod()||nav.window!=f.rootWindow||!nav.sameHandoffBounds(w.left,w.top,w.width(),w.height())||f.navUnsafe||f.chartMenuTitle)
+                    return ProjectionGate.block("CONTEXTO_FINAL_PERIODO_NAO_VALIDADO",true);
+                ChartNavigation.IntervalView interval=ChartDisplayAction.intervalView(root,f.rootWindow,w,s.preparationPeriod,false);
+                if(interval==null||interval.header!=s.preparationPeriod)
+                    return ProjectionGate.block("PERIODO_MUDOU_APOS_AJUSTE_DE_ESCALA",true);
             }
             return new ProjectionGate(true,false,"CONTEXTO_CANDIDATO",w.width(),w.height(),root.getWindowId(),w.left,w.top);
         }catch(RuntimeException|JSONException e){return ProjectionGate.block("ERRO_VALIDACAO_JANELA",true);}

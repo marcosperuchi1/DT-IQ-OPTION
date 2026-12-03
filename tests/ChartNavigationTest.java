@@ -265,6 +265,54 @@ public final class ChartNavigationTest{
         ChartNavigation unsafeWait=new ChartNavigation("VELAS",0,60);
         unsafeWait.window=7;unsafeWait.next(ChartNavigation.WAIT_SCALE,1000);unsafeWait.scaleWaitFrom=1800;
         ok(unsafeWait.step(2000,8,true,true,true,false,false,true,"",true,false,closedShort)==ChartNavigation.END&&unsafeWait.attempts==0);
+        // Actual 0.20.6 report 10: header 8H present in both lists, an
+        // unrecognized additional label makes the page invalid.
+        ChartNavigation.IntervalView invalidLong=new ChartNavigation.IntervalView(28800,0,0,false,false,"unrecognized additional label",true,false,ChartNavigation.WAIT,"[3600,7200,14400,28800,43200]","");
+        ChartNavigation.IntervalView closed8H=new ChartNavigation.IntervalView(28800,0,0,false,false,"MENU_FECHADO");
+        ChartNavigation invalidRecovery=new ChartNavigation("VELAS",0,60);
+        frame(invalidRecovery,1000,false,"");frame(invalidRecovery,2000,false,"");frame(invalidRecovery,3000,false,"");invalidRecovery.acknowledge(ChartNavigation.OPEN,true,3000);
+        pframe(invalidRecovery,4000,true,invalidLong);pframe(invalidRecovery,5000,true,invalidLong);
+        ok(pframe(invalidRecovery,6000,true,invalidLong)==ChartNavigation.CLOSE&&invalidRecovery.scaleAdjustmentSuggested&&invalidRecovery.scaleHintHeader==28800&&!invalidRecovery.periodAnchor&&invalidRecovery.scrollRequests==0&&invalidRecovery.periodRequests==0);
+        invalidRecovery.acknowledge(ChartNavigation.CLOSE,true,6000);
+        pframe(invalidRecovery,7000,false,closed8H);pframe(invalidRecovery,8000,false,closed8H);
+        ok(pframe(invalidRecovery,9000,false,closed8H)==ChartNavigation.WAIT&&invalidRecovery.phase==ChartNavigation.WAIT_SCALE&&invalidRecovery.scaleWaitFrom==28800&&invalidRecovery.menuClosedConfirmed);
+        pframe(invalidRecovery,10000,false,closedShort);pframe(invalidRecovery,11000,false,closedShort);
+        ok(pframe(invalidRecovery,12000,false,closedShort)==ChartNavigation.REOPEN&&invalidRecovery.scaleRecoveryUsed&&!invalidRecovery.periodAnchor);
+        invalidRecovery.acknowledge(ChartNavigation.REOPEN,true,12000);
+        pframe(invalidRecovery,13000,true,afterManual);pframe(invalidRecovery,14000,true,afterManual);
+        ok(pframe(invalidRecovery,15000,true,afterManual)==ChartNavigation.PERIOD&&invalidRecovery.periodFrom==30);
+        // Actual report 8: closed menu after reverse scroll, 30m -> 30s.
+        ChartNavigation autoClosed=new ChartNavigation("VELAS",0,60);
+        frame(autoClosed,1000,false,"");frame(autoClosed,2000,false,"");frame(autoClosed,3000,false,"");autoClosed.acknowledge(ChartNavigation.OPEN,true,3000);
+        pframe(autoClosed,4000,true,stuckA);pframe(autoClosed,5000,true,stuckA);
+        ok(pframe(autoClosed,6000,true,stuckA)==ChartNavigation.SCROLL_PREV);autoClosed.acknowledge(ChartNavigation.SCROLL_PREV,true,6000);
+        ok(pframe(autoClosed,7000,false,closedLong)==ChartNavigation.WAIT);
+        ok(pframe(autoClosed,8000,false,closedLong)==ChartNavigation.WAIT);
+        ok(pframe(autoClosed,9000,false,closedShort)==ChartNavigation.WAIT);
+        ok(pframe(autoClosed,10000,false,closedShort)==ChartNavigation.WAIT);
+        ok(pframe(autoClosed,11000,false,closedShort)==ChartNavigation.REOPEN&&autoClosed.scrollClosureRecoveryUsed&&autoClosed.scrollClosureFrom==1800&&autoClosed.scrollClosureObserved==30&&!autoClosed.scaleRecoveryUsed&&!autoClosed.periodAnchor&&autoClosed.periodRequests==0);
+        autoClosed.acknowledge(ChartNavigation.REOPEN,true,11000);
+        pframe(autoClosed,12000,true,afterManual);pframe(autoClosed,13000,true,afterManual);
+        ok(pframe(autoClosed,14000,true,afterManual)==ChartNavigation.PERIOD&&autoClosed.periodFrom==30);
+        autoClosed.acknowledge(ChartNavigation.PERIOD,true,14000);
+        pframe(autoClosed,15000,true,chosenPage);pframe(autoClosed,16000,true,chosenPage);
+        ok(pframe(autoClosed,17000,true,chosenPage)==ChartNavigation.CLOSE);
+        autoClosed.acknowledge(ChartNavigation.CLOSE,true,17000);
+        pframe(autoClosed,18000,false,closed);pframe(autoClosed,19000,false,closed);
+        ok(pframe(autoClosed,20000,false,closed)==ChartNavigation.END&&autoClosed.periodConfirmedClosed&&autoClosed.result.equals("PERIODO_VISUAL_CONFIRMADO_MENU_FECHADO"));
+        // No smaller header: request assistance, do not blindly reopen.
+        ChartNavigation closedUnchanged=new ChartNavigation("VELAS",0,60);
+        frame(closedUnchanged,1000,false,"");frame(closedUnchanged,2000,false,"");frame(closedUnchanged,3000,false,"");closedUnchanged.acknowledge(ChartNavigation.OPEN,true,3000);
+        pframe(closedUnchanged,4000,true,stuckA);pframe(closedUnchanged,5000,true,stuckA);
+        ok(pframe(closedUnchanged,6000,true,stuckA)==ChartNavigation.SCROLL_PREV);closedUnchanged.acknowledge(ChartNavigation.SCROLL_PREV,true,6000);
+        pframe(closedUnchanged,7000,false,closedLong);pframe(closedUnchanged,8000,false,closedLong);
+        ok(pframe(closedUnchanged,9000,false,closedLong)==ChartNavigation.WAIT&&closedUnchanged.phase==ChartNavigation.WAIT_SCALE&&closedUnchanged.attempts==2);
+        // Contradictory selection in invalid lists cannot trigger assistance.
+        ChartNavigation contradictory=new ChartNavigation("VELAS",0,60);
+        frame(contradictory,1000,false,"");frame(contradictory,2000,false,"");frame(contradictory,3000,false,"");contradictory.acknowledge(ChartNavigation.OPEN,true,3000);
+        ChartNavigation.IntervalView conflictLong=new ChartNavigation.IntervalView(28800,3600,0,false,false,"conflict",true,false,ChartNavigation.WAIT,"long","");
+        pframe(contradictory,4000,true,conflictLong);pframe(contradictory,5000,true,conflictLong);
+        ok(pframe(contradictory,6000,true,conflictLong)==ChartNavigation.CLOSE&&!contradictory.scaleAdjustmentSuggested&&contradictory.periodRequests==0);
         ChartNavigation disabled=new ChartNavigation("VELAS",0,60);
         frame(disabled,1000,false,"");frame(disabled,2000,false,"");frame(disabled,3000,false,"");disabled.acknowledge(ChartNavigation.OPEN,true,3000);
         ChartNavigation.IntervalView disabledPage=new ChartNavigation.IntervalView(5,0,0,true,false,"disabled",true,true,ChartNavigation.WAIT,"[5,60]","");

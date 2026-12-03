@@ -33,7 +33,7 @@ public final class ScaleImageActivity extends Activity {
         share=new Button(this);share.setText("Compartilhar apenas resultado JSON");share.setEnabled(false);p.addView(share);share.setOnClickListener(v->share());
         Button back=new Button(this);back.setText("Voltar");back.setOnClickListener(v->finish());p.addView(back);setContentView(scroll);
     }
-    private static List<ScaleStripPixels.Template> templates(){
+    static List<ScaleStripPixels.Template> templates(){
         ArrayList<ScaleStripPixels.Template> out=new ArrayList<>();
         Bitmap mask=Bitmap.createBitmap(112,48,Bitmap.Config.ARGB_8888);
         try{
@@ -79,10 +79,12 @@ public final class ScaleImageActivity extends Activity {
                         .put("margem_segundo_rotulo_0_1000",c.margin).put("contraste_pico",c.brightness));
                     summary.append("\n").append(c.label).append(" | distância ").append(c.score).append(" | margem ").append(c.margin);
                 }
+                String highlighted=ScaleStripPixels.highlightCandidate(r);
+                if(!highlighted.isEmpty())summary.append("\nDestaque visual candidato: ").append(highlighted);
                 JSONObject j=new JSONObject().put("app","DT "+AppVersion.name()).put("schema",ScaleStripPixels.VERSION)
                     .put("origem","IMAGEM_LOCAL_ESCALA_RECORTADA").put("resultado",r.state)
                     .put("largura_recorte_px",b.getWidth()).put("altura_recorte_px",b.getHeight())
-                    .put("rotulos_da_esquerda_para_direita",labels).put("escala_selecionada_confirmada",false)
+                    .put("rotulos_da_esquerda_para_direita",labels).put("destaque_visual_candidato",highlighted).put("escala_selecionada_confirmada",false)
                     .put("imagens_exportadas",0).put("ordens_enviadas",0)
                     .put("nota","Comparacao experimental com fontes Android; distancia menor e margem maior sao melhores, nao probabilidades. Nenhuma coordenada de toque, imagem ou selecao confirmada.");
                 output=j.toString(2);message=summary.toString();

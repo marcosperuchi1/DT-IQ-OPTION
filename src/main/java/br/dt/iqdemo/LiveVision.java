@@ -19,8 +19,13 @@ final class LiveVision {
         boolean scaleOnly;int scaleStableReads;String lastScaleHighlight="";
         ScaleTapPlan scaleTap;
         boolean integratedPreparation,projectionReleasedForPreparation;
-        String preparationHandoff="NAO_SOLICITADO";
-        long preparationChartStartMs=-1;
+        boolean projectionPausedForPreparation,preparationFinalValidated;
+        int preparationPeriod=60,preparationPhase=0,phaseAttempts;
+        ScaleTapPlan initialScaleTap;
+        String preparationHandoff="NAO_SOLICITADO",preparationFinalResult="NAO_INICIADO";
+        long preparationChartStartMs=-1,preparationFinalStartMs=-1,phaseStarted;
+        int captureLimit(){return integratedPreparation?6:scaleOnly?5:MAX_PROJECTION_ATTEMPTS;}
+        long captureInterval(){return integratedPreparation?ScaleTapPlan.FAST_INTERVAL_MS:projection?PROJECTION_INTERVAL:INTERVAL;}
         boolean projection,projectionConsent,projectionStarted,projectionResize,projectionVisible,projectionVisibilitySeen,projectionVisibleNow;
         int resizeCallbacks,visibilityCallbacks,projectionTicks,waitingResizeTicks,waitingVisibilityTicks;
         int gateAllowedTicks,technicalStarts,technicalBufferSignals,displayPaused,displayResumed,displayStopped;
@@ -48,7 +53,7 @@ final class LiveVision {
     private LiveVision(){}
     static boolean room(){return sessions.size()<MAX_SESSIONS;}
     static Session active(){
-        return current!=null&&!current.projectionReleasedForPreparation&&State.active()&&State.began==current.began?current:null;
+        return current!=null&&!current.projectionReleasedForPreparation&&!current.projectionPausedForPreparation&&State.active()&&State.began==current.began?current:null;
     }
     static void begin(String asset,String mode,int seconds,int l,int t,int r,int b,boolean contextConsent){
         if(!room()||!State.active()||!ChartPixels.validCrop(l,t,r,b))throw new IllegalStateException("Sessão visual indisponível");
@@ -77,15 +82,16 @@ final class LiveVision {
         }
         if("ROTULOS_VISUAIS_CANDIDATOS".equals(r.state))s.accepted++;
         s.samples.put(new JSONObject().put("ms_desde_inicio",SystemClock.elapsedRealtime()-s.began)
+            .put("etapa_preparacao",s.integratedPreparation?s.preparationPhase+1:0)
             .put("resultado",r.state).put("rotulos_da_esquerda_para_direita",labels)
             .put("destaque_visual_candidato",candidate).put("leituras_consecutivas_mesmo_destaque",s.scaleStableReads)
             .put("destaque_estavel_candidato",s.scaleStableReads>=2).put("escala_selecionada_confirmada",false));
     }
     static void clear(){current=null;sessions.clear();}
     static boolean due(Session s){
-        return s==active()&&s.attempts<(s.scaleOnly?5:s.projection?MAX_PROJECTION_ATTEMPTS:MAX_ATTEMPTS)&&(s.lastAttempt<0||SystemClock.elapsedRealtime()-s.lastAttempt>=(s.projection?PROJECTION_INTERVAL:INTERVAL));
+        return s==active()&&(s.integratedPreparation?s.phaseAttempts<s.captureLimit():s.attempts<(s.scaleOnly?5:s.projection?MAX_PROJECTION_ATTEMPTS:MAX_ATTEMPTS))&&(s.lastAttempt<0||SystemClock.elapsedRealtime()-s.lastAttempt>=s.captureInterval());
     }
-    static void attempted(Session s){s.attempts++;s.lastAttempt=SystemClock.elapsedRealtime();s.last="CAPTURA_SOLICITADA";}
+    static void attempted(Session s){s.attempts++;s.phaseAttempts++;s.lastAttempt=SystemClock.elapsedRealtime();s.last="CAPTURA_SOLICITADA";}
     static void blocked(Session s,String reason){s.blocked++;s.last=reason;if(s.scaleTap!=null)s.scaleTap.resetReadback();s.scaleStableReads=0;s.lastScaleHighlight="";s.previous=null;s.sequence.breakContinuity();s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
     static void resourceDetails(Session s,Set<String> categories){for(String c:categories)s.resourceCategories.put(c,s.resourceCategories.getOrDefault(c,0)+1);}
     static void privacyDetails(Session s,Set<String> categories){for(String c:categories)s.privacyChecks.put(c,s.privacyChecks.getOrDefault(c,0)+1);}
@@ -167,10 +173,16 @@ final class LiveVision {
             JSONObject j=new JSONObject();
             j.put("inicio_sessao_utc",s.started);j.put("ativo_declarado",s.asset);j.put("modalidade_declarada",s.mode);j.put("intervalo_declarado_segundos",s.interval);
             j.put("declaracao_verificada",false);j.put("regiao_percentual_ltrb",new JSONArray(new int[]{s.left,s.top,s.right,s.bottom}));
-            j.put("tipo_diagnostico",s.integratedPreparation?"ETAPA_ESCALA_1H_PREPARACAO_M1":s.scaleTap!=null?"TESTE_TOQUE_ESCALA_1H":s.scaleOnly?"FAIXA_ESCALA_SOMENTE_LEITURA":"GEOMETRIA_CANDLES");
-            if(s.integratedPreparation)j.put("projecao_liberada_para_etapa_m1",s.projectionReleasedForPreparation).put("transicao_m1",s.preparationHandoff);
+            j.put("tipo_diagnostico",s.integratedPreparation?"PREPARACAO_ESCALA_PERIODO_REVALIDACAO":s.scaleTap!=null?"TESTE_TOQUE_ESCALA_1H":s.scaleOnly?"FAIXA_ESCALA_SOMENTE_LEITURA":"GEOMETRIA_CANDLES");
+            if(s.integratedPreparation)j.put("superficie_desconectada_durante_menu",s.preparationChartStartMs>=0).put("transicao_periodo",s.preparationHandoff).put("resultado_escala_final",s.preparationFinalResult);
+            if(s.integratedPreparation&&s.preparationPhase==2&&s.scaleTap!=null){
+                ScaleTapPlan f=s.scaleTap;
+                j.put("teste_toque_escala_final",new JSONObject().put("resultado",f.result).put("destaque_anterior_candidato",f.before)
+                    .put("destaque_posterior_candidato",f.after).put("solicitacoes_gesto",f.requests).put("gesto_aceito_android",f.accepted)
+                    .put("callback_concluido_android",f.completed).put("leituras_estaveis_antes",f.stableBefore).put("leituras_1h_apos_toque",f.afterReads));
+            }
             if(s.scaleTap!=null){
-                ScaleTapPlan t=s.scaleTap;
+                ScaleTapPlan t=s.initialScaleTap!=null?s.initialScaleTap:s.scaleTap;
                 j.put("teste_toque_escala",new JSONObject().put("alvo","1H").put("resultado",t.result)
                     .put("destaque_anterior_candidato",t.before).put("destaque_posterior_candidato",t.after)
                     .put("leituras_estaveis_antes",t.stableBefore).put("leituras_1h_apos_toque",t.afterReads)
@@ -192,7 +204,7 @@ final class LiveVision {
             j.put("categorias_recursos_em_quadros_bloqueados",new JSONObject(s.resourceCategories));
             j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: até dois controles de depósito estáticos reconhecidos e até dois seletores de conta fechados validados, fora da região, sem outros campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");
             j.put("metodo",s.projection?"MEDIA_PROJECTION_APP_ONLY_API37":"SCREENSHOT_OF_WINDOW_API34");
-            if(s.projection){j.put("fluxo_inicio","AUTOMATICO_APOS_AUTORIZACAO_IQ_OPTION");j.put("limite_sessao_ms",s.projectionLimitMs);j.put("limite_quadros",s.scaleOnly?5:MAX_PROJECTION_ATTEMPTS);j.put("intervalo_minimo_captura_ms",PROJECTION_INTERVAL);j.put("etapa_inicializacao",s.projectionStartupPhase);j.put("categoria_erro_inicializacao",s.projectionStartupError);j.put("consentimento_sistema",s.projectionConsent);j.put("projecao_iniciada",s.projectionStarted);j.put("callback_dimensoes_recebido",s.projectionResize);j.put("callback_visibilidade_recebido",s.projectionVisibilitySeen);j.put("janela_visivel_alguma_vez",s.projectionVisible);j.put("janela_visivel_ultimo_callback",s.projectionVisibleNow);j.put("callbacks_dimensoes",s.resizeCallbacks);j.put("callbacks_visibilidade",s.visibilityCallbacks);j.put("verificacoes_projecao",s.projectionTicks);j.put("verificacoes_sem_dimensoes",s.waitingResizeTicks);j.put("verificacoes_sem_visibilidade",s.waitingVisibilityTicks);j.put("fim_projecao",s.projectionEnd);j.put("pacote_da_fonte_confirmado_pelo_token",false);j.put("nota_projecao","O usuário escolhe o aplicativo no diálogo do sistema; DT solicita apenas fonte APP, confere janela ativa, indicação de prática, recorte e dimensões antes e depois de pedir quadro. A API não autentica a conta nem confirma o pacote da fonte ao DT. Sem áudio, sem arquivo de imagem, sem fallback para tela inteira.");}
+            if(s.projection){j.put("fluxo_inicio","AUTOMATICO_APOS_AUTORIZACAO_IQ_OPTION");j.put("limite_sessao_ms",s.integratedPreparation?State.PREPARATION_LIMIT_MS:s.projectionLimitMs);j.put("limite_quadros",s.integratedPreparation?12:s.scaleOnly?5:MAX_PROJECTION_ATTEMPTS);j.put("intervalo_minimo_captura_ms",s.captureInterval());j.put("etapa_inicializacao",s.projectionStartupPhase);j.put("categoria_erro_inicializacao",s.projectionStartupError);j.put("consentimento_sistema",s.projectionConsent);j.put("projecao_iniciada",s.projectionStarted);j.put("callback_dimensoes_recebido",s.projectionResize);j.put("callback_visibilidade_recebido",s.projectionVisibilitySeen);j.put("janela_visivel_alguma_vez",s.projectionVisible);j.put("janela_visivel_ultimo_callback",s.projectionVisibleNow);j.put("callbacks_dimensoes",s.resizeCallbacks);j.put("callbacks_visibilidade",s.visibilityCallbacks);j.put("verificacoes_projecao",s.projectionTicks);j.put("verificacoes_sem_dimensoes",s.waitingResizeTicks);j.put("verificacoes_sem_visibilidade",s.waitingVisibilityTicks);j.put("fim_projecao",s.projectionEnd);j.put("pacote_da_fonte_confirmado_pelo_token",false);j.put("nota_projecao","O usuário escolhe o aplicativo no diálogo do sistema; DT solicita apenas fonte APP, confere janela ativa, indicação de prática, recorte e dimensões antes e depois de pedir quadro. A API não autentica a conta nem confirma o pacote da fonte ao DT. Sem áudio, sem arquivo de imagem, sem fallback para tela inteira.");}
             if(s.projection){
                 JSONObject output=new JSONObject();
                 output.put("verificacoes_contexto_aprovado",s.gateAllowedTicks);

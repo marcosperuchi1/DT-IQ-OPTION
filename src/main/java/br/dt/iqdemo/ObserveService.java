@@ -262,9 +262,21 @@ public final class ObserveService extends AccessibilityService {
         return "";
     }
     static final class ProjectionGate {
-        final boolean ok,fatal;final String reason;final int width,height,window;
-        ProjectionGate(boolean ok,boolean fatal,String reason,int width,int height,int window){this.ok=ok;this.fatal=fatal;this.reason=reason;this.width=width;this.height=height;this.window=window;}
+        final boolean ok,fatal;final String reason;final int width,height,window,left,top;
+        ProjectionGate(boolean ok,boolean fatal,String reason,int width,int height,int window){this(ok,fatal,reason,width,height,window,0,0);}
+        ProjectionGate(boolean ok,boolean fatal,String reason,int width,int height,int window,int left,int top){this.ok=ok;this.fatal=fatal;this.reason=reason;this.width=width;this.height=height;this.window=window;this.left=left;this.top=top;}
         static ProjectionGate block(String reason,boolean fatal){return new ProjectionGate(false,fatal,reason,0,0,-1);}
+    }
+    static boolean scaleTapAvailable(){
+        if(instance==null)return false;
+        android.accessibilityservice.AccessibilityServiceInfo info=instance.getServiceInfo();
+        return info!=null&&(info.getCapabilities()&android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES)!=0&&
+            (info.flags&android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS)!=0;
+    }
+    static void attemptScaleTap(LiveVision.Session s,ProjectionGate gate,ScaleTapPlan.Target target){
+        if(s==null||s.scaleTap==null||target==null)return;
+        if(!scaleTapAvailable()){s.scaleTap.blocked("CAPACIDADE_GESTO_INDISPONIVEL");return;}
+        ScaleTapAction.attempt(instance,s,gate,target);
     }
     static ProjectionGate checkProjection(LiveVision.Session s){
         if(instance==null||s==null||!s.projection||s!=LiveVision.active())return ProjectionGate.block("SESSAO_OU_SERVICO_ENCERRADO",true);
@@ -317,7 +329,7 @@ public final class ObserveService extends AccessibilityService {
                     !ScaleStripProjection.anchors(w.width(),w.height(),scaleAnchor(root,w,f.rootWindow,ChartNavigation.SELECTOR,true),scaleAnchor(root,w,f.rootWindow,"currentTime",false)))
                     return ProjectionGate.block("LIMITES_FAIXA_ESCALA_NAO_VALIDADOS",false);
             }
-            return new ProjectionGate(true,false,"CONTEXTO_CANDIDATO",w.width(),w.height(),root.getWindowId());
+            return new ProjectionGate(true,false,"CONTEXTO_CANDIDATO",w.width(),w.height(),root.getWindowId(),w.left,w.top);
         }catch(RuntimeException|JSONException e){return ProjectionGate.block("ERRO_VALIDACAO_JANELA",true);}
         finally{if(root!=null)root.recycle();}
     }

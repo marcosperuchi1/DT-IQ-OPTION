@@ -18,6 +18,9 @@ final class LiveVision {
         final boolean contextConsent;
         boolean scaleOnly;int scaleStableReads;String lastScaleHighlight="";
         ScaleTapPlan scaleTap;
+        boolean integratedPreparation,projectionReleasedForPreparation;
+        String preparationHandoff="NAO_SOLICITADO";
+        long preparationChartStartMs=-1;
         boolean projection,projectionConsent,projectionStarted,projectionResize,projectionVisible,projectionVisibilitySeen,projectionVisibleNow;
         int resizeCallbacks,visibilityCallbacks,projectionTicks,waitingResizeTicks,waitingVisibilityTicks;
         int gateAllowedTicks,technicalStarts,technicalBufferSignals,displayPaused,displayResumed,displayStopped;
@@ -45,7 +48,7 @@ final class LiveVision {
     private LiveVision(){}
     static boolean room(){return sessions.size()<MAX_SESSIONS;}
     static Session active(){
-        return current!=null&&State.active()&&State.began==current.began?current:null;
+        return current!=null&&!current.projectionReleasedForPreparation&&State.active()&&State.began==current.began?current:null;
     }
     static void begin(String asset,String mode,int seconds,int l,int t,int r,int b,boolean contextConsent){
         if(!room()||!State.active()||!ChartPixels.validCrop(l,t,r,b))throw new IllegalStateException("Sessão visual indisponível");
@@ -164,7 +167,8 @@ final class LiveVision {
             JSONObject j=new JSONObject();
             j.put("inicio_sessao_utc",s.started);j.put("ativo_declarado",s.asset);j.put("modalidade_declarada",s.mode);j.put("intervalo_declarado_segundos",s.interval);
             j.put("declaracao_verificada",false);j.put("regiao_percentual_ltrb",new JSONArray(new int[]{s.left,s.top,s.right,s.bottom}));
-            j.put("tipo_diagnostico",s.scaleTap!=null?"TESTE_TOQUE_ESCALA_1H":s.scaleOnly?"FAIXA_ESCALA_SOMENTE_LEITURA":"GEOMETRIA_CANDLES");
+            j.put("tipo_diagnostico",s.integratedPreparation?"ETAPA_ESCALA_1H_PREPARACAO_M1":s.scaleTap!=null?"TESTE_TOQUE_ESCALA_1H":s.scaleOnly?"FAIXA_ESCALA_SOMENTE_LEITURA":"GEOMETRIA_CANDLES");
+            if(s.integratedPreparation)j.put("projecao_liberada_para_etapa_m1",s.projectionReleasedForPreparation).put("transicao_m1",s.preparationHandoff);
             if(s.scaleTap!=null){
                 ScaleTapPlan t=s.scaleTap;
                 j.put("teste_toque_escala",new JSONObject().put("alvo","1H").put("resultado",t.result)

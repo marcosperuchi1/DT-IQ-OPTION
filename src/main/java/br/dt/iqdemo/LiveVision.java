@@ -16,6 +16,7 @@ final class LiveVision {
         final TreeMap<String,Integer> blockReasons=new TreeMap<>(),resourceCategories=new TreeMap<>();
         int attempts,received,accepted,discarded,blocked,secureErrors,errors,contextRequests;
         final boolean contextConsent;
+        boolean scaleOnly;int scaleStableReads;String lastScaleHighlight="";
         boolean projection,projectionConsent,projectionStarted,projectionResize,projectionVisible,projectionVisibilitySeen,projectionVisibleNow;
         int resizeCallbacks,visibilityCallbacks,projectionTicks,waitingResizeTicks,waitingVisibilityTicks;
         int gateAllowedTicks,technicalStarts,technicalBufferSignals,displayPaused,displayResumed,displayStopped;
@@ -52,15 +53,39 @@ final class LiveVision {
     static void beginProjection(String asset,String mode,int seconds,int l,int t,int r,int b){
         begin(asset,mode,seconds,l,t,r,b,true);current.projection=true;
     }
+    static void beginScaleProjection(String pkg,String asset,String mode,long limit,int[] crop){
+        if(!room()||!State.active()||!ScaleStripProjection.authorized(pkg,limit,crop))throw new IllegalStateException("Sessão de escala indisponível");
+        current=new Session(State.began,asset,mode,0,crop[0],crop[1],crop[2],crop[3],true);
+        current.scaleOnly=true;current.projection=true;sessions.add(current);
+    }
+    static void recordScale(Session s,ScaleStripPixels.Result r)throws JSONException{
+        if(s!=active()||!s.scaleOnly)return;
+        s.received++;s.last=r.state;
+        String candidate=ScaleStripPixels.highlightCandidate(r);
+        if(candidate.isEmpty())s.scaleStableReads=0;
+        else if(candidate.equals(s.lastScaleHighlight))s.scaleStableReads++;
+        else s.scaleStableReads=1;
+        s.lastScaleHighlight=candidate;
+        JSONArray labels=new JSONArray();
+        for(ScaleStripPixels.Candidate c:r.candidates){
+            labels.put(new JSONObject().put("rotulo_candidato",c.label).put("distancia_forma_0_1000",c.score)
+                .put("margem_segundo_rotulo_0_1000",c.margin).put("contraste_pico",c.brightness));
+        }
+        if("ROTULOS_VISUAIS_CANDIDATOS".equals(r.state))s.accepted++;
+        s.samples.put(new JSONObject().put("ms_desde_inicio",SystemClock.elapsedRealtime()-s.began)
+            .put("resultado",r.state).put("rotulos_da_esquerda_para_direita",labels)
+            .put("destaque_visual_candidato",candidate).put("leituras_consecutivas_mesmo_destaque",s.scaleStableReads)
+            .put("destaque_estavel_candidato",s.scaleStableReads>=2).put("escala_selecionada_confirmada",false));
+    }
     static void clear(){current=null;sessions.clear();}
     static boolean due(Session s){
-        return s==active()&&s.attempts<(s.projection?MAX_PROJECTION_ATTEMPTS:MAX_ATTEMPTS)&&(s.lastAttempt<0||SystemClock.elapsedRealtime()-s.lastAttempt>=(s.projection?PROJECTION_INTERVAL:INTERVAL));
+        return s==active()&&s.attempts<(s.scaleOnly?5:s.projection?MAX_PROJECTION_ATTEMPTS:MAX_ATTEMPTS)&&(s.lastAttempt<0||SystemClock.elapsedRealtime()-s.lastAttempt>=(s.projection?PROJECTION_INTERVAL:INTERVAL));
     }
     static void attempted(Session s){s.attempts++;s.lastAttempt=SystemClock.elapsedRealtime();s.last="CAPTURA_SOLICITADA";}
-    static void blocked(Session s,String reason){s.blocked++;s.last=reason;s.previous=null;s.sequence.breakContinuity();s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
+    static void blocked(Session s,String reason){s.blocked++;s.last=reason;s.scaleStableReads=0;s.lastScaleHighlight="";s.previous=null;s.sequence.breakContinuity();s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
     static void resourceDetails(Session s,Set<String> categories){for(String c:categories)s.resourceCategories.put(c,s.resourceCategories.getOrDefault(c,0)+1);}
     static void privacyDetails(Session s,Set<String> categories){for(String c:categories)s.privacyChecks.put(c,s.privacyChecks.getOrDefault(c,0)+1);}
-    static void discarded(Session s,String reason){s.discarded++;s.last=reason;s.previous=null;s.sequence.breakContinuity();}
+    static void discarded(Session s,String reason){s.discarded++;s.last=reason;s.scaleStableReads=0;s.lastScaleHighlight="";s.previous=null;s.sequence.breakContinuity();}
     static void failure(Session s,int error){
         s.errors++;if(error==6)s.secureErrors++;
         s.last=error==6?"JANELA_PROTEGIDA":"ERRO_ANDROID_"+error;
@@ -131,13 +156,19 @@ final class LiveVision {
     }
     static JSONObject report()throws JSONException{
         JSONObject result=new JSONObject();result.put("metodo","MediaProjection app-only API >=37; diagnóstico somente leitura");
-        result.put("nota","Diagnóstico visual experimental. Região indicada pelo usuário, processamento local de cores e componentes, sem OCR. Formas podem ser controles ou indicadores. Coordenadas relativas à região (0–1000, y cresce para baixo), não preços nem horários dos candles. Nenhuma imagem salva ou exportada. Não confirma conta, ativo, modalidade, escala, candle encerrado ou OHLC. Não alimenta estratégias.");
+        result.put("nota","Diagnóstico visual experimental. Processamento local de cores e componentes de candles ou, no modo separado, comparação de formas de rótulos da escala em faixa autorizada. Formas e destaques são candidatos. Coordenadas relativas à região (0–1000, y cresce para baixo), não preços nem horários dos candles. Nenhuma imagem salva ou exportada. Não confirma conta, ativo, modalidade, escala, candle encerrado ou OHLC. Não alimenta estratégias.");
         result.put("precos_confirmados",false);result.put("ohlc_confirmados",false);result.put("imagens_exportadas",0);result.put("ordens_enviadas",0);
         JSONArray a=new JSONArray();
         for(Session s:sessions){
             JSONObject j=new JSONObject();
             j.put("inicio_sessao_utc",s.started);j.put("ativo_declarado",s.asset);j.put("modalidade_declarada",s.mode);j.put("intervalo_declarado_segundos",s.interval);
             j.put("declaracao_verificada",false);j.put("regiao_percentual_ltrb",new JSONArray(new int[]{s.left,s.top,s.right,s.bottom}));
+            j.put("tipo_diagnostico",s.scaleOnly?"FAIXA_ESCALA_SOMENTE_LEITURA":"GEOMETRIA_CANDLES");
+            if(s.scaleOnly){
+                j.put("escala_selecionada_confirmada",false);j.put("ultimo_destaque_visual_candidato",s.lastScaleHighlight);
+                j.put("leituras_consecutivas_mesmo_destaque",s.scaleStableReads);
+                j.put("nota_escala","Contraste e distancia de formas sao evidencia experimental; nao confirmam selecao, nao sao probabilidades e nao autorizam toque. A faixa pode estar parcial.");
+            }
             j.put("solicitacoes_captura",s.attempts);j.put("quadros_analisados",s.received);j.put("quadros_com_padrao_candidato",s.accepted);
             j.put("quadros_descartados",s.discarded);j.put("bloqueios_pre_captura",s.blocked);j.put("erros_android",s.errors);j.put("janelas_protegidas",s.secureErrors);j.put("ultimo_estado",s.last);
             JSONObject tracking=new JSONObject();tracking.put("completos_candidatos",s.fullAlignments);tracking.put("parciais_candidatos",s.partialAlignments);tracking.put("rejeitados",s.rejectedAlignments);tracking.put("nota","Contagem descritiva de comparacoes consecutivas validas; nao confirma candles fechados.");j.put("resumo_alinhamento",tracking);
@@ -146,7 +177,7 @@ final class LiveVision {
             j.put("categorias_recursos_em_quadros_bloqueados",new JSONObject(s.resourceCategories));
             j.put("nota_categorias","Categorias fixas sem ID, valor ou posição. Experimento contextual somente com consentimento adicional: até dois controles de depósito estáticos reconhecidos e até dois seletores de conta fechados validados, fora da região, sem outros campos privados, com contexto de gráfico. Não autentica conta, não contorna bloqueios Android.");
             j.put("metodo",s.projection?"MEDIA_PROJECTION_APP_ONLY_API37":"SCREENSHOT_OF_WINDOW_API34");
-            if(s.projection){j.put("fluxo_inicio","AUTOMATICO_APOS_AUTORIZACAO_IQ_OPTION");j.put("limite_sessao_ms",s.projectionLimitMs);j.put("limite_quadros",MAX_PROJECTION_ATTEMPTS);j.put("intervalo_minimo_captura_ms",PROJECTION_INTERVAL);j.put("etapa_inicializacao",s.projectionStartupPhase);j.put("categoria_erro_inicializacao",s.projectionStartupError);j.put("consentimento_sistema",s.projectionConsent);j.put("projecao_iniciada",s.projectionStarted);j.put("callback_dimensoes_recebido",s.projectionResize);j.put("callback_visibilidade_recebido",s.projectionVisibilitySeen);j.put("janela_visivel_alguma_vez",s.projectionVisible);j.put("janela_visivel_ultimo_callback",s.projectionVisibleNow);j.put("callbacks_dimensoes",s.resizeCallbacks);j.put("callbacks_visibilidade",s.visibilityCallbacks);j.put("verificacoes_projecao",s.projectionTicks);j.put("verificacoes_sem_dimensoes",s.waitingResizeTicks);j.put("verificacoes_sem_visibilidade",s.waitingVisibilityTicks);j.put("fim_projecao",s.projectionEnd);j.put("pacote_da_fonte_confirmado_pelo_token",false);j.put("nota_projecao","O usuário escolhe o aplicativo no diálogo do sistema; DT solicita apenas fonte APP, confere janela ativa, indicação de prática, recorte e dimensões antes e depois de pedir quadro. A API não autentica a conta nem confirma o pacote da fonte ao DT. Sem áudio, sem arquivo de imagem, sem fallback para tela inteira.");}
+            if(s.projection){j.put("fluxo_inicio","AUTOMATICO_APOS_AUTORIZACAO_IQ_OPTION");j.put("limite_sessao_ms",s.projectionLimitMs);j.put("limite_quadros",s.scaleOnly?5:MAX_PROJECTION_ATTEMPTS);j.put("intervalo_minimo_captura_ms",PROJECTION_INTERVAL);j.put("etapa_inicializacao",s.projectionStartupPhase);j.put("categoria_erro_inicializacao",s.projectionStartupError);j.put("consentimento_sistema",s.projectionConsent);j.put("projecao_iniciada",s.projectionStarted);j.put("callback_dimensoes_recebido",s.projectionResize);j.put("callback_visibilidade_recebido",s.projectionVisibilitySeen);j.put("janela_visivel_alguma_vez",s.projectionVisible);j.put("janela_visivel_ultimo_callback",s.projectionVisibleNow);j.put("callbacks_dimensoes",s.resizeCallbacks);j.put("callbacks_visibilidade",s.visibilityCallbacks);j.put("verificacoes_projecao",s.projectionTicks);j.put("verificacoes_sem_dimensoes",s.waitingResizeTicks);j.put("verificacoes_sem_visibilidade",s.waitingVisibilityTicks);j.put("fim_projecao",s.projectionEnd);j.put("pacote_da_fonte_confirmado_pelo_token",false);j.put("nota_projecao","O usuário escolhe o aplicativo no diálogo do sistema; DT solicita apenas fonte APP, confere janela ativa, indicação de prática, recorte e dimensões antes e depois de pedir quadro. A API não autentica a conta nem confirma o pacote da fonte ao DT. Sem áudio, sem arquivo de imagem, sem fallback para tela inteira.");}
             if(s.projection){
                 JSONObject output=new JSONObject();
                 output.put("verificacoes_contexto_aprovado",s.gateAllowedTicks);

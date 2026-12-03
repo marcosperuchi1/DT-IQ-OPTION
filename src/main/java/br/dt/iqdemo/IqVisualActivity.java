@@ -48,7 +48,12 @@ public final class IqVisualActivity extends Activity {
         text(p,"Teste até 45 segundos. O DT tenta abrir o menu, selecionar somente Linha ou Velas, reler a seleção e tentar fechar pelo fundo identificado do próprio painel. Não altera expiração, valor, conta ou envia ordens. Voltar ao DT cancela o teste. Nenhum gesto ou coordenada de clique.",14);
         periodCommand=button(p,"Preparar gráfico de velas — M1 / M5",v->choosePeriodCommand());
         text(p,"Seleciona Velas e o período escolhido; até quatro rolagens nativas. Se a busca por períodos menores não avançar, tenta fechar o menu e pedir um ajuste manual da escala para 1H ou 2H. Pode retomar uma vez após detectar um período menor estável. Não toca a escala diretamente. Sem ordens. Até 45 s.",14);
-        text(p,"Experimento visual separado • imagem local",18);
+        text(p,"Experimento visual separado • escala",18);
+        button(p,"Reconhecer escala ao vivo — somente leitura (45 s)",v->{
+            if(State.active()||!State.connected||!notices())return;
+            startActivity(new Intent(this,ProjectionActivity.class).putExtra("scaleOnly",true));
+        });
+        text(p,"Modo separado: autorização exclusiva de janela e recorte inferior fixo entre os controles nativos de referência. Sem cliques ou alteração de escala. Não modifique a interface durante a leitura.",14);
         button(p,"Reconhecer faixa de escalas em print recortado",v->{
             if(State.active())return;
             startActivity(new Intent(this,ScaleImageActivity.class));

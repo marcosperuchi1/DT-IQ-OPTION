@@ -39,6 +39,22 @@ final class State {
         chartNavigation=new ChartNavigation(desired,began,period);
         status="Comando visual autorizado: "+desired;
     }
+    // Same user-authorized session, after the scale projection has been
+    // stopped and all local projection resources released. No second capture.
+    static final long PREPARATION_LIMIT_MS=45000L+ChartNavigation.LIMIT_MS;
+    static synchronized boolean continueChartPreparation(LiveVision.Session s,int window,int l,int t,int w,int h,long now){
+        if(!active()||s==null||s!=LiveVision.current||s.began!=began||!s.integratedPreparation||
+            !s.projectionReleasedForPreparation||!s.projectionConsent||s.scaleTap==null||
+            !s.scaleTap.readyForChart(window,now)||chartNavigation!=null||chartProbe!=null||structuralOnly||
+            !ChartNavigation.PACKAGE.equals(target)||!"EUR/USD".equals(s.asset)||!"Blitz".equals(modality)||
+            !"Blitz".equals(s.mode)||now<began||now-began>=45000L)return false;
+        ChartNavigation next=ChartNavigation.afterValidatedScale(now,window,l,t,w,h);
+        structuralOnly=true;structuralPersistAttempted=false;chartNavigation=next;
+        sessionLimitMs=PREPARATION_LIMIT_MS;until=Math.min(began+sessionLimitMs,now+ChartNavigation.LIMIT_MS);
+        s.preparationChartStartMs=now-began;s.preparationHandoff="ETAPA_M1_INICIADA";
+        status="Escala 1H observada • preparando gráfico de velas M1 sem projeção";
+        return true;
+    }
     static synchronized void startControls(String pkg,String selectedMode){
         startBounded(pkg,selectedMode,ControlReadout.LIMIT_MS);LiveVision.clear();structuralOnly=true;controlSurvey=new ControlReadout();menuSurvey=new MenuReadout();
     }
@@ -143,12 +159,13 @@ final class State {
         JSONObject j=new JSONObject();
         try{
             boolean scaleTap=LiveVision.current!=null&&LiveVision.current.scaleTap!=null;
-            j.put("app","DT "+AppVersion.name()+(scaleTap?" - IQ Option teste isolado de escala":chartNavigation==null?" - IQ Option diagnóstico somente leitura":" - IQ Option comando visual"));
+            boolean integrated=scaleTap&&LiveVision.current.integratedPreparation;
+            j.put("app","DT "+AppVersion.name()+(integrated?" - IQ Option preparação visual 1H e M1":scaleTap?" - IQ Option teste isolado de escala":chartNavigation==null?" - IQ Option diagnóstico somente leitura":" - IQ Option comando visual"));
             j.put("versao_instalada",AppVersion.name());j.put("codigo_versao_instalada",AppVersion.code());
-            j.put("origem",DiagnosticMode.origin(structuralOnly));j.put("modo_diagnostico",scaleTap?"TESTE_ESCALA_1H":chartNavigation!=null?"NAVEGACAO_VISUAL_LIMITADA":structuralOnly?"ESTRUTURAL":"VISUAL_EXPERIMENTAL");j.put("inicio_sessao_utc",sessionStartedUtc);j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
+            j.put("origem",DiagnosticMode.origin(structuralOnly&&!integrated));j.put("modo_diagnostico",integrated?"PREPARACAO_VISUAL_1H_M1":scaleTap?"TESTE_ESCALA_1H":chartNavigation!=null?"NAVEGACAO_VISUAL_LIMITADA":structuralOnly?"ESTRUTURAL":"VISUAL_EXPERIMENTAL");j.put("inicio_sessao_utc",sessionStartedUtc);j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status);j.put("servico_conectado",connected);
             j.put("modalidade_declarada_usuario",modality);
-            j.put("duracao_ms",elapsedMs());j.put("limite_ms",chartProbe==null?sessionLimitMs:ChartClickProbe.MAX_MS);
+            j.put("duracao_ms",elapsedMs());j.put("limite_ms",integrated?PREPARATION_LIMIT_MS:chartProbe==null?sessionLimitMs:ChartClickProbe.MAX_MS);
             JSONObject sel=new JSONObject();
             sel.put("ultima_validacao",lastSelection);sel.put("ativo_selecionado_candidato",lastAsset);
             sel.put("modalidade_selecionada_candidata",lastMode);
@@ -169,7 +186,22 @@ final class State {
             a.put("ambigua",ambiguousFrames);a.put("nao_identificada",unknownFrames);
             a.put("nota","Heurística de rótulo visível, não autenticação. Nenhuma autorização de ordens.");
             j.put("evidencia_tipo_conta",a);
-            j.put("nota",scaleTap?"Teste isolado de escala autorizado. No máximo um gesto no rótulo 1H reconhecido, com contexto e limites verificados. Sem ordens, valores, expiração, mudança de conta ou armazenamento de imagens.":chartNavigation!=null?"Comando autorizado exclusivamente para tipo visual ou período visual das velas. Ações restritas aos controles do gráfico e ao fundo validado do menu, no máximo quatro solicitações para tipo e dez para tipo mais período, incluindo até quatro rolagens nativas restritas às listas de períodos, sem gestos, ordens, leitura de saldo ou modificação de parâmetros financeiros. Conta de prática indicada por rótulo, não autenticada.":structuralOnly?"Leitura estrutural voluntária independente, sem projeção, pixels, saldo, credenciais, texto bruto ou ações externas. Rótulos candidatos não são preços confirmados.":"Diagnóstico estrutural somente leitura, sem saldo, credenciais, texto bruto ou cliques externos. O teste visual voluntário processa pixels de uma região em memória; não salva ou exporta imagens. Formas normalizadas não são preços.");
+            if(integrated){
+                LiveVision.Session s=LiveVision.current;
+                boolean m1=chartNavigation!=null&&chartNavigation.done&&chartNavigation.typeConfirmed&&chartNavigation.periodConfirmedClosed&&chartNavigation.menuClosedConfirmed&&"PERIODO_VISUAL_CONFIRMADO_MENU_FECHADO".equals(chartNavigation.result);
+                j.put("preparacao_integrada",new JSONObject().put("schema","chart-preparation-1h-m1-v1")
+                    .put("limite_total_ms",PREPARATION_LIMIT_MS).put("limite_escala_ms",45000)
+                    .put("limite_m1_ms",ChartNavigation.LIMIT_MS).put("resultado_escala",s.scaleTap.result)
+                    .put("transicao",s.preparationHandoff).put("projecao_liberada_antes_m1",s.projectionReleasedForPreparation)
+                    .put("inicio_etapa_m1_ms",s.preparationChartStartMs)
+                    .put("resultado_m1",chartNavigation==null?"NAO_INICIADO":chartNavigation.result)
+                    .put("m1_confirmado_apos_fechar",m1)
+                    .put("escala_revalidada_depois_m1",false)
+                    .put("resultado",m1?"ESCALA_1H_OBSERVADA_M1_CONFIRMADO_MENU_FECHADO":chartNavigation==null?"ETAPA_M1_NAO_INICIADA":"PREPARACAO_M1_NAO_CONFIRMADA")
+                    .put("ordens_enviadas",0)
+                    .put("nota","Escala candidata observada antes do menu; periodo confirmado por leituras nativas. Sem nova captura apos M1, logo nao confirma simultaneamente a escala final. Nenhum ajuste manual solicitado nesta modalidade."));
+            }
+            j.put("nota",integrated?"Preparação visual autorizada em duas etapas, máximo um gesto 1H e até dez ações nativas no gráfico M1, incluindo rolagens. A projeção é encerrada antes do menu. Sem ordens, valor, expiração, conta ou imagem armazenada.":scaleTap?"Teste isolado de escala autorizado. No máximo um gesto no rótulo 1H reconhecido, com contexto e limites verificados. Sem ordens, valores, expiração, mudança de conta ou armazenamento de imagens.":chartNavigation!=null?"Comando autorizado exclusivamente para tipo visual ou período visual das velas. Ações restritas aos controles do gráfico e ao fundo validado do menu, no máximo quatro solicitações para tipo e dez para tipo mais período, incluindo até quatro rolagens nativas restritas às listas de períodos, sem gestos, ordens, leitura de saldo ou modificação de parâmetros financeiros. Conta de prática indicada por rótulo, não autenticada.":structuralOnly?"Leitura estrutural voluntária independente, sem projeção, pixels, saldo, credenciais, texto bruto ou ações externas. Rótulos candidatos não são preços confirmados.":"Diagnóstico estrutural somente leitura, sem saldo, credenciais, texto bruto ou cliques externos. O teste visual voluntário processa pixels de uma região em memória; não salva ou exporta imagens. Formas normalizadas não são preços.");
             if(chartNavigation!=null){
                 ChartNavigation n=chartNavigation;
                 j.put("comando_visual",new JSONObject().put("schema",ChartNavigation.VERSION).put("tipo_solicitado",n.desired).put("tipo_inicial_candidato",n.initial).put("tipo_observado_candidato",n.observed).put("tipo_confirmado_no_menu",n.typeConfirmed).put("menu_fechado_confirmado",n.menuClosedConfirmed).put("resultado",n.result).put("quadros_compativeis",n.validFrames).put("quadros_carregamento_sem_acao",n.loadingFrames).put("solicitacoes_acao",n.attempts).put("acoes_aceitas_android",n.accepted) .put("eventos",new JSONArray(n.events)).put("leituras_pos_fechamento",new JSONArray(n.afterClose)).put("motivos",new JSONObject(n.reasons)).put("limite_acoes",n.maxActions()).put("periodo_solicitado_segundos",n.periodSeconds).put("periodo_anterior_confirmado_segundos",n.periodFrom).put("periodo_observado_menu_segundos",n.periodObserved).put("periodo_observado_apos_fechar_segundos",n.periodClosedObserved).put("periodo_confirmado_no_menu",n.periodConfirmed).put("periodo_confirmado_apos_fechar",n.periodConfirmedClosed).put("resultado_periodo",n.periodResult).put("solicitacoes_periodo",n.periodRequests).put("ancora_periodo_no_seletor_e_listas",n.periodAnchor).put("selecao_explicita_periodo",n.periodExplicitSelection).put("solicitacoes_rolagem",n.scrollRequests).put("rolagens_aceitas_android",n.scrollAccepted).put("limite_rolagens",ChartNavigation.MAX_SCROLLS).put("leituras_periodo",new JSONArray(n.periodReadings)).put("escala_menor_sugerida",n.scaleAdjustmentSuggested).put("periodo_candidato_para_ajuste_segundos",n.scaleHintHeader).put("recuperacao_apos_fechamento_durante_rolagem",n.scrollClosureRecoveryUsed).put("periodo_antes_fechamento_durante_rolagem_segundos",n.scrollClosureFrom).put("periodo_observado_fechado_durante_rolagem_segundos",n.scrollClosureObserved).put("classificacao_execucao",n.scaleRecoveryUsed?"RECUPERACAO_ASSISTIDA":n.scrollClosureRecoveryUsed?"RECUPERACAO_APOS_MUDANCA_OBSERVADA":"SEM_RECUPERACAO_ASSISTIDA_REGISTRADA").put("recuperacao_assistida_retomada",n.scaleRecoveryUsed).put("periodo_antes_ajuste_manual_segundos",n.scaleWaitFrom).put("periodo_apos_ajuste_manual_segundos",n.scaleWaitObserved).put("ordens_enviadas",0).put("nota","Somente seleção de tipo de gráfico ou período visual das velas solicitado; o período exige ancoragem inicial do seletor nas duas listas e ausência de seleção contraditória; rolagem somente nas listas de período com ação nativa disponível. Confirmação por releitura do seletor e opção correspondente nas duas listas, com marcador explícito registrado separadamente. Rótulo desabilitado não impede leitura, mas pai desabilitado nunca é acionado. Não confunde escala ou expiração. Se a busca por períodos menores não avançar, inclusive se houver cabeçalho longo nas duas listas mas outro rótulo impedir validação, pode solicitar ajuste manual da escala depois de confirmar fechamento. Se o menu aparecer fechado após rolagem reversa aceita e o cabeçalho estiver menor e estável, pode reabrir e revalidar uma vez; não atribui a mudança a uma causa específica. As duas formas de recuperação compartilham um limite de uma retomada. Nenhuma lista inválida autoriza seleção ou rolagem. Nenhuma ação direta na escala; não confirma escala selecionada. Não altera vencimento, valor ou conta. Aceitação Android não confirma alteração; confirmação exige releitura do tipo selecionado. Após a releitura do tipo, tenta fechar pelo fundo do painel isolado de gráfico, se a estrutura for validada. Exige três leituras de menu fechado; registra estados após o comando. Se não confirmar, não repete nem tenta outro controle. Não há clique de compra/venda nem repetição de comando recusado."));
@@ -207,7 +239,7 @@ final class State {
                 q.put("nota","Somente contagens e categorias fixas. Elementos omitidos permanecem omitidos. Contagens não provam identidade de controles, execução, autenticação ou conta prática. Nenhuma ação externa.");
                 j.put("diagnostico_navegacao",q);
             }
-            if(structuralOnly){
+            if(structuralOnly&&!integrated){
                 JSONObject visual=new JSONObject();visual.put("metodo","NAO_SOLICITADO");visual.put("nota","Sessão exclusivamente estrutural. Não houve solicitação de projeção ou leitura de pixels.");visual.put("precos_confirmados",false);visual.put("ohlc_confirmados",false);visual.put("imagens_exportadas",0);visual.put("ordens_enviadas",0);visual.put("sessoes",new JSONArray());j.put("diagnostico_visual",visual);
             }else j.put("diagnostico_visual",LiveVision.report());
             j.put("inventario_excedentes",discardedInventory);j.put("amostras_ou_campos_excedentes",discardedSamples);

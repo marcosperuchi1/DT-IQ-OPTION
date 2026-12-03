@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versao 0.17.1 - Payout e revisao auditavel DEMO
+
+Mantem a bancada exclusivamente manual. Novo limite experimental de US$ 100 virtuais e payout obrigatorio (0 a 100%, exclusivo zero), declarado antes da entrada. Lucro deve corresponder ao valor vezes payout, com piso/teto em centavos; derrota integral ou empate reembolsado, e saldo reconciliado. Modelo experimental fixo, nao cobre liquidação antecipada, custos ou retornos variaveis. Checkpoint v2 aceita v1, preserva backup original no primeiro save; registros legados sem payout ficam fora do resumo validado ate revisao. Corrigir valor e payout de registro liquidado por declaracao manual, anexando ate oito revisoes sem alterar campos originais, saldo ou resultado. Correcao posterior nao e evidencia prospectiva nem autenticacao da corretora. Nenhuma mudanca nos laboratorios ou controle externo.
+
 ## Versao 0.17.0 - Bancada DEMO assistida
 
 Registro de testes individuais exclusivamente manuais: ativo, modalidade, hipotese declarada, direcao, grafico, expiracao e valor virtual definidos antes de abrir a IQ Option; declaracao de execucao antes de conhecer o resultado; resultado liquido e saldo declarados reconciliados por aritmetica. Limite experimental de US$ 25 virtuais por registro, uma entrada por vez, persistencia separada e exportacao JSON. Abertura do aplicativo por intent, sem acao de acessibilidade, sem alterar controles ou enviar ordens. A conta e os precos nao sao autenticados; nao usar dinheiro real. Nao calcula sinal para o mercado da IQ Option nem incorpora declaracoes a memoria prospectiva Binance. Pesquisa M1 e multitemporal anteriores intactas.

@@ -5,7 +5,7 @@ import java.util.*;
 /** One explicitly consented, non-financial chart display command.
  * No trading, amount, expiry, account, gestures, arbitrary target or retry path. */
 final class ChartNavigation {
-    static final String VERSION="chart-display-only-v14";
+    static final String VERSION="chart-display-only-v15";
     static final String PACKAGE="com.iqoption";
     static final long LIMIT_MS=45000,LOAD_MS=20000,PHASE_MS=7000,SCALE_WAIT_MS=16000;
     static final int STABLE=3,MAX_ACTIONS=4,MAX_PERIOD_ACTIONS=10,MAX_SCROLLS=4;
@@ -13,7 +13,11 @@ final class ChartNavigation {
     static final int READY=0,MENU=1,AFTER_SELECT=2,VERIFY=3,CLOSING=4,AFTER_PERIOD=5,AFTER_SCROLL=6,WAIT_SCALE=7;
     static final String SELECTOR="buttonChartType",CANDLES="candleChart",LINE="linerChart",DISMISS="everything";
     static final Set<String> TYPES=Collections.unmodifiableSet(new TreeSet<>(Arrays.asList("AREA","BARRAS","LINHA","VELAS")));
-    final String desired;
+    final String desired,asset;
+    static boolean preparationAssetAllowed(String asset){return "EUR/USD".equals(asset)||"ETH".equals(asset);}
+    boolean matchesMarket(String visibleAsset,String visibleMode){
+        return asset.equals(visibleAsset)&&"blitz".equals(visibleMode);
+    }
     final int periodSeconds;
     boolean assistedScaleAllowed=true;
     private int[] handoffBounds;
@@ -22,8 +26,11 @@ final class ChartNavigation {
         return afterValidatedScale(now,win,l,t,w,h,60);
     }
     static ChartNavigation afterValidatedScale(long now,int win,int l,int t,int w,int h,int period){
-        if(win<0||l<0||t<0||w<=h||h<=0||!periodAllowed(period))throw new IllegalArgumentException("Janela ou período incompatível");
-        ChartNavigation nav=new ChartNavigation("VELAS",now,period);
+        return afterValidatedScale(now,win,l,t,w,h,period,"EUR/USD");
+    }
+    static ChartNavigation afterValidatedScale(long now,int win,int l,int t,int w,int h,int period,String asset){
+        if(win<0||l<0||t<0||w<=h||h<=0||!periodAllowed(period)||!preparationAssetAllowed(asset))throw new IllegalArgumentException("Janela, período ou ativo incompatível");
+        ChartNavigation nav=new ChartNavigation("VELAS",now,period,asset);
         nav.window=win;nav.assistedScaleAllowed=false;nav.handoffBounds=new int[]{l,t,w,h};
         return nav;
     }
@@ -49,10 +56,12 @@ final class ChartNavigation {
     final ArrayList<String> events=new ArrayList<>(),afterClose=new ArrayList<>();
     final TreeMap<String,Integer> reasons=new TreeMap<>();
     ChartNavigation(String target,long now){this(target,now,0);}
-    ChartNavigation(String target,long now,int period){
+    ChartNavigation(String target,long now,int period){this(target,now,period,"EUR/USD");}
+    private ChartNavigation(String target,long now,int period,String asset){
+        if(!preparationAssetAllowed(asset))throw new IllegalArgumentException("Ativo visual incompatível");
         if(!"LINHA".equals(target)&&!"VELAS".equals(target))throw new IllegalArgumentException("Tipo visual inválido");
         if(period!=0&&(!"VELAS".equals(target)||!periodAllowed(period)))throw new IllegalArgumentException("Período visual inválido");
-        desired=target;periodSeconds=period;start=phaseStart=now;
+        desired=target;this.asset=asset;periodSeconds=period;start=phaseStart=now;
         if(period>0)periodResult="AGUARDANDO_PERIODO";
     }
     boolean confirmedPeriod(){return done&&typeConfirmed&&periodConfirmedClosed&&menuClosedConfirmed&&"PERIODO_VISUAL_CONFIRMADO_MENU_FECHADO".equals(result);}

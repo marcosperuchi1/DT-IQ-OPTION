@@ -7,7 +7,28 @@ public final class ChartNavigationTest{
     static int pframe(ChartNavigation n,long t,boolean menu,ChartNavigation.IntervalView v){
         return n.step(t,7,true,true,true,menu,false,!menu,menu?"VELAS":"",true,menu,v);
     }
+    static java.util.TreeMap<Integer,Integer> centers(int... pairs){
+        java.util.TreeMap<Integer,Integer> out=new java.util.TreeMap<>();
+        for(int i=0;i<pairs.length;i+=2)out.put(pairs[i],pairs[i+1]);
+        return out;
+    }
     public static void main(String[] a){
+        // Actual 0.20.2 report: primary includes 4H at the clipped right
+        // edge; mirror stops at 2H. Positions are relative to each list.
+        java.util.TreeMap<Integer,Integer> longMain=centers(300,0,600,60,900,180,1800,304,3600,424,7200,544,14400,604);
+        java.util.TreeMap<Integer,Integer> longMirror=centers(300,0,600,60,900,184,1800,304,3600,424,7200,544);
+        ok(ChartNavigation.scrollDirection(longMain,longMirror,60)==ChartNavigation.SCROLL_PREV);
+        ok(ChartNavigation.scrollDirection(longMirror,longMain,60)==ChartNavigation.SCROLL_PREV);
+        ok(ChartNavigation.scrollDirection(longMain,longMirror,14400)==ChartNavigation.WAIT);
+        ok(ChartNavigation.scrollDirection(longMain,longMirror,1200)==ChartNavigation.WAIT);
+        ok(ChartNavigation.scrollDirection(longMain,longMirror,28800)==ChartNavigation.SCROLL_NEXT);
+        ok(ChartNavigation.scrollDirection(centers(1,4,5,60,10,100),centers(1,4,5,60,10,100),60)==ChartNavigation.SCROLL_NEXT);
+        ok(ChartNavigation.scrollDirection(longMain,centers(300,0,900,180,1800,304,3600,424,7200,544),60)==ChartNavigation.WAIT);
+        ok(ChartNavigation.scrollDirection(longMain,centers(300,0,600,60,900,210,1800,304,3600,424,7200,544),60)==ChartNavigation.WAIT);
+        ok(ChartNavigation.scrollDirection(centers(300,0,600,60,900,20),centers(300,0,600,60,900,20),60)==ChartNavigation.WAIT);
+        ok(ChartNavigation.scrollDirection(longMain,centers(1800,304,3600,424,7200,544),60)==ChartNavigation.WAIT);
+        ok(ChartNavigation.scrollDirection(centers(5,30,10,60),centers(10,60,15,90),60)==ChartNavigation.WAIT);
+        ok(ChartNavigation.scrollDirection(centers(1,0,5,20,10,40,15,60),centers(5,20,10,40,15,60),60)==ChartNavigation.SCROLL_NEXT);
         ChartNavigation n=new ChartNavigation("LINHA",0);
         ok(frame(n,1000,false,"")==0);ok(frame(n,1800,false,"")==0);ok(frame(n,2600,false,"")==ChartNavigation.OPEN);
         n.acknowledge(ChartNavigation.OPEN,true,2600);
@@ -158,6 +179,22 @@ public final class ChartNavigationTest{
         partial.acknowledge(ChartNavigation.SCROLL_NEXT,true,9000);
         pframe(partial,10000,true,minutePage);pframe(partial,11000,true,minutePage);
         ok(pframe(partial,12000,true,minutePage)==ChartNavigation.PERIOD&&partial.periodRequests==1);
+        // Reverse search with the observed 30-minute initial period.
+        ChartNavigation.IntervalView longPage=new ChartNavigation.IntervalView(1800,0,0,true,false,"edge clipped",true,false,ChartNavigation.SCROLL_PREV,"long page","timerIntervalList");
+        ChartNavigation.IntervalView shortPage=new ChartNavigation.IntervalView(1800,0,0,true,true,"1m available",false,true,ChartNavigation.WAIT,"short page","");
+        ChartNavigation backward=new ChartNavigation("VELAS",0,60);
+        frame(backward,1000,false,"");frame(backward,2000,false,"");frame(backward,3000,false,"");backward.acknowledge(ChartNavigation.OPEN,true,3000);
+        pframe(backward,4000,true,longPage);pframe(backward,5000,true,longPage);
+        ok(pframe(backward,6000,true,longPage)==ChartNavigation.SCROLL_PREV&&backward.periodFrom==1800);
+        backward.acknowledge(ChartNavigation.SCROLL_PREV,true,6000);
+        pframe(backward,7000,true,shortPage);pframe(backward,8000,true,shortPage);
+        ok(pframe(backward,9000,true,shortPage)==ChartNavigation.PERIOD&&backward.periodRequests==1);
+        backward.acknowledge(ChartNavigation.PERIOD,true,9000);
+        pframe(backward,10000,true,chosenPage);pframe(backward,11000,true,chosenPage);
+        ok(pframe(backward,12000,true,chosenPage)==ChartNavigation.CLOSE&&backward.periodConfirmed);
+        backward.acknowledge(ChartNavigation.CLOSE,true,12000);
+        pframe(backward,13000,false,closed);pframe(backward,14000,false,closed);
+        ok(pframe(backward,15000,false,closed)==ChartNavigation.END&&backward.periodConfirmedClosed);
         ChartNavigation disabled=new ChartNavigation("VELAS",0,60);
         frame(disabled,1000,false,"");frame(disabled,2000,false,"");frame(disabled,3000,false,"");disabled.acknowledge(ChartNavigation.OPEN,true,3000);
         ChartNavigation.IntervalView disabledPage=new ChartNavigation.IntervalView(5,0,0,true,false,"disabled",true,true,ChartNavigation.WAIT,"[5,60]","");

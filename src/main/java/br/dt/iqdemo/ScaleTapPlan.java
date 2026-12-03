@@ -88,7 +88,13 @@ final class ScaleTapPlan {
             }else{afterReads=0;priorMs=now;result="AGUARDANDO_CONFIRMACAO_1H";}
             return null;
         }
-        if(elapsed>(integrated?12000L:LAST_TAP_MS)){finish("TEMPO_INSUFICIENTE_PARA_RELER");return null;}
+        if(elapsed>(integrated?12000L:LAST_TAP_MS)){
+            // Distinguish persistent recognition failure from a valid target
+            // arriving too late. Keep the exact same time and action limits.
+            finish("FAIXA_OU_ALVO_NAO_VALIDADO".equals(result)&&stableBefore==0?
+                "FAIXA_OU_ALVO_NAO_VALIDADO_NO_PRAZO":"TEMPO_INSUFICIENTE_PARA_RELER");
+            return null;
+        }
         if(window<0||!profile(r,w,h)){resetReadback();result="FAIXA_OU_ALVO_NAO_VALIDADO";return null;}
         String k=key(r);int[] g=geometry(r,w,h);
         boolean matches=k.equals(priorKey)&&window==priorWindow&&near(g,priorGeometry);

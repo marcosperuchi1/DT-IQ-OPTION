@@ -220,12 +220,6 @@ final class ChartDisplayAction {
         for(Integer v:scan.centers.keySet())result.put(v,Math.floorDiv(scan.centers.get(v),4));
         return result;
     }
-    private static boolean horizontalAscending(IntervalScan scan){
-        if(!scan.valid||scan.centers.size()<2)return false;
-        int last=Integer.MIN_VALUE;
-        for(int x:scan.centers.values()){if(x<=last)return false;last=x;}
-        return true;
-    }
     private static int nativeScroll(AccessibilityNodeInfo list,AccessibilityNodeInfo panel,int win,int direction){
         if(!sameWindow(list,win)||!list.isVisibleToUser()||!list.isEnabled()||!list.isScrollable()||list.isClickable()||
             list.isEditable()||list.isPassword()||list.isCheckable()||list.isLongClickable())return 0;
@@ -260,20 +254,20 @@ final class ChartDisplayAction {
             boolean targetListed=main.options.containsKey(target)||white.options.containsKey(target);
             boolean row=valid&&main.row!=null&&Boolean.TRUE.equals(main.options.get(target))&&white.options.containsKey(target);
             String viewport=main.options.keySet()+"|"+white.options.keySet()+"|x4="+positionSignature(main)+"|"+positionSignature(white);
-            int direction=ChartNavigation.WAIT;
+            int candidate=valid&&!targetListed?ChartNavigation.scrollDirection(main.centers,white.centers,target):ChartNavigation.WAIT;
+            int direction=candidate, mainAction=0, whiteAction=0;
             String list="";
-            if(valid&&!targetListed&&main.options.keySet().equals(white.options.keySet())&&horizontalAscending(main)&&horizontalAscending(white)){
-                if(target>main.options.lastKey())direction=ChartNavigation.SCROLL_NEXT;
-                else if(target<main.options.firstKey())direction=ChartNavigation.SCROLL_PREV;
-                if(ChartNavigation.isScroll(direction)){
-                    if(listScroll(panel,"timerIntervalList",win,direction)!=0)list="timerIntervalList";
-                    else if(listScroll(panel,"timerIntervalListWhite",win,direction)!=0)list="timerIntervalListWhite";
-                    else direction=ChartNavigation.WAIT;
-                }
+            if(ChartNavigation.isScroll(candidate)){
+                mainAction=listScroll(panel,"timerIntervalList",win,candidate);
+                whiteAction=listScroll(panel,"timerIntervalListWhite",win,candidate);
+                if(mainAction!=0)list="timerIntervalList";
+                else if(whiteAction!=0)list="timerIntervalListWhite";
+                else direction=ChartNavigation.WAIT;
             }
             String detail="principal_pais="+main.options+";principal_rotulos="+main.labelsEnabled+";espelho_pais="+white.options+";espelho_rotulos="+white.labelsEnabled+
                 ";principal_x4="+positionSignature(main)+";espelho_x4="+positionSignature(white)+
-                ";principal_duracoes="+main.durationLabels+";espelho_duracoes="+white.durationLabels;
+                ";principal_duracoes="+main.durationLabels+";espelho_duracoes="+white.durationLabels+
+                ";direcao_candidata="+candidate+";acao_nativa_principal="+mainAction+";acao_nativa_espelho="+whiteAction;
             ChartNavigation.IntervalView view=new ChartNavigation.IntervalView(header,main.selected,white.selected,valid,row,detail,headerListed,targetListed,direction,viewport,list);
             AccessibilityNodeInfo chosen=row?main.row:null;if(row)main.row=null;
             return new IntervalCheck(view,chosen);

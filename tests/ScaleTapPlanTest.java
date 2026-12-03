@@ -67,6 +67,26 @@ final class ScaleTapPlanTest {
         p=new ScaleTapPlan();t=ready(p);ok(p.reserve(t,15010));p.dispatchResult(true);p.callback(true);
         ok(p.observe(frame("2H",0,false),1232,81,7,25100,25100)==null&&p.afterReads==0);
         p.ended();ok(p.result.equals("ALTERACAO_NAO_CONFIRMADA")&&p.requests==1&&!p.readyForChart(7,25101));
-        System.out.println(n+" isolated scale tap checks passed");
+        // Integrated preparation: shorter cadence and correction from 30m.
+        p=new ScaleTapPlan(true);
+        ok(p.observe(frame("30m",0,false),1232,81,7,1000,1000)==null);
+        ok(p.observe(frame("30m",0,false),1232,81,7,2000,2000)==null&&p.stableBefore==1);
+        t=p.observe(frame("30m",0,false),1232,81,7,4000,4000);
+        ok(t!=null&&p.stableBefore==2&&p.reserve(t,4050));
+        ok(!p.reserve(t,4051));
+        p.dispatchResult(true);p.callback(true);
+        ok(p.observe(frame("1H",0,false),1232,81,7,7100,7100)==null&&!p.terminal&&p.afterReads==1);
+        ok(p.observe(frame("1H",0,false),1232,81,7,10100,10100)==null&&p.terminal&&p.readyForChart(7,10101));
+        ok(!p.readyForChart(8,10101)&&p.requests==1);
+        p=new ScaleTapPlan(true);
+        ok(p.observe(frame("1H",0,false),1232,81,7,1000,1000)==null);
+        ok(p.observe(frame("1H",0,false),1232,81,7,4000,4000)==null&&p.terminal&&p.requests==0&&p.readyForChart(7,4001));
+        p=new ScaleTapPlan(true);
+        ok(p.observe(frame("30m",0,false),1232,81,7,1000,1000)==null);
+        t=p.observe(frame("30m",0,false),1232,81,7,4000,4000);
+        ok(t!=null&&p.reserve(t,4050));p.dispatchResult(true);p.callback(true);
+        ok(p.observe(frame("30m",0,false),1232,81,7,7100,7100)==null&&p.afterReads==0);
+        p.ended();ok(!p.readyForChart(7,7101)&&p.requests==1);
+        System.out.println(n+" isolated and integrated scale tap checks passed");
     }
 }

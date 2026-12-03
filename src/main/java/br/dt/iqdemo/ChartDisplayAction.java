@@ -129,35 +129,63 @@ final class ChartDisplayAction {
             }finally{n.recycle();}
         }finally{selector.recycle();}
     }
-    // Candidate scale labels only. No screenshots, arbitrary strings, or
-    // actions. A custom chart may expose no accessibility labels at all.
+    // Read-only scale discovery. Inspect small nodes AND containers,
+    // with strict duration tokens only; no arbitrary text is exported.
     private static final class ScaleStrip{
-        int visited;
+        int visited,leaves,bandNodes,bandUnlabeled,roleSkipped,privateSkipped,
+            geometryRejected,strictLabels,containerLabels;
         boolean truncated;
-        final ArrayList<String> labels=new ArrayList<>();
+        final ArrayList<String> labels=new ArrayList<>(),structure=new ArrayList<>();
+    }
+    private static String scaleBox(Rect b,Rect screen){
+        return ((long)(b.left-screen.left)*100/screen.width())+","+
+            ((long)(b.top-screen.top)*100/screen.height())+","+
+            ((long)(b.right-screen.left)*100/screen.width())+","+
+            ((long)(b.bottom-screen.top)*100/screen.height());
     }
     private static void scanScale(AccessibilityNodeInfo n,int win,Rect screen,Rect anchor,int depth,ScaleStrip out){
         if(out.truncated||!sameWindow(n,win)||!n.isVisibleToUser()||n.isEditable()||n.isPassword())return;
         if(depth>35||++out.visited>600){out.truncated=true;return;}
         String rawId=n.getViewIdResourceName(),id=Labels.safeId(rawId,ChartNavigation.PACKAGE);
         String role=Vision.role(id,ChartNavigation.PACKAGE);
-        if(!Vision.OTHER.equals(role)&&!"GRAFICO".equals(role))return;
-        if(!id.isEmpty()&&!ChartPixels.sensitiveResourceCategories(id.substring(PREFIX.length()),n.isClickable()).isEmpty())return;
-        if(n.getChildCount()==0){
-            Rect b=bounds(n);
-            if(rawId!=null&&id.isEmpty()||!ChartNavigation.scaleStripBounds(screen.width(),screen.height(),
-                anchor.left-screen.left,anchor.top-screen.top,anchor.right-screen.left,anchor.bottom-screen.top,
-                b.left-screen.left,b.top-screen.top,b.right-screen.left,b.bottom-screen.top))return;
-            String token=ChartNavigation.scaleToken(n.getText(),n.getContentDescription());
-            if(token.isEmpty())return;
-            if(out.labels.size()>=24){out.truncated=true;return;}
-            out.labels.add("rotulo="+token+",id="+(id.isEmpty()?"SEM_ID":id.substring(PREFIX.length()))+
-                ",x1000="+(int)(((long)b.centerX()-screen.left)*1000/screen.width())+
-                ",habilitado="+n.isEnabled()+",clicavel="+n.isClickable()+
-                ",selecionado="+n.isSelected()+",marcado="+(n.isCheckable()&&n.isChecked()));
-            return;
+        if(!Vision.OTHER.equals(role)&&!"GRAFICO".equals(role)){out.roleSkipped++;return;}
+        if(!id.isEmpty()&&!ChartPixels.sensitiveResourceCategories(id.substring(PREFIX.length()),n.isClickable()).isEmpty()){
+            out.privateSkipped++;return;
         }
-        for(int i=0;i<n.getChildCount()&&!out.truncated;i++){
+        int children=n.getChildCount();
+        if(children==0)out.leaves++;
+        Rect b=bounds(n);
+        // Unnamed native nodes are eligible for read-only classification;
+        // reject a resource identifier that cannot be sanitized.
+        if((rawId==null||rawId.isEmpty()||!id.isEmpty())&&!b.isEmpty()&&screen.contains(b)){
+            boolean strict=ChartNavigation.scaleStripBounds(screen.width(),screen.height(),
+                anchor.left-screen.left,anchor.top-screen.top,anchor.right-screen.left,anchor.bottom-screen.top,
+                b.left-screen.left,b.top-screen.top,b.right-screen.left,b.bottom-screen.top);
+            boolean band=strict||ChartNavigation.scaleBandCandidate(screen.width(),screen.height(),
+                anchor.left-screen.left,anchor.top-screen.top,anchor.right-screen.left,anchor.bottom-screen.top,
+                b.left-screen.left,b.top-screen.top,b.right-screen.left,b.bottom-screen.top);
+            if(band){
+                out.bandNodes++;
+                String shape="id="+(id.isEmpty()?"SEM_ID":id.substring(PREFIX.length()))+
+                    ",classe="+Vision.classKind(String.valueOf(n.getClassName()))+
+                    ",retangulo_pct="+scaleBox(b,screen)+",filhos="+children+
+                    ",habilitado="+n.isEnabled()+",clicavel="+n.isClickable()+
+                    ",rolavel="+n.isScrollable()+",selecionado="+n.isSelected()+
+                    ",marcado="+(n.isCheckable()&&n.isChecked());
+                String token=ChartNavigation.scaleToken(n.getText(),n.getContentDescription());
+                if(token.isEmpty()){
+                    out.bandUnlabeled++;
+                    if(out.structure.size()<24)out.structure.add(shape);
+                }else{
+                    if(strict)out.strictLabels++;
+                    if(children>0)out.containerLabels++;
+                    if(out.labels.size()<24)out.labels.add("rotulo="+token+",faixa="+(strict?"ESTRITA":"AMPLIADA")+","+shape);
+                }
+            }else if(!ChartNavigation.scaleToken(n.getText(),n.getContentDescription()).isEmpty()){
+                out.geometryRejected++;
+            }
+        }
+        for(int i=0;i<children&&!out.truncated;i++){
             AccessibilityNodeInfo child=n.getChild(i);
             if(child==null){out.truncated=true;break;}
             try{scanScale(child,win,screen,anchor,depth+1,out);}finally{child.recycle();}
@@ -172,7 +200,13 @@ final class ChartDisplayAction {
             ScaleStrip out=new ScaleStrip();
             scanScale(root,win,screen,anchor,0,out);
             if(out.truncated)return "LEITURA_INCOMPLETA";
-            return out.labels.isEmpty()?"SEM_ROTULOS_NATIVOS_NA_FAIXA":"ROTULOS_CANDIDATOS="+out.labels;
+            String result=out.labels.isEmpty()?"SEM_ROTULOS_NATIVOS_NA_FAIXA":"ROTULOS_CANDIDATOS="+out.labels;
+            return result+";seletor_pct="+scaleBox(anchor,screen)+";nos_visitados="+out.visited+
+                ";folhas="+out.leaves+";nos_na_faixa="+out.bandNodes+
+                ";nos_sem_rotulo="+out.bandUnlabeled+";rotulos_estritos="+out.strictLabels+
+                ";rotulos_em_containers="+out.containerLabels+";duracoes_fora_da_faixa="+out.geometryRejected+
+                ";ramos_por_papel_omitidos="+out.roleSkipped+";ramos_privados_omitidos="+out.privateSkipped+
+                ";estrutura_candidata="+out.structure;
         }finally{selector.recycle();}
     }
     private static final class IntervalScan{

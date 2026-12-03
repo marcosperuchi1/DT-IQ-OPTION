@@ -5,7 +5,7 @@ import java.util.*;
 /** One explicitly consented, non-financial chart display command.
  * No trading, amount, expiry, account, gestures, arbitrary target or retry path. */
 final class ChartNavigation {
-    static final String VERSION="chart-display-only-v9";
+    static final String VERSION="chart-display-only-v10";
     static final String PACKAGE="com.iqoption";
     static final long LIMIT_MS=45000,LOAD_MS=20000,PHASE_MS=7000;
     static final int STABLE=3,MAX_ACTIONS=4,MAX_PERIOD_ACTIONS=10,MAX_SCROLLS=4;
@@ -72,6 +72,14 @@ final class ChartNavigation {
         if(w<=h||w<320||h<180||al<0||at<0||ar<=al||ab<=at||ar>w||ab>h||at*100L<65L*h)return false;
         if(l<ar||t<0||r>w||b>h||r<=l||b<=t||r-l>2L*(ar-al)||b-t>2L*(ab-at))return false;
         return Math.abs((long)t+b-at-ab)<=Math.max(8L,ab-at);
+    }
+    // Broader lower-band geometry for read-only discovery. Never an
+    // action target, never used to decide whether to click or scroll.
+    static boolean scaleBandCandidate(int w,int h,int al,int at,int ar,int ab,int l,int t,int r,int b){
+        if(w<=h||w<320||h<180||al<0||at<0||ar<=al||ab<=at||ar>w||ab>h||at*100L<65L*h)return false;
+        if(l<ar-Math.max(2,(ar-al)/4)||t<0||r>w||b>h||r<=l||b<=t||
+            (long)(r-l)*3>w||(long)(b-t)*5>h)return false;
+        return ((long)t+b)*100>=130L*h&&Math.abs((long)t+b-at-ab)<=Math.max(16L,h/5);
     }
     void recordScale(long now,String evidence){
         if(periodSeconds>0&&scaleReadings.size()<40)

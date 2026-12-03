@@ -12,9 +12,11 @@ import org.json.*;
 
 public final class ProspectiveActivity extends Activity {
     final Handler h=new Handler(Looper.getMainLooper());
-    final int[] minutes={15,30,60,240};
+    final int[] minutes={15,30,60,120,240};
     Spinner duration;Button start,stop,share;TextView status,results;
     ProspectiveScan engine;
+    DurationResearch durations;
+    DurationResearch.Memory durationMemory;
     Thread worker;int generation,scans,errors,late;
     long begun,deadline,startedWall,next;
     boolean running;
@@ -43,11 +45,11 @@ public final class ProspectiveActivity extends Activity {
         super.onCreate(saved);
         ScrollView sc=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setPadding(24,48,24,30);sc.addView(p);
         text(p,"DT "+AppVersion.display()+" | Pesquisa contextual",24);
-        text(p,"6 ativos • 42 estratégias/candidatas por ativo (252 combinações)",18);
+        text(p,"6 ativos • 56 estratégias por ativo (336 sinais-base) • 8 vencimentos (2.688 combinações)",18);
         text(p,"Dados públicos Binance Spot. Simulação direcional local de 1 minuto, com abertura e fechamento teóricos do candle FUTURO. Não envia ordens, não é execução Spot nem IQ Option. Sem credenciais.",15);
         text(p,"Capital virtual US$ 10.000 • risco fixo US$ 25 • perda/drawdown máximo US$ 200 • payout hipotético 80%, sem taxa adicional, empate devolvido integralmente. Sem Gale. Duas carteiras independentes: contextual e controle 0.12.0. A contextual só seleciona se houver evidência prospectiva suficiente.",14);
         text(p,"Duração da sessão",16);
-        duration=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"15 minutos","30 minutos","60 minutos","4 horas"});a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);duration.setAdapter(a);p.addView(duration);
+        duration=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"15 minutos","30 minutos","60 minutos","120 minutos","4 horas"});a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);duration.setAdapter(a);p.addView(duration);
         start=button(p,"Iniciar robô multiativo",v->confirm());
         stop=button(p,"Encerrar sessão",v->finishSession("ENCERRADO_PELO_USUARIO"));stop.setEnabled(false);
         status=text(p,"Pronto. Mantenha o DT aberto durante a sessão.",15);
@@ -69,7 +71,7 @@ public final class ProspectiveActivity extends Activity {
     void confirm(){
         if(running||storageBlocked)return;
         int m=minutes[duration.getSelectedItemPosition()];
-        new AlertDialog.Builder(this).setTitle("Iniciar sessão prospectiva").setMessage("Monitorar BTC, ETH, SOL, BNB, XRP e ADA/USDT por "+m+" minutos? O DT consultará somente a fonte pública HTTPS. Registra decisões antes da vela alvo e avalia após o fechamento. As duas carteiras são fictícias, reiniciam a cada sessão. A memória legada e contextual anterior é mantida. Novas hipóteses Alex são avaliadas em paralelo, sem selecionar entradas. O último relatório detalhado é substituído. Exporte-o antes se necessário. Sair da tela encerra a sessão.")
+        new AlertDialog.Builder(this).setTitle("Iniciar sessão prospectiva").setMessage("Monitorar BTC, ETH, SOL, BNB, XRP e ADA/USDT por "+m+" minutos? O DT consultará somente a fonte pública HTTPS. Registra decisões antes da vela alvo e avalia após o fechamento. As duas carteiras são fictícias, reiniciam a cada sessão. A memória legada e contextual anterior é mantida. Hipóteses Alex e vencimentos de 1, 3, 5, 10, 15, 30, 60 e 120 minutos são pesquisados em sombra. Pendências ao encerrar não contam como resultados; use 4 horas para observar H2. O último relatório detalhado é substituído. Exporte-o antes se necessário. Sair da tela encerra a sessão.")
             .setNegativeButton("Cancelar",null).setPositiveButton("Iniciar",(d,w)->begin(m)).show();
     }
     void begin(int m){
@@ -86,11 +88,18 @@ public final class ProspectiveActivity extends Activity {
             SessionBootstrap.Ready ready=SessionBootstrap.open(raw,prefs.contains("learning_initialized"),
                 prefs.getString("context_v1",""),prefs.contains("context_initialized"),migrated,x->stage=x);
             LearningMemory memory=ready.legacy;ContextMemory context=ready.context;
+            stage="LER_MEMORIA_MULTIDURACAO";
+            String durationRaw=prefs.getString("duration_v1","");
+            if(durationRaw.isEmpty()&&(prefs.contains("duration_initialized")||(!report.isEmpty()&&new JSONObject(report).has("laboratorio_multiduracao"))))throw new IllegalStateException("Memoria multiduracao ausente");
+            if(!durationRaw.isEmpty()&&(!prefs.contains("duration_initialized")||raw.isEmpty()))throw new IllegalStateException("Memoria multiduracao incompativel");
+            durationMemory=durationRaw.isEmpty()?new DurationResearch.Memory(memory.lastCommitted):DurationResearch.Memory.decode(CheckpointStorage.unpack(durationRaw),memory.encode(),context.encode(memory.encode()),memory.lastCommitted);
+            durationMemory.abandonInterrupted();
             priorEvidence=memory.observations();priorSelections=memory.selected();priorContext=context.observations();
             stage="CRIAR_MOTOR";memory.sessions++;engine=new ProspectiveScan(memory,context);
         }catch(Exception e){recordStartup(stage,e);status.setText("Inicialização bloqueada: "+stage+". Se houver arquivo de recuperação verificado, use Recuperar memória por arquivo. Exporte o diagnóstico se necessário. Memória não substituída.");return;}
         sessionId=UUID.randomUUID().toString();scans=errors=late=0;Arrays.fill(availability,"AGUARDANDO");
         generation++;running=true;reason="EM_ANDAMENTO";begun=SystemClock.elapsedRealtime();startedWall=System.currentTimeMillis();deadline=begun+m*60000L;next=begun;
+        durations=new DurationResearch(durationMemory,startedWall);
         start.setEnabled(false);duration.setEnabled(false);stop.setEnabled(true);share.setEnabled(false);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         stage="PRIMEIRO_CHECKPOINT";
         if(!save()){finishSession("FALHA_ARMAZENAMENTO");return;}
@@ -121,7 +130,9 @@ public final class ProspectiveActivity extends Activity {
         if(mono>=deadline){finishSession("PRAZO_ENCERRADO");return;}
         if(Math.abs((now-startedWall)-(mono-begun))>2000){finishSession("RELOGIO_ALTERADO");return;}
         availability=b.status.clone();
-        if(engine.settle(b,now)){
+        boolean settled=engine.settle(b,now);
+        durations.observe(b,now);
+        if(settled){
             if(!save()){finishSession("FALHA_ARMAZENAMENTO");return;}
             if(engine.uncertain){finishSession("RESULTADO_SELECIONADO_INDISPONIVEL");return;}
         }
@@ -132,10 +143,12 @@ public final class ProspectiveActivity extends Activity {
                 if(engine.pending==q){
                     if(!engine.confirmPersisted(q,System.currentTimeMillis())){
                         late++;engine.invalidate("DECISAO_FORA_DO_PRAZO");
-                    }else if(!save()){
-                        engine.invalidate("DECISAO_NAO_PERSISTIDA");finishSession("FALHA_ARMAZENAMENTO");return;
-                    }else if(System.currentTimeMillis()+5000>=q.target){
-                        late++;engine.invalidate("DECISAO_FORA_DO_PRAZO");
+                    }else{
+                        durations.register(q);
+                        if(!save()){engine.invalidate("DECISAO_NAO_PERSISTIDA");finishSession("FALHA_ARMAZENAMENTO");return;}
+                        if(System.currentTimeMillis()+5000>=q.target){
+                            durations.cancel(q,System.currentTimeMillis());late++;engine.invalidate("DECISAO_FORA_DO_PRAZO");
+                        }
                     }
                     if(!save()){finishSession("FALHA_ARMAZENAMENTO");return;}
                 }
@@ -150,7 +163,7 @@ public final class ProspectiveActivity extends Activity {
         if(!running)return;
         running=false;generation++;h.removeCallbacks(ticker);
         if(worker!=null){worker.interrupt();worker=null;}
-        reason=why;engine.stop("NAO_LIQUIDADO_"+why);
+        reason=why;engine.stop("NAO_LIQUIDADO_"+why);durations.stop(System.currentTimeMillis());
         boolean saved=!storageBlocked&&save();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setEnabled(!storageBlocked);duration.setEnabled(true);stop.setEnabled(false);share.setEnabled(!report.isEmpty());
         status.setText(why+(saved?" | relatório disponível.":" | exporte o diagnóstico de inicialização. O último relatório confirmado é preservado; reinicie o processo do DT."));if(saved)render();
@@ -175,6 +188,8 @@ public final class ProspectiveActivity extends Activity {
         s.append("\nMemória: ").append(engine.memory.observations()).append(" avaliações acumuladas | ").append(engine.memory.selected()).append(" seleções avaliadas");
         int ready=0;for(int i=0;i<ProspectiveScan.N;i++)for(int k=StrategyLab.BASE;k<ProspectiveScan.K;k++)if(StrategyLab.gate(engine.memory.histories[i][k]).eligible())ready++;
         s.append("\nLaboratório antigo: ").append(ready).append(" / 168 aprovadas pela regra 0.12.0.").append("\nEvidência contextual: ").append(c.memory.observations()).append(" (variantes novas: ").append(c.memory.variantObservations()).append(").").append("\nLaboratório Alex (sombra): ").append(c.memory.alexObservations()).append(" avaliações acumuladas; 12 hipóteses + 2 controles, sem seleção.");
+        s.append("\n\nMULTIDURAÇÃO | somente pesquisa");
+        for(int h=0;h<DurationResearch.H;h++)s.append("\n").append(DurationResearch.MINUTES[h]).append(" min: ").append(durationMemory.resolved[h]-durations.beforeResolved[h]).append(" avaliados na sessão | ").append(durationMemory.pending(h)).append(" pendentes | ").append(durationMemory.resolved[h]).append(" acumulados");
         results.setText(s.toString());
     }
     static JSONObject stats(ProspectiveScan.Stats s)throws JSONException{
@@ -250,9 +265,10 @@ public final class ProspectiveActivity extends Activity {
                 rounds.put(round);
             }
             j.put("mercados",markets).put("por_estrategia",rules).put("rodadas",rounds);
-            String newReport=j.toString(2),oldMemory=engine.memory.encode(),contextMemory=cm.encode(oldMemory);
+            j.put("laboratorio_multiduracao",DurationReport.build(durations));
+            String newReport=j.toString(2),oldMemory=engine.memory.encode(),contextMemory=cm.encode(oldMemory),multiMemory=durationMemory.encode(oldMemory,contextMemory);
             SharedPreferences checkpoint=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE);
-            SharedPreferences.Editor editor=checkpoint.edit().putString("last",newReport).putString("learning_v1",CheckpointStorage.pack(oldMemory)).putBoolean("learning_initialized",true).putString("context_v1",CheckpointStorage.pack(contextMemory)).putBoolean("context_initialized",true);
+            SharedPreferences.Editor editor=checkpoint.edit().putString("last",newReport).putString("learning_v1",CheckpointStorage.pack(oldMemory)).putBoolean("learning_initialized",true).putString("context_v1",CheckpointStorage.pack(contextMemory)).putBoolean("context_initialized",true).putString("duration_v1",CheckpointStorage.pack(multiMemory)).putBoolean("duration_initialized",true);
             String previousContext=checkpoint.getString("context_v1","");
             if(!previousContext.isEmpty()&&!checkpoint.contains("context_pre_alex_v1")&&CheckpointStorage.unpack(previousContext).substring(65).startsWith(ContextMemory.PRE_ALEX_VERSION+"\n"))editor.putString("context_pre_alex_v1",previousContext).putString("learning_pre_alex_v1",checkpoint.getString("learning_v1","")).putString("report_pre_alex_v1",checkpoint.getString("last",""));
             if(!legacyToPreserve.isEmpty())editor.putString("legacy_0_11_1",legacyToPreserve);
@@ -267,7 +283,7 @@ public final class ProspectiveActivity extends Activity {
                 .put("tentativa_utc_ms",startupAttempt).put("atualizado_utc_ms",System.currentTimeMillis())
                 .put("android_sdk",Build.VERSION.SDK_INT).put("motor",ProspectiveScan.VERSION).put("checkpoint_nao_confirmado",storageBlocked);
             SharedPreferences prefs=getSharedPreferences("dt_prospective_v1",MODE_PRIVATE);
-            j.put("memoria_legada_presente",prefs.contains("learning_v1")).put("memoria_contextual_presente",prefs.contains("context_v1")).put("backup_recuperacao_presente",prefs.contains("recovery_backup_original_v1"));
+            j.put("memoria_multiduracao_presente",prefs.contains("duration_v1")).put("memoria_legada_presente",prefs.contains("learning_v1")).put("memoria_contextual_presente",prefs.contains("context_v1")).put("backup_recuperacao_presente",prefs.contains("recovery_backup_original_v1"));
             if(prefs.contains("recovery_checksum_original_coincide"))j.put("checksum_original_coincide",prefs.getBoolean("recovery_checksum_original_coincide",false));
             String old=durableReport.isEmpty()?report:durableReport;
             if(!old.isEmpty())try{JSONObject prev=new JSONObject(old);JSONObject learn=prev.optJSONObject("aprendizado");j.put("ultimo_relatorio_app",prev.optString("app"));if(learn!=null)j.put("avaliacoes_ultimo_relatorio",learn.optLong("avaliacoes_acumuladas"));}catch(JSONException ignored){}

@@ -3,7 +3,7 @@ import java.util.*;
 
 /** Prospective directional paper research, with persistent local evidence. No broker execution. */
 final class ProspectiveScan {
-    static final String VERSION="0.14-contextual-alex-shadow-v1";
+    static final String VERSION="0.15-contextual-duration-shadow-v1";
     static final String[] SYMBOLS={"BTCUSDT","ETHUSDT","SOLUSDT","BNBUSDT","XRPUSDT","ADAUSDT"};
     static final long MINUTE=60000L, SAFETY_MS=10000L;
     static final int N=SYMBOLS.length,K=StrategyLab.COUNT,ROWS=600,WARMUP=360,MIN_EVIDENCE=30,MAX_ROUNDS=125;

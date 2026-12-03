@@ -22,6 +22,8 @@ final class ScaleTapAction {
         try{
             if(s!=LiveVision.active()||!s.scaleOnly||!s.projectionConsent||!s.projectionVisibleNow||!s.projectionResize||
                 !ChartNavigation.PACKAGE.equals(State.target)||State.chartProbe!=null||
+                !plan.permitsLabel(target.label,s.integratedPreparation?s.preparationPeriod:60,
+                    s.integratedPreparation&&s.preparationPhase==2,s.integratedPreparation)||
                 (State.chartNavigation!=null&&!(s.integratedPreparation&&s.preparationPhase==2&&State.chartNavigation.confirmedPeriod()))||
                 (s.integratedPreparation&&(s.preparationPhase==1||s.initialScaleTap==null||
                     s.initialScaleTap.requests+(s.preparationPhase==2?plan.requests:0)>=2))||

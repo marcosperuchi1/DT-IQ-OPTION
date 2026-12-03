@@ -46,7 +46,7 @@ public final class IqVisualActivity extends Activity {
         text(p,"Comando visual autorizado • não financeiro",18);
         chartCommand=button(p,"Testar comando visual — Linha / Velas",v->chooseChartCommand());
         text(p,"Teste até 45 segundos. O DT tenta abrir o menu, selecionar somente Linha ou Velas, reler a seleção e tentar fechar pelo fundo identificado do próprio painel. Não altera expiração, valor, conta ou envia ordens. Voltar ao DT cancela o teste. Nenhum gesto ou coordenada de clique.",14);
-        periodCommand=button(p,"Preparar gráfico de velas — M1 / M5",v->choosePeriodCommand());
+        periodCommand=button(p,"Preparar gráfico de velas — M1 / M5 / M10",v->choosePeriodCommand());
         text(p,"Seleciona Velas e o período escolhido; até quatro rolagens nativas. Se a busca por períodos menores não avançar, tenta fechar o menu e pedir um ajuste manual da escala para 1H ou 2H. Pode retomar uma vez após detectar um período menor estável. Não toca a escala diretamente. Sem ordens. Até 45 s.",14);
         text(p,"Experimento visual separado • escala",18);
         button(p,"Reconhecer escala ao vivo — somente leitura (45 s)",v->{
@@ -59,11 +59,11 @@ public final class IqVisualActivity extends Activity {
             startActivity(new Intent(this,ProjectionActivity.class).putExtra("scaleOnly",true).putExtra("scaleTap",true));
         });
         text(p,"Novo teste isolado: autorização própria da janela e de um único toque visual em 1H, somente após duas leituras estáveis e contexto validado. Sem ordens; não prepara M1 neste mesmo teste. Se a capacidade de gestos não estiver ativa, reconfigure voluntariamente o serviço DT.",14);
-        button(p,"Preparar gráfico automaticamente — 1H + M1",v->{
+        button(p,"Preparar gráfico automaticamente — 1H + M1 / M5 / M10",v->{
             if(State.active()||!State.connected||!notices())return;
             startActivity(new Intent(this,ProjectionActivity.class).putExtra("scaleOnly",true).putExtra("scaleTap",true).putExtra("prepareChart",true));
         });
-        text(p,"Teste integrado: primeiro observa ou reduz para 1H; depois encerra a projeção e prepara Velas M1 por controles nativos. Até 90 s no total. Não abra a central de notificações nem toque durante o teste. Nenhuma ordem.",14);
+        text(p,"Teste integrado: verifica escala 1H, prepara velas no período escolhido sem captura durante o menu, e reconfere escala e período. Permite uma correção final de escala. Até 90 s. Não abra notificações nem toque na tela. Nenhuma ordem.",14);
         button(p,"Reconhecer faixa de escalas em print recortado",v->{
             if(State.active())return;
             startActivity(new Intent(this,ScaleImageActivity.class));
@@ -90,8 +90,8 @@ public final class IqVisualActivity extends Activity {
     private void choosePeriodCommand(){
         if(State.active()||!State.connected||!notices())return;
         new AlertDialog.Builder(this).setTitle("Período visual de cada vela")
-            .setItems(new String[]{"M1 — 1 minuto","M5 — 5 minutos"},(d,i)->{
-                int period=i==0?60:300;
+            .setItems(new String[]{"M1 — 1 minuto","M5 — 5 minutos","M10 — 10 minutos"},(d,i)->{
+                int period=new int[]{60,300,600}[i];
                 new AlertDialog.Builder(this).setTitle("Autorizar somente configuração visual")
                     .setMessage("IQ Option principal, EUR/USD Blitz, conta de prática, horizontal, uma aba, menus fechados. O DT tentará selecionar Velas e período de "+(period/60)+" minuto(s), confirmar e fechar o menu. Se não estiver visível, tentará rolar lateralmente apenas a lista de períodos, se o Android oferecer essa ação. Se o intervalo não estiver identificado ou o botão não estiver habilitado, não tentará selecioná-lo. Não toca a escala diretamente. Se a busca não avançar, poderá fechar o menu e pedir que você toque somente na escala 1H ou 2H. Faça esse ajuste apenas quando o DT pedir; depois não toque na tela. Se detectar um período menor estável, poderá retomar a preparação uma única vez. Sem confirmação, encerra e será necessário autorizar novo teste. Fora desse aviso, não tocar na tela durante o teste. Não altera expiração, valor, conta, nem envia ordens.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar gráfico",(a,b)->launchChartCommand("VELAS",period)).show();

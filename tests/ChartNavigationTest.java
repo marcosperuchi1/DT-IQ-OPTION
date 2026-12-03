@@ -86,6 +86,10 @@ public final class ChartNavigationTest{
         ok(open.events.stream().noneMatch(x->x.contains("buttonChartType:FECHAR_MENU")));
         ok(noClose.reasons.containsKey("FUNDO_MENU_NAO_VALIDADO"));
         ok(ChartNavigation.seconds("M1")==60&&ChartNavigation.seconds("5m")==300&&ChartNavigation.seconds("8H")==28800);
+        ok(ChartNavigation.seconds("1m")==60&&ChartNavigation.seconds("60s")==60&&ChartNavigation.seconds("1\u202fm")==60&&ChartNavigation.seconds("1\u00a0min")==60);
+        ok(ChartNavigation.durationToken("1m").equals("1m")&&ChartNavigation.durationToken("1M").equals("1M")&&ChartNavigation.durationToken("1\u202fm").equals("1 m"));
+        ok(ChartNavigation.durationToken("Saldo 123").equals("NAO_RECONHECIDO")&&ChartNavigation.durationToken(null).equals("NULO"));
+        ok(ChartNavigation.consistentSeconds("1m","60s")==60&&ChartNavigation.consistentSeconds("1m","1M")==0);
         ok(ChartNavigation.seconds("1M")==0&&ChartNavigation.seconds("00:30")==0&&ChartNavigation.seconds("89%")==0);
         ok(ChartNavigation.consistentSeconds("1m","5m")==0&&ChartNavigation.consistentSeconds("1m","")==60&&ChartNavigation.consistentSeconds("1m","1M")==0);
         try{new ChartNavigation("LINHA",0,60);throw new AssertionError("line period");}catch(IllegalArgumentException expected){checks++;}
@@ -142,6 +146,18 @@ public final class ChartNavigationTest{
         still.acknowledge(ChartNavigation.SCROLL_NEXT,true,6000);
         pframe(still,7000,true,firstPage);pframe(still,8000,true,firstPage);
         ok(pframe(still,9000,true,firstPage)==ChartNavigation.CLOSE&&still.scrollRequests==1&&still.periodResult.equals("ROLAGEM_SEM_AVANCO"));
+        // Partial horizontal movement: same options, changed relative positions.
+        ChartNavigation.IntervalView partialPage=new ChartNavigation.IntervalView(5,0,0,true,false,"seconds",true,false,ChartNavigation.SCROLL_NEXT,"[1,5,10,15,30]|x4=1","timerIntervalList");
+        ok(!partialPage.key().equals(firstPage.key()));
+        ChartNavigation partial=new ChartNavigation("VELAS",0,60);
+        frame(partial,1000,false,"");frame(partial,2000,false,"");frame(partial,3000,false,"");partial.acknowledge(ChartNavigation.OPEN,true,3000);
+        pframe(partial,4000,true,firstPage);pframe(partial,5000,true,firstPage);
+        ok(pframe(partial,6000,true,firstPage)==ChartNavigation.SCROLL_NEXT);partial.acknowledge(ChartNavigation.SCROLL_NEXT,true,6000);
+        pframe(partial,7000,true,partialPage);pframe(partial,8000,true,partialPage);
+        ok(pframe(partial,9000,true,partialPage)==ChartNavigation.SCROLL_NEXT&&partial.scrollRequests==2&&partial.periodRequests==0);
+        partial.acknowledge(ChartNavigation.SCROLL_NEXT,true,9000);
+        pframe(partial,10000,true,minutePage);pframe(partial,11000,true,minutePage);
+        ok(pframe(partial,12000,true,minutePage)==ChartNavigation.PERIOD&&partial.periodRequests==1);
         ChartNavigation disabled=new ChartNavigation("VELAS",0,60);
         frame(disabled,1000,false,"");frame(disabled,2000,false,"");frame(disabled,3000,false,"");disabled.acknowledge(ChartNavigation.OPEN,true,3000);
         ChartNavigation.IntervalView disabledPage=new ChartNavigation.IntervalView(5,0,0,true,false,"disabled",true,true,ChartNavigation.WAIT,"[5,60]","");

@@ -22,6 +22,7 @@ public final class WindowProjectionService extends Service {
     private final Handler h=new Handler(Looper.getMainLooper());
     private MediaProjection projection;private VirtualDisplay display;private ImageReader reader;
     private LiveVision.Session session;
+    private java.util.List<ScaleStripPixels.Template> scaleTemplates;
     private SurfaceTexture technicalTexture;private Surface technicalSurface;
     private long technicalSince;
     private final Runnable technicalDeadline=()->{
@@ -73,10 +74,13 @@ public final class WindowProjectionService extends Service {
         if(session!=null||projection!=null){end("SESSAO_DUPLICADA");return START_NOT_STICKY;}
         String pkg=i.getStringExtra("pkg"),asset=i.getStringExtra("asset"),mode=i.getStringExtra("mode");
         int period=i.getIntExtra("period",0);int[] crop=i.getIntArrayExtra("crop");
+        boolean scaleOnly=i.getBooleanExtra("scaleOnly",false);
         limitMs=i.getLongExtra("durationMs",0L);
         Intent token=i.getParcelableExtra("permission",Intent.class);
         int result=i.getIntExtra("resultCode",Activity.RESULT_CANCELED);
-        if(!ProjectionChecks.validSessionLimit(limitMs)||Build.VERSION.SDK_INT<37||!Labels.allowed(pkg)||asset==null||Vision.value("ATIVO",asset).isEmpty()||mode==null||Vision.value("MODALIDADE",mode).isEmpty()||period<1||period>3600||crop==null||crop.length!=4||!ChartPixels.validCrop(crop[0],crop[1],crop[2],crop[3])||result!=Activity.RESULT_OK||token==null||!State.connected||crop[0]<8||crop[1]<14||crop[2]>80||crop[3]>85){
+        boolean cropOk=scaleOnly?period==0&&ScaleStripProjection.authorized(pkg,limitMs,crop):
+            period>=1&&period<=3600&&crop!=null&&crop.length==4&&ChartPixels.validCrop(crop[0],crop[1],crop[2],crop[3])&&crop[0]>=8&&crop[1]>=14&&crop[2]<=80&&crop[3]<=85;
+        if(!ProjectionChecks.validSessionLimit(limitMs)||Build.VERSION.SDK_INT<37||!Labels.allowed(pkg)||asset==null||Vision.value("ATIVO",asset).isEmpty()||mode==null||Vision.value("MODALIDADE",mode).isEmpty()||!cropOk||result!=Activity.RESULT_OK||token==null||!State.connected){
             end("PARAMETROS_OU_AUTORIZACAO_INVALIDOS");return START_NOT_STICKY;
         }
         requestedPackage=pkg;validatedRequest=true;startupPhase="PREPARAR_NOTIFICACAO";
@@ -87,7 +91,9 @@ public final class WindowProjectionService extends Service {
             startupPhase="INICIAR_SERVICO_FOREGROUND";
             startForeground(NOTICE,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
             State.stopIfActive("Nova sessão de janela autorizada");State.clear();State.startProjection(pkg,mode,limitMs);
-            LiveVision.beginProjection(asset,mode,period,crop[0],crop[1],crop[2],crop[3]);session=LiveVision.active();
+            if(scaleOnly)LiveVision.beginScaleProjection(pkg,asset,mode,limitMs,crop);
+            else LiveVision.beginProjection(asset,mode,period,crop[0],crop[1],crop[2],crop[3]);
+            session=LiveVision.active();
             begin=SystemClock.elapsedRealtime();
             session.projectionConsent=true;session.projectionLimitMs=limitMs;
             startupPhase="OBTER_MEDIA_PROJECTION";
@@ -109,7 +115,7 @@ public final class WindowProjectionService extends Service {
     private void tick(){
         if(ending||session==null)return;
         if(SystemClock.elapsedRealtime()-begin>=limitMs||LiveVision.active()!=session){end("SESSAO_ENCERRADA");return;}
-        if(session.attempts>=LiveVision.MAX_PROJECTION_ATTEMPTS&&reader==null){end("LIMITE_DE_QUADROS");return;}
+        if(session.attempts>=(session.scaleOnly?5:LiveVision.MAX_PROJECTION_ATTEMPTS)&&reader==null){end("LIMITE_DE_QUADROS");return;}
         session.projectionTicks++;
         if(!resizeSeen)session.waitingResizeTicks++;
         if(!visible)session.waitingVisibilityTicks++;
@@ -205,9 +211,15 @@ public final class WindowProjectionService extends Service {
                 stop="FORMATO_QUADRO_INCOMPATIVEL";
             }else{
                 Image.Plane plane=frame.getPlanes()[0];
-                ProjectionChecks.Sample sample=ProjectionChecks.sample(plane.getBuffer(),contentW,contentH,plane.getRowStride(),plane.getPixelStride(),session.left,session.top,session.right,session.bottom);pixels=sample.pixels;pooled=sample.pooledColors;
+                ProjectionChecks.Sample sample=session.scaleOnly?
+                    ScaleStripProjection.sample(plane.getBuffer(),contentW,contentH,plane.getRowStride(),plane.getPixelStride()):
+                    ProjectionChecks.sample(plane.getBuffer(),contentW,contentH,plane.getRowStride(),plane.getPixelStride(),session.left,session.top,session.right,session.bottom);
+                pixels=sample.pixels;pooled=sample.pooledColors;
                 if(sample.dark){stop="QUADRO_ESCURECIDO_OU_INDISPONIVEL";}
-                else{
+                else if(session.scaleOnly){
+                    if(scaleTemplates==null)scaleTemplates=ScaleImageActivity.templates();
+                    LiveVision.recordScale(session,ScaleStripPixels.analyze(pixels,sample.width,sample.height,scaleTemplates));
+                }else{
                     ChartPixels.Result geometry=ChartPixels.analyze(pixels,sample.width,sample.height);
                     LiveVision.record(session,geometry,Vision.DEMO,"ROTULO_UNICO_COMPATIVEL_NAO_VERIFICADO",java.time.Instant.now().toString(),WickRefinement.refine(geometry,pooled));
                     if(!geometry.pattern)stop="SEM_PADRAO_GEOMETRICO";

@@ -87,6 +87,17 @@ final class ScaleTapPlanTest {
         ok(t!=null&&p.reserve(t,4050));p.dispatchResult(true);p.callback(true);
         ok(p.observe(frame("30m",0,false),1232,81,7,7100,7100)==null&&p.afterReads==0);
         p.ended();ok(!p.readyForChart(7,7101)&&p.requests==1);
+        // Reports M5/M10: persistent ambiguous third label. Never lower
+        // recognition requirements, and distinguish ambiguity from timing.
+        List<ScaleStripPixels.Candidate> unknown=new ArrayList<>(frame("2H",0,false).candidates);
+        ScaleStripPixels.Candidate old=unknown.get(2);
+        unknown.set(2,new ScaleStripPixels.Candidate("INDEFINIDO",135,2,220,old.left,old.top,old.right,old.bottom));
+        ScaleStripPixels.Result unresolved=new ScaleStripPixels.Result("ROTULOS_VISUAIS_CANDIDATOS",unknown);
+        p=new ScaleTapPlan(true);
+        for(long tm:new long[]{1000,4300,7600,10900})
+            ok(p.observe(unresolved,1232,81,7,tm,tm)==null&&p.requests==0&&!p.terminal);
+        ok(p.observe(unresolved,1232,81,7,14200,14200)==null&&p.terminal&&p.requests==0&&
+            "FAIXA_OU_ALVO_NAO_VALIDADO_NO_PRAZO".equals(p.result)&&!p.readyForChart(7,14201));
         System.out.println(n+" isolated and integrated scale tap checks passed");
     }
 }

@@ -177,19 +177,21 @@ final class LiveVision {
             if(s.integratedPreparation)j.put("superficie_desconectada_durante_menu",s.preparationChartStartMs>=0).put("transicao_periodo",s.preparationHandoff).put("resultado_escala_final",s.preparationFinalResult);
             if(s.integratedPreparation&&s.preparationPhase==2&&s.scaleTap!=null){
                 ScaleTapPlan f=s.scaleTap;
-                j.put("teste_toque_escala_final",new JSONObject().put("resultado",f.result).put("destaque_anterior_candidato",f.before)
+                j.put("teste_toque_escala_final",new JSONObject().put("resultado",f.result).put("alvo_preferencial",f.preferred).put("alvo_gesto",f.requestedScale)
+                    .put("escala_observada_candidata",f.observedScale).put("destaque_anterior_candidato",f.before)
                     .put("destaque_posterior_candidato",f.after).put("solicitacoes_gesto",f.requests).put("gesto_aceito_android",f.accepted)
-                    .put("callback_concluido_android",f.completed).put("leituras_estaveis_antes",f.stableBefore).put("leituras_1h_apos_toque",f.afterReads));
+                    .put("callback_concluido_android",f.completed).put("leituras_estaveis_antes",f.stableBefore).put("leituras_escala_apos_toque",f.afterReads));
             }
             if(s.scaleTap!=null){
                 ScaleTapPlan t=s.initialScaleTap!=null?s.initialScaleTap:s.scaleTap;
-                j.put("teste_toque_escala",new JSONObject().put("alvo","1H").put("resultado",t.result)
+                j.put("teste_toque_escala",new JSONObject().put("alvo",t.preferred).put("alvo_gesto",t.requestedScale)
+                    .put("escala_observada_candidata",t.observedScale).put("resultado",t.result)
                     .put("destaque_anterior_candidato",t.before).put("destaque_posterior_candidato",t.after)
-                    .put("leituras_estaveis_antes",t.stableBefore).put("leituras_1h_apos_toque",t.afterReads)
+                    .put("leituras_estaveis_antes",t.stableBefore).put("leituras_escala_apos_toque",t.afterReads)
                     .put("solicitacoes_gesto",t.requests).put("gesto_aceito_android",t.accepted)
-                    .put("callback_concluido_android",t.completed).put("mudanca_visual_observada","MUDANCA_VISUAL_PARA_1H_OBSERVADA".equals(t.result))
+                    .put("callback_concluido_android",t.completed).put("mudanca_visual_observada",t.requests==1&&t.accepted&&t.completed&&!t.observedScale.isEmpty()&&!t.observedScale.equals(t.before))
                     .put("limite_gestos",1).put("ordens_enviadas",0)
-                    .put("nota","Toque especifico por sessao, somente no rotulo 1H com faixa e contexto validados. Contraste e callback nao autenticam selecao nem conta. Sem repeticao ou parametros financeiros."));
+                    .put("nota","Toque especifico por fase, somente no rotulo de escala do perfil autorizado, com faixa e contexto validados. Contraste e callback nao autenticam selecao nem conta. Sem repeticao ou parametros financeiros."));
             }
             if(s.scaleOnly){
                 j.put("escala_selecionada_confirmada",false);j.put("ultimo_destaque_visual_candidato",s.lastScaleHighlight);

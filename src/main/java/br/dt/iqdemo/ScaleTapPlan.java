@@ -22,19 +22,23 @@ final class ScaleTapPlan {
         this.integrated=integrated;this.period=period;this.finalStage=finalStage;
         preferred=preferredScale(period);
     }
-    static String preferredScale(int period){return period==600?"3H":"1H";}
+    static String preferredScale(int period){return period==600?"3H":period==300?"2H":"1H";}
     private static boolean longHourScale(String label){
         return Arrays.asList("3H","4H","5H","6H","8H","10H","12H","18H","20H").contains(label);
     }
     private boolean compatibleObservation(String label){
         if(period==600)return longHourScale(label);
+        // M5 prefers 2H (user-tested). 1H was already observed during
+        // preparation; preserve it or a recognized larger hourly alternative
+        // only if the preferred label is unavailable or cannot be retained.
+        if(period==300)return TARGET.equals(label)||"2H".equals(label)||longHourScale(label);
         return TARGET.equals(label)||longHourScale(label)||"2H".equals(label)||"30m".equals(label);
     }
     boolean permitsLabel(String label,int selectedPeriod,boolean finalPhase,boolean integratedSession){
         return integrated==integratedSession&&period==selectedPeriod&&finalStage==finalPhase&&
-            (period==600?longHourScale(label):TARGET.equals(label));
+            (period==600?longHourScale(label):preferred.equals(label));
     }
-    private boolean fallbackAllowed(){return integrated&&(period==600||finalStage);}
+    private boolean fallbackAllowed(){return integrated&&(period==300||period==600||finalStage);}
     String finalStatus(){
         return preferred.equals(observedScale)?"PERIODO_E_ESCALA_FINAL_"+preferred+"_OBSERVADOS":
             "PERIODO_E_ESCALA_ALTERNATIVA_OBSERVADOS";
@@ -155,15 +159,16 @@ final class ScaleTapPlan {
         }
         List<ScaleStripPixels.Candidate> labels=r.candidates;
         // Only the known hour-scale slot or the original exact 1H slot.
-        ScaleStripPixels.Candidate c=labels.get(period==600?2:3);
-        boolean allowed=period==600?longHourScale(c.label):TARGET.equals(c.label);
+        // For M5 the eligible gesture is exactly 2H, never another label.
+        ScaleStripPixels.Candidate c=labels.get(period==60?3:2);
+        boolean allowed=period==600?longHourScale(c.label):preferred.equals(c.label);
         if(!allowed||!confidentTarget(c)){
             if(fallbackAllowed()&&compatibleObservation(highlight)){
                 observedScale=highlight;finish("ESCALA_ALTERNATIVA_ESTAVEL");
             }else finish("ESCALA_COMPATIVEL_NAO_DISPONIVEL_COM_CONFIANCA");
             return null;
         }
-        if(period!=600&&!highlight.equals(labels.get(0).label)&&!highlight.equals(labels.get(1).label)&&!highlight.equals(labels.get(2).label)&&
+        if(period==60&&!highlight.equals(labels.get(0).label)&&!highlight.equals(labels.get(1).label)&&!highlight.equals(labels.get(2).label)&&
             !(integrated&&("30m".equals(highlight)||"15m".equals(highlight)||"5m".equals(highlight)))){
             finish("ESCALA_ATUAL_NAO_MAIOR_QUE_1H");return null;
         }

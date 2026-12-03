@@ -47,7 +47,7 @@ public final class IqVisualActivity extends Activity {
         chartCommand=button(p,"Testar comando visual — Linha / Velas",v->chooseChartCommand());
         text(p,"Teste até 45 segundos. O DT tenta abrir o menu, selecionar somente Linha ou Velas, reler a seleção e tentar fechar pelo fundo identificado do próprio painel. Não altera expiração, valor, conta ou envia ordens. Voltar ao DT cancela o teste. Nenhum gesto ou coordenada de clique.",14);
         periodCommand=button(p,"Preparar gráfico de velas — M1 / M5",v->choosePeriodCommand());
-        text(p,"Novo teste visual: seleciona Velas, verifica o período atual e tenta aplicar o intervalo escolhido somente se o Android expuser uma opção única habilitada e a seleção atual coincidir com o seletor do gráfico. Não confunde escala com expiração. Sem ordens. Até 45 s.",14);
+        text(p,"Novo teste visual: seleciona Velas, procura o período escolhido com até quatro rolagens nativas apenas na lista de intervalos do gráfico, e seleciona somente uma opção única com botão habilitado. Confere o seletor e as listas. Sem ordens. Até 45 s.",14);
         button(p,"Voltar à tela principal",v->finish());
         text(p,"Leitura estrutural alternativa (sem compartilhamento de tela)",18);
         start=button(p,"Leitura estrutural IQ Option — 45 segundos",v->startStructural(false));
@@ -72,7 +72,7 @@ public final class IqVisualActivity extends Activity {
             .setItems(new String[]{"M1 — 1 minuto","M5 — 5 minutos"},(d,i)->{
                 int period=i==0?60:300;
                 new AlertDialog.Builder(this).setTitle("Autorizar somente configuração visual")
-                    .setMessage("IQ Option principal, EUR/USD Blitz, conta de prática, horizontal, uma aba, menus fechados. O DT tentará selecionar Velas e período de "+(period/60)+" minuto(s), confirmar e fechar o menu. Se o intervalo não estiver identificado ou habilitado, não tentará selecioná-lo. Não tocar na tela durante o teste. Não altera expiração, valor, conta, nem envia ordens.")
+                    .setMessage("IQ Option principal, EUR/USD Blitz, conta de prática, horizontal, uma aba, menus fechados. O DT tentará selecionar Velas e período de "+(period/60)+" minuto(s), confirmar e fechar o menu. Se não estiver visível, tentará rolar lateralmente apenas a lista de períodos, se o Android oferecer essa ação. Se o intervalo não estiver identificado ou o botão não estiver habilitado, não tentará selecioná-lo. Não tocar na tela durante o teste. Não altera expiração, valor, conta, nem envia ordens.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar gráfico",(a,b)->launchChartCommand("VELAS",period)).show();
             }).setNegativeButton("Cancelar",null).show();
     }

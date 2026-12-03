@@ -114,8 +114,8 @@ jobs:
               s=p.read_text()
               assert "dispatchGesture(" not in s and "performGlobalAction(" not in s, p
               if p.name == "ChartDisplayAction.java":
-                  assert s.count(".performAction(") == 1 and "return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);" in s, p
-                  assert "ACTION_SET_TEXT" not in s and "ACTION_SCROLL" not in s, p
+                  assert s.count(".performAction(") == 2 and "return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);" in s and "return n.performAction(scrollAction);" in s, p
+                  assert "ACTION_SET_TEXT" not in s, p
               else:
                   assert ".performAction(" not in s, p
           PY

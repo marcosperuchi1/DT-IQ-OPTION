@@ -5,17 +5,20 @@ import java.util.*;
 /** One explicitly consented, non-financial chart display command.
  * No trading, amount, expiry, account, gestures, arbitrary target or retry path. */
 final class ChartNavigation {
-    static final String VERSION="chart-display-only-v5";
+    static final String VERSION="chart-display-only-v6";
     static final String PACKAGE="com.iqoption";
     static final long LIMIT_MS=45000,LOAD_MS=20000,PHASE_MS=7000;
-    static final int STABLE=3,MAX_ACTIONS=4,MAX_PERIOD_ACTIONS=6;
-    static final int WAIT=0,OPEN=1,SELECT=2,REOPEN=3,END=4,CLOSE=5,PERIOD=6;
-    static final int READY=0,MENU=1,AFTER_SELECT=2,VERIFY=3,CLOSING=4,AFTER_PERIOD=5;
+    static final int STABLE=3,MAX_ACTIONS=4,MAX_PERIOD_ACTIONS=10,MAX_SCROLLS=4;
+    static final int WAIT=0,OPEN=1,SELECT=2,REOPEN=3,END=4,CLOSE=5,PERIOD=6,SCROLL_NEXT=7,SCROLL_PREV=8;
+    static final int READY=0,MENU=1,AFTER_SELECT=2,VERIFY=3,CLOSING=4,AFTER_PERIOD=5,AFTER_SCROLL=6;
     static final String SELECTOR="buttonChartType",CANDLES="candleChart",LINE="linerChart",DISMISS="everything";
     static final Set<String> TYPES=Collections.unmodifiableSet(new TreeSet<>(Arrays.asList("AREA","BARRAS","LINHA","VELAS")));
     final String desired;
     final int periodSeconds;
-    int periodFrom,periodObserved,periodClosedObserved,periodRequests;
+    int periodFrom,periodObserved,periodClosedObserved,periodRequests,scrollRequests,scrollAccepted;
+    boolean periodAnchor,periodExplicitSelection;
+    String scrollViewport="",scrollList="";
+    final Set<String> scrolledViewports=new HashSet<>();
     boolean periodConfirmed,periodConfirmedClosed;
     String periodResult="NAO_SOLICITADO";
     final ArrayList<String> periodReadings=new ArrayList<>();
@@ -54,16 +57,25 @@ final class ChartNavigation {
     }
     static final class IntervalView{
         final int header,selected,mirror;
-        final boolean valid,row;
-        final String detail;
-        IntervalView(int h,int s,int m,boolean valid,boolean row,String detail){header=h;selected=s;mirror=m;this.valid=valid;this.row=row;this.detail=detail;}
-        boolean agrees(){return valid&&header>0&&header==selected&&(mirror==0||mirror==header);}
-        String key(){return header+":"+selected+":"+mirror+":"+valid+":"+row+":"+detail;}
+        final boolean valid,row,headerListed,targetListed;
+        final int scroll;
+        final String detail,viewport,list;
+        IntervalView(int h,int s,int m,boolean valid,boolean row,String detail){
+            this(h,s,m,valid,row,detail,h>0&&h==s,h>0&&h==s,WAIT,"","");
+        }
+        IntervalView(int h,int s,int m,boolean valid,boolean row,String detail,boolean headerListed,boolean targetListed,int scroll,String viewport,String list){
+            header=h;selected=s;mirror=m;this.valid=valid;this.row=row;this.detail=detail;this.headerListed=headerListed;this.targetListed=targetListed;this.scroll=scroll;this.viewport=viewport;this.list=list;
+        }
+        boolean consistent(){return valid&&header>0&&(selected==0||selected==header)&&(mirror==0||mirror==header);}
+        boolean agrees(){return consistent()&&header==selected;}
+        boolean anchored(){return consistent()&&headerListed;}
+        String key(){return header+":"+selected+":"+mirror+":"+valid+":"+row+":"+headerListed+":"+targetListed+":"+scroll+":"+list+":"+detail;}
     }
     String nameFor(int action){
         if(action==OPEN||action==REOPEN)return SELECTOR;
         if(action==CLOSE)return DISMISS;
         if(action==PERIOD)return "timerIntervalList";
+        if(action==SCROLL_NEXT||action==SCROLL_PREV)return scrollList;
         if(action==SELECT)return "LINHA".equals(desired)?LINE:CANDLES;
         return "";
     }
@@ -89,19 +101,21 @@ final class ChartNavigation {
         return stable>=STABLE;
     }
     void next(int step,long now){phase=step;phaseStart=now;stable=0;key="";}
+    static boolean isScroll(int action){return action==SCROLL_NEXT||action==SCROLL_PREV;}
     int request(int action,long now){
-        if(awaiting||attempts>=maxActions()||action==PERIOD&&(periodSeconds==0||periodRequests!=0))return finish("LIMITE_COMANDOS");
+        if(awaiting||attempts>=maxActions()||action==PERIOD&&(periodSeconds==0||periodRequests!=0)||isScroll(action)&&(periodSeconds==0||periodRequests!=0||scrollRequests>=MAX_SCROLLS))return finish("LIMITE_COMANDOS");
+        if(isScroll(action)){scrollRequests++;periodResult="BUSCANDO_PERIODO";}
         if(action==PERIOD){periodRequests++;periodResult="PERIODO_SOLICITADO";}
         attempts++;awaiting=true;lastRequest=action;
-        events.add((now-start)+"ms:"+nameFor(action)+(action==CLOSE?":FECHAR_MENU":action==PERIOD?":PERIODO_"+periodSeconds+"s":"")+":SOLICITADO");
+        events.add((now-start)+"ms:"+nameFor(action)+(action==CLOSE?":FECHAR_MENU":action==PERIOD?":PERIODO_"+periodSeconds+"s":action==SCROLL_NEXT?":ROLAR_ADIANTE":action==SCROLL_PREV?":ROLAR_ATRAS":"")+":SOLICITADO");
         return action;
     }
     void acknowledge(int action,boolean ok,long now){
         if(done||!awaiting||action!=lastRequest){finish("ESTADO_INCOMPATIVEL");return;}
-        awaiting=false;events.add((now-start)+"ms:"+nameFor(action)+(action==CLOSE?":FECHAR_MENU":action==PERIOD?":PERIODO_"+periodSeconds+"s":"")+(ok?":ACEITO_PELO_ANDROID":":RECUSADO"));
-        if(!ok){if(action==PERIOD)periodResult="PERIODO_NAO_ACEITO";finish(action==CLOSE?"FECHAMENTO_NAO_ACEITO":action==PERIOD?"PERIODO_NAO_ACEITO":"COMANDO_NAO_ACEITO");return;}
-        accepted++;
-        next(action==OPEN?MENU:action==SELECT?AFTER_SELECT:action==PERIOD?AFTER_PERIOD:action==CLOSE?CLOSING:VERIFY,now);
+        awaiting=false;events.add((now-start)+"ms:"+nameFor(action)+(action==CLOSE?":FECHAR_MENU":action==PERIOD?":PERIODO_"+periodSeconds+"s":action==SCROLL_NEXT?":ROLAR_ADIANTE":action==SCROLL_PREV?":ROLAR_ATRAS":"")+(ok?":ACEITO_PELO_ANDROID":":RECUSADO"));
+        if(!ok){if(action==PERIOD)periodResult="PERIODO_NAO_ACEITO";if(isScroll(action))periodResult="ROLAGEM_NAO_ACEITA";finish(action==CLOSE?"FECHAMENTO_NAO_ACEITO":action==PERIOD?"PERIODO_NAO_ACEITO":isScroll(action)?"ROLAGEM_NAO_ACEITA":"COMANDO_NAO_ACEITO");return;}
+        accepted++;if(isScroll(action))scrollAccepted++;
+        next(action==OPEN?MENU:action==SELECT?AFTER_SELECT:action==PERIOD?AFTER_PERIOD:isScroll(action)?AFTER_SCROLL:action==CLOSE?CLOSING:VERIFY,now);
     }
     int step(long now,int win,boolean practice,boolean safe,boolean context,boolean openMenu,boolean otherMenu,boolean selector,String selection,boolean targetClickable,boolean closeOverlay){
         return step(now,win,practice,safe,context,openMenu,otherMenu,selector,selection,targetClickable,closeOverlay,null);
@@ -154,14 +168,32 @@ final class ChartNavigation {
             }else if(!desired.equals(selection))return finish("ALTERACAO_NAO_CONFIRMADA");
             typeConfirmed=true;
             if(periodSeconds>0){
-                if(interval!=null&&interval.agrees()){
-                    periodObserved=interval.header;
-                    if(periodRequests==0)periodFrom=interval.header;
-                    if(interval.header==periodSeconds){
-                        periodConfirmed=true;periodResult=periodRequests==0?"PERIODO_JA_SELECIONADO":"PERIODO_CONFIRMADO_NO_MENU";
-                    }else if(periodRequests==0&&interval.row&&closeOverlay){
+                if(periodRequests==0&&periodAnchor&&(interval==null||interval.header!=periodFrom)){
+                    periodResult="PERIODO_ATUAL_MUDOU_DURANTE_BUSCA";note(periodResult);return finish(periodResult);
+                }
+                if(periodRequests==0&&!periodAnchor&&interval!=null&&interval.anchored()){
+                    periodFrom=interval.header;periodAnchor=true;
+                }
+                // Scrolling can hide the original selection. Keep the original
+                // header anchor, require no explicit contradictory selection,
+                // and verify the exact desired period in the two lists.
+                if(interval!=null&&interval.consistent()&&periodAnchor){
+                    if(interval.header==periodSeconds&&interval.headerListed){
+                        periodObserved=interval.header;
+                        periodConfirmed=true;periodExplicitSelection=interval.agrees();
+                        periodResult=periodRequests==0?"PERIODO_JA_EXIBIDO":"PERIODO_CONFIRMADO_NO_MENU";
+                    }else if(periodRequests>0){
+                        periodResult="PERIODO_NAO_CONFIRMADO";
+                    }else if(phase==AFTER_SCROLL&&interval.viewport.equals(scrollViewport)){
+                        periodResult="ROLAGEM_SEM_AVANCO";
+                    }else if(interval.header==periodFrom&&interval.row&&interval.targetListed&&closeOverlay){
                         return request(PERIOD,now);
-                    }else periodResult=periodRequests>0?"PERIODO_NAO_CONFIRMADO":"OPCAO_PERIODO_INDISPONIVEL";
+                    }else if(interval.header==periodFrom&&!interval.targetListed&&isScroll(interval.scroll)&&closeOverlay&&
+                             scrollRequests<MAX_SCROLLS&&!interval.viewport.isEmpty()&&scrolledViewports.add(interval.viewport)){
+                        scrollViewport=interval.viewport;scrollList=interval.list;return request(interval.scroll,now);
+                    }else if(scrollRequests>=MAX_SCROLLS&&!interval.targetListed){
+                        periodResult="LIMITE_ROLAGEM";
+                    }else periodResult=interval.targetListed?"OPCAO_PERIODO_INDISPONIVEL":"ROLAGEM_INDISPONIVEL";
                 }else periodResult="PERIODO_SEM_CORRESPONDENCIA";
                 if(!periodConfirmed)note(periodResult);
             }

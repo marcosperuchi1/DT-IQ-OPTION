@@ -131,7 +131,8 @@ final class ChartDisplayAction {
     private static final class IntervalScan{
         boolean valid=true;
         int selected;
-        final TreeMap<Integer,Boolean> options=new TreeMap<>();
+        final TreeMap<Integer,Boolean> options=new TreeMap<>(),labelsEnabled=new TreeMap<>();
+        final TreeMap<Integer,Integer> centers=new TreeMap<>();
         AccessibilityNodeInfo row;
         void release(){if(row!=null){row.recycle();row=null;}}
     }
@@ -143,7 +144,7 @@ final class ChartDisplayAction {
             n.getChildCount()==1&&n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
     }
     private static boolean exactRow(AccessibilityNodeInfo row,AccessibilityNodeInfo label,int win,int target){
-        if(!rowState(row,win)||!sameWindow(label,win)||!label.isVisibleToUser()||!label.isEnabled()||
+        if(!rowState(row,win)||!sameWindow(label,win)||!label.isVisibleToUser()||
             label.isSelected()||label.isCheckable()||label.isClickable()||label.isPassword()||label.isEditable()||
             !(PREFIX+"name").equals(label.getViewIdResourceName())||!"android.widget.TextView".equals(String.valueOf(label.getClassName()))||
             label.getChildCount()!=0||ChartNavigation.consistentSeconds(label.getText(),label.getContentDescription())!=target||
@@ -172,13 +173,13 @@ final class ChartDisplayAction {
                 AccessibilityNodeInfo row=n.getParent();
                 if(row==null){out.valid=false;break;}
                 try{
-                    if(!sameWindow(row,win)||!row.isVisibleToUser()||row.isEditable()||row.isPassword()||!bounds(list).contains(bounds(row))||
+                    if(!sameWindow(row,win)||!row.isVisibleToUser()||row.isEditable()||row.isPassword()||!Rect.intersects(bounds(list),bounds(row))||
                         !bounds(row).contains(bounds(n))){out.valid=false;break;}
-                    boolean enabled=list.isEnabled()&&row.isEnabled()&&n.isEnabled();
+                    boolean enabled=list.isEnabled()&&row.isEnabled();
                     boolean selected=n.isSelected()||row.isSelected()||n.isCheckable()&&n.isChecked()||row.isCheckable()&&row.isChecked();
-                    out.options.put(v,enabled);
+                    out.options.put(v,enabled);out.labelsEnabled.put(v,n.isEnabled());out.centers.put(v,bounds(n).centerX());
                     if(selected){if(out.selected!=0){out.valid=false;break;}out.selected=v;}
-                    if(actionList&&enabled&&!selected&&v==target&&exactRow(row,n,win,target)){
+                    if(actionList&&enabled&&!selected&&v==target&&bounds(list).contains(bounds(row))&&exactRow(row,n,win,target)){
                         if(out.row!=null){out.valid=false;break;}
                         out.row=AccessibilityNodeInfo.obtain(row);
                     }
@@ -196,6 +197,33 @@ final class ChartDisplayAction {
         IntervalCheck(ChartNavigation.IntervalView view,AccessibilityNodeInfo row){this.view=view;this.row=row;}
         void release(){if(row!=null){row.recycle();row=null;}}
     }
+    // Native scrolling only on a known horizontal duration list in the
+    // already validated chart popup. Never dispatch a screen gesture.
+    private static boolean horizontalAscending(IntervalScan scan){
+        if(!scan.valid||scan.centers.size()<2)return false;
+        int last=Integer.MIN_VALUE;
+        for(int x:scan.centers.values()){if(x<=last)return false;last=x;}
+        return true;
+    }
+    private static int nativeScroll(AccessibilityNodeInfo list,AccessibilityNodeInfo panel,int win,int direction){
+        if(!sameWindow(list,win)||!list.isVisibleToUser()||!list.isEnabled()||!list.isScrollable()||list.isClickable()||
+            list.isEditable()||list.isPassword()||list.isCheckable()||list.isLongClickable())return 0;
+        String id=list.getViewIdResourceName();
+        if(!(PREFIX+"timerIntervalList").equals(id)&&!(PREFIX+"timerIntervalListWhite").equals(id))return 0;
+        Rect b=bounds(list);if(b.isEmpty()||!bounds(panel).contains(b)||b.width()<2L*b.height())return 0;
+        boolean next=direction==ChartNavigation.SCROLL_NEXT;
+        if(!ChartNavigation.isScroll(direction))return 0;
+        AccessibilityNodeInfo.AccessibilityAction horizontal=next?AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT:AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT;
+        AccessibilityNodeInfo.AccessibilityAction logical=next?AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD:AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD;
+        if(list.getActionList().contains(horizontal))return horizontal.getId();
+        if(list.getActionList().contains(logical))return logical.getId();
+        return 0;
+    }
+    private static int listScroll(AccessibilityNodeInfo panel,String name,int win,int direction){
+        AccessibilityNodeInfo n=unique(panel,name,win);
+        if(n==null)return 0;
+        try{return nativeScroll(n,panel,win,direction);}finally{n.recycle();}
+    }
     private static IntervalCheck inspectInterval(AccessibilityNodeInfo root,int win,Rect screen,int target){
         int header=headerPeriod(root,win);
         ChartNavigation.IntervalView unavailable=new ChartNavigation.IntervalView(header,0,0,false,false,"PAINEL_NAO_VALIDADO");
@@ -206,11 +234,24 @@ final class ChartDisplayAction {
         try{
             main=scanIntervals(panel,"timerIntervalList",win,target,true);
             white=scanIntervals(panel,"timerIntervalListWhite",win,target,false);
-            boolean valid=main.valid&&white.valid&&main.selected>0&&Boolean.TRUE.equals(main.options.get(main.selected))&&
-                (white.selected==0||white.selected==main.selected);
-            boolean row=valid&&header==main.selected&&main.row!=null&&Boolean.TRUE.equals(main.options.get(target));
-            String detail="principal="+main.options+";espelho="+white.options;
-            ChartNavigation.IntervalView view=new ChartNavigation.IntervalView(header,main.selected,white.selected,valid,row,detail);
+            boolean valid=main.valid&&white.valid&&header>0&&(main.selected==0||main.selected==header)&&(white.selected==0||white.selected==header);
+            boolean headerListed=main.options.containsKey(header)&&white.options.containsKey(header);
+            boolean targetListed=main.options.containsKey(target)||white.options.containsKey(target);
+            boolean row=valid&&main.row!=null&&Boolean.TRUE.equals(main.options.get(target))&&white.options.containsKey(target);
+            String viewport=main.options.keySet()+"|"+white.options.keySet();
+            int direction=ChartNavigation.WAIT;
+            String list="";
+            if(valid&&!targetListed&&main.options.keySet().equals(white.options.keySet())&&horizontalAscending(main)&&horizontalAscending(white)){
+                if(target>main.options.lastKey())direction=ChartNavigation.SCROLL_NEXT;
+                else if(target<main.options.firstKey())direction=ChartNavigation.SCROLL_PREV;
+                if(ChartNavigation.isScroll(direction)){
+                    if(listScroll(panel,"timerIntervalList",win,direction)!=0)list="timerIntervalList";
+                    else if(listScroll(panel,"timerIntervalListWhite",win,direction)!=0)list="timerIntervalListWhite";
+                    else direction=ChartNavigation.WAIT;
+                }
+            }
+            String detail="principal_pais="+main.options+";principal_rotulos="+main.labelsEnabled+";espelho_pais="+white.options+";espelho_rotulos="+white.labelsEnabled;
+            ChartNavigation.IntervalView view=new ChartNavigation.IntervalView(header,main.selected,white.selected,valid,row,detail,headerListed,targetListed,direction,viewport,list);
             AccessibilityNodeInfo chosen=row?main.row:null;if(row)main.row=null;
             return new IntervalCheck(view,chosen);
         }finally{if(main!=null)main.release();if(white!=null)white.release();panel.recycle();}
@@ -229,6 +270,31 @@ final class ChartDisplayAction {
             root.getWindowId()!=win||!ChartNavigation.PACKAGE.equals(String.valueOf(root.getPackageName())))return false;
         if(action==ChartNavigation.CLOSE&&!nav.typeConfirmed)return false;
         if(action==ChartNavigation.PERIOD&&(!nav.typeConfirmed||nav.periodRequests!=1||nav.periodFrom<=0||nav.periodFrom==nav.periodSeconds))return false;
+        if(ChartNavigation.isScroll(action)){
+            if(!nav.typeConfirmed||!nav.periodAnchor||nav.periodRequests!=0||nav.scrollRequests<1||
+                nav.scrollRequests>ChartNavigation.MAX_SCROLLS||nav.periodFrom<=0||nav.periodFrom==nav.periodSeconds)return false;
+            IntervalCheck check=inspectInterval(root,win,screen,nav.periodSeconds);
+            try{
+                ChartNavigation.IntervalView v=check.view;
+                if(!v.consistent()||v.header!=nav.periodFrom||v.targetListed||v.scroll!=action||
+                    !nav.scrollViewport.equals(v.viewport)||!nav.scrollList.equals(v.list))return false;
+                AccessibilityNodeInfo panel=unique(root,"contentLayout",win);
+                if(panel==null)return false;
+                try{
+                    AccessibilityNodeInfo n=unique(panel,v.list,win);
+                    if(n==null)return false;
+                    try{
+                        if(!n.refresh()||!State.active()||State.chartNavigation!=nav)return false;
+                        int scrollAction=nativeScroll(n,panel,win,action);
+                        if(scrollAction!=AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.getId()&&
+                            scrollAction!=AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.getId()&&
+                            scrollAction!=AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD.getId()&&
+                            scrollAction!=AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD.getId())return false;
+                        return n.performAction(scrollAction);
+                    }finally{n.recycle();}
+                }finally{panel.recycle();}
+            }finally{check.release();}
+        }
         String name=nav.nameFor(action);
         if(action!=ChartNavigation.PERIOD&&(action==ChartNavigation.CLOSE?!ChartNavigation.DISMISS.equals(name):!allowedName(name)))return false;
         List<AccessibilityNodeInfo> nodes=null;IntervalCheck interval=null;
@@ -237,7 +303,7 @@ final class ChartDisplayAction {
             boolean eligible;
             if(action==ChartNavigation.PERIOD){
                 interval=inspectInterval(root,win,screen,nav.periodSeconds);
-                if(!interval.view.agrees()||!interval.view.row||interval.view.header!=nav.periodFrom||interval.row==null)return false;
+                if(!nav.periodAnchor||!interval.view.consistent()||!interval.view.row||!interval.view.targetListed||interval.view.header!=nav.periodFrom||interval.row==null)return false;
                 n=interval.row;
                 if(!n.refresh()||!rowState(n,win))return false;
                 AccessibilityNodeInfo label=n.getChild(0);

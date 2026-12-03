@@ -118,6 +118,35 @@ public final class ChartNavigationTest{
         pframe(noRetry,4000,true,old);pframe(noRetry,5000,true,old);ok(pframe(noRetry,6000,true,old)==ChartNavigation.PERIOD);noRetry.acknowledge(ChartNavigation.PERIOD,true,6000);
         pframe(noRetry,7000,true,old);pframe(noRetry,8000,true,old);
         ok(pframe(noRetry,9000,true,old)==ChartNavigation.CLOSE&&noRetry.periodRequests==1&&!noRetry.periodConfirmed);
-        System.out.println(checks+" bounded chart display, startup, popup dismissal and interval checks passed");
+        // Captured 0.20.0 case: the visible window only contains short
+        // seconds; the header is in both lists but no selected flag is exposed.
+        ChartNavigation.IntervalView firstPage=new ChartNavigation.IntervalView(5,0,0,true,false,"seconds",true,false,ChartNavigation.SCROLL_NEXT,"[1,5,10,15,30]","timerIntervalList");
+        ChartNavigation.IntervalView minutePage=new ChartNavigation.IntervalView(5,0,0,true,true,"minutes",false,true,ChartNavigation.WAIT,"[60,120,300]","");
+        ChartNavigation.IntervalView chosenPage=new ChartNavigation.IntervalView(60,0,0,true,false,"minutes",true,true,ChartNavigation.WAIT,"[60,120,300]","");
+        ChartNavigation scrolling=new ChartNavigation("VELAS",0,60);
+        frame(scrolling,1000,false,"");frame(scrolling,2000,false,"");frame(scrolling,3000,false,"");scrolling.acknowledge(ChartNavigation.OPEN,true,3000);
+        pframe(scrolling,4000,true,firstPage);pframe(scrolling,5000,true,firstPage);
+        ok(pframe(scrolling,6000,true,firstPage)==ChartNavigation.SCROLL_NEXT&&scrolling.periodFrom==5&&scrolling.scrollRequests==1);
+        scrolling.acknowledge(ChartNavigation.SCROLL_NEXT,true,6000);
+        pframe(scrolling,7000,true,minutePage);pframe(scrolling,8000,true,minutePage);
+        ok(pframe(scrolling,9000,true,minutePage)==ChartNavigation.PERIOD&&scrolling.periodRequests==1);
+        scrolling.acknowledge(ChartNavigation.PERIOD,true,9000);
+        pframe(scrolling,10000,true,chosenPage);pframe(scrolling,11000,true,chosenPage);
+        ok(pframe(scrolling,12000,true,chosenPage)==ChartNavigation.CLOSE&&scrolling.periodConfirmed&&!scrolling.periodExplicitSelection);
+        scrolling.acknowledge(ChartNavigation.CLOSE,true,12000);
+        pframe(scrolling,13000,false,closed);pframe(scrolling,14000,false,closed);
+        ok(pframe(scrolling,15000,false,closed)==ChartNavigation.END&&scrolling.periodConfirmedClosed&&scrolling.scrollAccepted==1);
+        ChartNavigation still=new ChartNavigation("VELAS",0,60);
+        frame(still,1000,false,"");frame(still,2000,false,"");frame(still,3000,false,"");still.acknowledge(ChartNavigation.OPEN,true,3000);
+        pframe(still,4000,true,firstPage);pframe(still,5000,true,firstPage);ok(pframe(still,6000,true,firstPage)==ChartNavigation.SCROLL_NEXT);
+        still.acknowledge(ChartNavigation.SCROLL_NEXT,true,6000);
+        pframe(still,7000,true,firstPage);pframe(still,8000,true,firstPage);
+        ok(pframe(still,9000,true,firstPage)==ChartNavigation.CLOSE&&still.scrollRequests==1&&still.periodResult.equals("ROLAGEM_SEM_AVANCO"));
+        ChartNavigation disabled=new ChartNavigation("VELAS",0,60);
+        frame(disabled,1000,false,"");frame(disabled,2000,false,"");frame(disabled,3000,false,"");disabled.acknowledge(ChartNavigation.OPEN,true,3000);
+        ChartNavigation.IntervalView disabledPage=new ChartNavigation.IntervalView(5,0,0,true,false,"disabled",true,true,ChartNavigation.WAIT,"[5,60]","");
+        pframe(disabled,4000,true,disabledPage);pframe(disabled,5000,true,disabledPage);
+        ok(pframe(disabled,6000,true,disabledPage)==ChartNavigation.CLOSE&&disabled.periodRequests==0&&disabled.periodResult.equals("OPCAO_PERIODO_INDISPONIVEL"));
+        System.out.println(checks+" bounded chart display, interval and native scrolling checks passed");
     }
 }

@@ -5,7 +5,7 @@ import java.util.*;
 /** One explicitly consented, non-financial chart display command.
  * No trading, amount, expiry, account, gestures, arbitrary target or retry path. */
 final class ChartNavigation {
-    static final String VERSION="chart-display-only-v6";
+    static final String VERSION="chart-display-only-v7";
     static final String PACKAGE="com.iqoption";
     static final long LIMIT_MS=45000,LOAD_MS=20000,PHASE_MS=7000;
     static final int STABLE=3,MAX_ACTIONS=4,MAX_PERIOD_ACTIONS=10,MAX_SCROLLS=4;
@@ -38,10 +38,23 @@ final class ChartNavigation {
     }
     int maxActions(){return periodSeconds==0?MAX_ACTIONS:MAX_PERIOD_ACTIONS;}
     String timeout(){return periodSeconds>0&&typeConfirmed&&!periodConfirmed&&phase!=CLOSING?"PERIODO_NAO_CONFIRMADO_POR_TEMPO":typeConfirmed?"FECHAMENTO_NAO_CONFIRMADO_POR_TEMPO":"TEMPO_LIMITE_SEM_CONFIRMACAO";}
+    private static String durationText(CharSequence raw){
+        return raw.toString().replace('\u00a0',' ').replace('\u202f',' ').replace('\u2007',' ').trim();
+    }
+    // Diagnostic token only, never used to authorize a click. Preserve case.
+    // Do not export arbitrary accessibility text or content descriptions.
+    static String durationToken(CharSequence raw){
+        if(raw==null)return "NULO";
+        if(raw.length()>24)return "OMITIDO";
+        String s=durationText(raw);
+        if(s.isEmpty())return "VAZIO";
+        if(!s.matches("(?i)(?:[MH][1-9][0-9]{0,2}|[1-9][0-9]{0,2}\\s*(?:s|seg|segundos?|m|min|minutos?|h|horas?))"))return "NAO_RECONHECIDO";
+        return s;
+    }
     // Do not confuse 1M (possibly month) and 1m (minute).
     static int seconds(CharSequence raw){
         if(raw==null||raw.length()>24)return 0;
-        String s=raw.toString().trim().replace('\u00a0',' ');
+        String s=durationText(raw);
         if(s.matches("[MH][1-9][0-9]{0,2}"))s=s.substring(1)+Character.toLowerCase(s.charAt(0));
         if(s.matches("[1-9][0-9]{0,2}\\s*H"))s=s.toLowerCase(Locale.ROOT);
         if(!s.matches("[1-9][0-9]{0,2}\\s*(?:s|seg|segundos?|m|min|minutos?|h|horas?)"))return 0;
@@ -69,7 +82,7 @@ final class ChartNavigation {
         boolean consistent(){return valid&&header>0&&(selected==0||selected==header)&&(mirror==0||mirror==header);}
         boolean agrees(){return consistent()&&header==selected;}
         boolean anchored(){return consistent()&&headerListed;}
-        String key(){return header+":"+selected+":"+mirror+":"+valid+":"+row+":"+headerListed+":"+targetListed+":"+scroll+":"+list+":"+detail;}
+        String key(){return header+":"+selected+":"+mirror+":"+valid+":"+row+":"+headerListed+":"+targetListed+":"+scroll+":"+list+":"+viewport+":"+detail;}
     }
     String nameFor(int action){
         if(action==OPEN||action==REOPEN)return SELECTOR;
@@ -185,7 +198,7 @@ final class ChartNavigation {
                     }else if(periodRequests>0){
                         periodResult="PERIODO_NAO_CONFIRMADO";
                     }else if(phase==AFTER_SCROLL&&interval.viewport.equals(scrollViewport)){
-                        periodResult="ROLAGEM_SEM_AVANCO";
+                        periodResult="ROLAGEM_SEM_AVANCO";note("ROLAGEM_SEM_MUDANCA_NA_ARVORE");
                     }else if(interval.header==periodFrom&&interval.row&&interval.targetListed&&closeOverlay){
                         return request(PERIOD,now);
                     }else if(interval.header==periodFrom&&!interval.targetListed&&isScroll(interval.scroll)&&closeOverlay&&

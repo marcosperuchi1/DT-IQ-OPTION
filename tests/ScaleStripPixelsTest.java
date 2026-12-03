@@ -129,6 +129,24 @@ final class ScaleStripPixelsTest {
         ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,fiveStrip)).equals("5H"));
         fiveStrip.set(2,new ScaleStripPixels.Candidate("5H",135,2,220));
         ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,fiveStrip)).isEmpty());
+        // 20H is new observed vocabulary, not a guessed intermediate label.
+        float[] twenty=new float[13*5];
+        for(int y=0;y<5;y++){
+            for(int x=0;x<3;x++){
+                twenty[y*13+x]=TWO[y].charAt(x)=='1'?255:0;
+                twenty[y*13+x+4]=zero[y].charAt(x)=='1'?255:0;
+            }
+            for(int x=0;x<5;x++)twenty[y*13+x+8]=H[y].charAt(x)=='1'?255:0;
+        }
+        ScaleStripPixels.Shape twentyShape=ScaleStripPixels.shape(twenty,13,5);
+        extended.add(new ScaleStripPixels.Template("20H",twentyShape));
+        ok(ScaleStripPixels.compare(twentyShape,extended,220).label.equals("20H"));
+        ok(ScaleStripPixels.compare(tenShape,extended,220).label.equals("10H"));
+        ok(ScaleStripPixels.compare(fiveHours,extended,220).label.equals("5H"));
+        ok(vocabulary.indexOf("1D")<vocabulary.indexOf("20H")&&vocabulary.indexOf("20H")<vocabulary.indexOf("18H"));
+        ArrayList<ScaleStripPixels.Candidate> twentyStrip=new ArrayList<>(tenStrip);
+        twentyStrip.set(2,new ScaleStripPixels.Candidate("20H",100,50,220));
+        ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,twentyStrip)).equals("20H"));
         // No selected-scale confirmation or action even when contrast differs.
         System.out.println(checks+" local scale-strip checks passed");
     }

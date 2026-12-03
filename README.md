@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versao 0.20.5 - Descoberta ampliada da escala grafica
+
+O teste da 0.20.4 confirmou M1 ja exibido, abriu e fechou o menu corretamente e nao encontrou rotulos nativos da escala em seis leituras. A busca v2 admite rotulos estritos em pequenos containers e uma faixa inferior ampliada, incluindo elementos agrupados; registra apenas classes, IDs estaticos sanitizados, retangulos aproximados em percentuais inteiros e flags de nos candidatos sem rotulo, alem de contagens de ramos descartados e duracoes fora da faixa. Nao altera a politica de acoes nem confirma escala a partir da geometria. A ausencia de rotulos na nova busca indica necessidade de diagnostico visual separado, nao autoriza clique por coordenada. O teste M1 deve comecar com periodo diferente de M1 para comprovar nova alteracao.
+
 ## Versao 0.20.4 - Diagnostico somente leitura da escala grafica
 
 Teste em aparelho da 0.20.3 confirmou selecao de 30s para 1m e tres leituras apos fechamento, sem rolagem, com escala reduzida manualmente antes do teste. A escala e o periodo das velas sao campos distintos; a escala efetiva nao foi registrada nesse relatorio. Novo diagnostico candidato registra somente rotulos de duracao estritos e flags de nos nativos na faixa inferior a direita do seletor validado, antes/depois da configuracao visual, com contexto e janela ja validados. Preserva diferenca de maiusculas/minusculas, sem inferir escala selecionada, sem imagens ou outros textos, sem novo clique ou alteracao da escala. Ausencia de rotulos candidatos pode indicar interface desenhada sem nos nativos. Mantem o fluxo M1/M5 que funcionou. Teste em aparelho ainda necessario.

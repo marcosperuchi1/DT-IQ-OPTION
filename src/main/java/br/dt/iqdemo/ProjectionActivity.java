@@ -14,7 +14,7 @@ public final class ProjectionActivity extends Activity {
     private CheckBox consent;
     private TextView status;
     private Intent request;
-    private boolean pending,launchDispatched,leftAfterLaunch;
+    private boolean pending,launchDispatched,leftAfterLaunch,scaleOnly;
     private Intent launchAfterConsent;
     private long approvedAt;
     private String approvedPackage="";
@@ -28,22 +28,26 @@ public final class ProjectionActivity extends Activity {
     private Spinner spinner(LinearLayout p,String label,String[] choices){text(p,label,14);Spinner s=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,choices);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);p.addView(s);return s;}
     private void button(LinearLayout p,String title,View.OnClickListener listener){Button b=new Button(this);b.setAllCaps(false);b.setText(title);b.setOnClickListener(listener);p.addView(b);}
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);State.stopIfActive("Observação encerrada antes de compartilhar janela");
+        super.onCreate(state);scaleOnly=getIntent().getBooleanExtra("scaleOnly",false);State.stopIfActive("Observação encerrada antes de compartilhar janela");
         ScrollView scroll=new ScrollView(this);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(22),dp(48),dp(22),dp(30));scroll.addView(p);
-        text(p,"IQ Option • diagnóstico visual "+AppVersion.display(),24);
-        text(p,"Experimento Android 17 (API 37) ou superior. Deixe a IQ Option na conta de prática, EUR/USD Blitz, velas de 1 minuto, expiração de 1 minuto, orientação horizontal, apenas uma aba aberta e menus fechados. Não use conta real, formulários de depósito, credenciais ou outras telas privadas.",16);
+        text(p,(scaleOnly?"IQ Option • escala ao vivo ":"IQ Option • diagnóstico visual ")+AppVersion.display(),24);
+        text(p,scaleOnly?"Experimento somente leitura da escala visual. Deixe a IQ Option principal na conta de prática, EUR/USD Blitz, gráfico horizontal, velas, apenas uma aba e menus fechados. Use a escala atual, sem tocar durante a sessão. Não use conta real ou telas privadas.":"Experimento Android 17 (API 37) ou superior. Deixe a IQ Option na conta de prática, EUR/USD Blitz, velas de 1 minuto, expiração de 1 minuto, orientação horizontal, apenas uma aba aberta e menus fechados. Não use conta real, formulários de depósito, credenciais ou outras telas privadas.",16);
         text(p,"O teste começa automaticamente após a autorização, sem segundo toque. Permaneça na IQ Option até a notificação de encerramento. Voltar ao DT encerra a sessão.",16);
-        duration=spinner(p,"Duração do diagnóstico visual experimental",new String[]{"15 segundos (verificação curta)","45 segundos","180 segundos (sessão completa)"});duration.setSelection(0);
+        duration=spinner(p,"Duração do diagnóstico visual experimental",new String[]{"15 segundos (verificação curta)","45 segundos","180 segundos (sessão completa)"});duration.setSelection(scaleOnly?1:0);duration.setEnabled(!scaleOnly);
         text(p,"Na caixa do Android escolha exclusivamente a janela da IQ Option indicada abaixo. Se aparecer captura da tela inteira, cancele. Não será solicitado áudio. A janela escolhida pode passar temporariamente pela memória do Android. Após todas as validações estruturais, o DT pode conectar uma superfície técnica por até 4 segundos sem consumir pixels, para receber os eventos de dimensões e visibilidade. Só após essas confirmações lê pixels do recorte em quadros aceitos. Nenhuma gravação de imagem ou envio automático.",15);
-        variant=spinner(p,"Aplicativo que será compartilhado",new String[]{"IQ Option (aplicativo principal)","IQ Option (Trading Online)"});
+        variant=spinner(p,"Aplicativo que será compartilhado",new String[]{"IQ Option (aplicativo principal)","IQ Option (Trading Online)"});variant.setEnabled(!scaleOnly);
         asset=field(p,"Único ativo aberto (declarado)","EUR/USD",false);
         mode=spinner(p,"Modalidade declarada",new String[]{"Blitz"});mode.setEnabled(false);asset.setEnabled(false);
-        period=field(p,"Intervalo declarado do candle (segundos)","60",true);period.setEnabled(false);
-        text(p,"Recorte percentual da janela inteira. Padrão horizontal experimental conforme a imagem de referência. Inclui apenas a região de formas de candles; não inclui o cabeçalho, o saldo, o painel de ordens ou os controles laterais.",14);
-        left=field(p,"Esquerda (%)","8",true);top=field(p,"Superior (%)","16",true);right=field(p,"Direita (%)","68",true);bottom=field(p,"Inferior (%)","85",true);
-        button(p,"Restaurar recorte horizontal (8 / 16 / 68 / 85)",v->{left.setText("8");top.setText("16");right.setText("68");bottom.setText("85");});
-        text(p,"Este primeiro teste é de compatibilidade e geometria, não confirma preços OHLC e não gera sinais operacionais. Não altere ativo, conta, zoom ou período enquanto o compartilhamento estiver ativo.",14);
-        consent=new CheckBox(this);consent.setText("Confirmo que escolhi a conta de prática e autorizo uma sessão local pela duração escolhida (15, 45 ou 180 segundos), até 19 quadros (intervalo mínimo de 10 s), somente da janela escolhida. Se o DT não identificar contexto compatível, deverá parar ou não ler pixels. Os botões estáticos de depósito e seleção de conta, se reconhecidos e fora do recorte, são ignorados sem interação. Não autorizo ordens.");p.addView(consent);
+        if(scaleOnly){
+            text(p,"Recorte fixo da faixa inferior da janela: 31–83% da largura, 93–100% da altura. Só lê pixels se o seletor de velas estiver à esquerda e o relógio à direita, ambos reconhecidos e fora do recorte, e todas as verificações existentes de privacidade e janela passarem. A fonte pode não expor toda a faixa; ausência de rótulo não prova ausência de controle. Nenhuma ação na corretora.",15);
+        }else{
+            period=field(p,"Intervalo declarado do candle (segundos)","60",true);period.setEnabled(false);
+            text(p,"Recorte percentual da janela inteira. Padrão horizontal experimental conforme a imagem de referência. Inclui apenas a região de formas de candles; não inclui o cabeçalho, o saldo, o painel de ordens ou os controles laterais.",14);
+            left=field(p,"Esquerda (%)","8",true);top=field(p,"Superior (%)","16",true);right=field(p,"Direita (%)","68",true);bottom=field(p,"Inferior (%)","85",true);
+            button(p,"Restaurar recorte horizontal (8 / 16 / 68 / 85)",v->{left.setText("8");top.setText("16");right.setText("68");bottom.setText("85");});
+        }
+        text(p,scaleOnly?"Somente candidatos de rótulos e contraste da escala, sem confirmar a seleção. Não altere nada durante o compartilhamento.":"Este primeiro teste é de compatibilidade e geometria, não confirma preços OHLC e não gera sinais operacionais. Não altere ativo, conta, zoom ou período enquanto o compartilhamento estiver ativo.",14);
+        consent=new CheckBox(this);consent.setText(scaleOnly?"Confirmo que escolhi a conta de prática e autorizo somente leitura local da faixa inferior indicada, por até 45 segundos, no máximo 5 quadros, somente da janela IQ Option principal. A janela pode passar temporariamente pela memória do Android; o DT processa apenas o recorte aprovado e não salva imagens. Os controles privados reconhecidos devem ficar fora do recorte. Não autorizo cliques ou ordens.":"Confirmo que escolhi a conta de prática e autorizo uma sessão local pela duração escolhida (15, 45 ou 180 segundos), até 19 quadros (intervalo mínimo de 10 s), somente da janela escolhida. Se o DT não identificar contexto compatível, deverá parar ou não ler pixels. Os botões estáticos de depósito e seleção de conta, se reconhecidos e fora do recorte, são ignorados sem interação. Não autorizo ordens.");p.addView(consent);
         button(p,"Autorizar IQ Option e iniciar automaticamente",v->choose());
         status=new TextView(this);status.setTextSize(15);p.addView(status);
         button(p,"Cancelar / voltar",v->{pending=false;request=null;launchAfterConsent=null;handoff.cancel();if(launchDispatched){State.stopIfActive("ENCERRADO_PELO_USUARIO");stopService(new Intent(this,WindowProjectionService.class));}finish();});setContentView(scroll);
@@ -59,12 +63,17 @@ public final class ProjectionActivity extends Activity {
         String symbol=Vision.value("ATIVO",asset.getText().toString()),m=String.valueOf(mode.getSelectedItem());
         String pkg=variant.getSelectedItemPosition()==0?"com.iqoption":"com.iqoption.twa";
         try{
-            int s=Integer.parseInt(period.getText().toString().trim()),l=Integer.parseInt(left.getText().toString().trim()),t=Integer.parseInt(top.getText().toString().trim()),r=Integer.parseInt(right.getText().toString().trim()),b=Integer.parseInt(bottom.getText().toString().trim());
-            if(symbol.isEmpty()||s<1||s>3600||!ChartPixels.validCrop(l,t,r,b)||l<8||t<14||r>80||b>85)throw new IllegalArgumentException();
-            if(getPackageManager().getLaunchIntentForPackage(pkg)==null){status.setText("Aplicativo indicado não está instalado.");return;}
+            int s=scaleOnly?0:Integer.parseInt(period.getText().toString().trim());
+            int l=scaleOnly?ScaleStripProjection.L:Integer.parseInt(left.getText().toString().trim());
+            int t=scaleOnly?ScaleStripProjection.T:Integer.parseInt(top.getText().toString().trim());
+            int r=scaleOnly?ScaleStripProjection.R:Integer.parseInt(right.getText().toString().trim());
+            int b=scaleOnly?ScaleStripProjection.B:Integer.parseInt(bottom.getText().toString().trim());
+            int[] crop=new int[]{l,t,r,b};
             long limit=ProjectionChecks.sessionLimitForIndex(duration.getSelectedItemPosition());
+            if(symbol.isEmpty()||(scaleOnly?!ScaleStripProjection.authorized(pkg,limit,crop):s<1||s>3600||!ChartPixels.validCrop(l,t,r,b)||l<8||t<14||r>80||b>85))throw new IllegalArgumentException();
+            if(getPackageManager().getLaunchIntentForPackage(pkg)==null){status.setText("Aplicativo indicado não está instalado.");return;}
             if(!ProjectionChecks.validSessionLimit(limit))throw new IllegalArgumentException();
-            request=new Intent(this,WindowProjectionService.class).putExtra("durationMs",limit).putExtra("pkg",pkg).putExtra("asset",symbol).putExtra("mode",m).putExtra("period",s).putExtra("crop",new int[]{l,t,r,b});
+            request=new Intent(this,WindowProjectionService.class).putExtra("durationMs",limit).putExtra("pkg",pkg).putExtra("asset",symbol).putExtra("mode",m).putExtra("period",s).putExtra("crop",crop).putExtra("scaleOnly",scaleOnly);
         }catch(Exception e){status.setText("Confira ativo reconhecível, intervalo e recorte interno.");return;}
         try{
             Intent i=AppOnlyProjection.intent(getSystemService(MediaProjectionManager.class));

@@ -106,5 +106,12 @@ final class ScaleTapPlan {
     }
     void dispatchResult(boolean ok){if(requests!=1||terminal)return;accepted=ok;if(!ok)finish("TOQUE_RECUSADO_ANDROID");}
     void callback(boolean ok){if(requests!=1||terminal)return;completed=ok;if(!ok)finish("TOQUE_CANCELADO_ANDROID");else result="TOQUE_CONCLUIDO_AGUARDANDO_RELEITURA";}
+    // A fresh, same-window, successful visual result may permit a separately
+    // authorized chart-only second stage. No coordinates leave this plan.
+    boolean readyForChart(int window,long now){
+        if(!terminal||window<0||priorWindow!=window||priorMs<0||now<priorMs||now-priorMs>2000L||stableBefore<2)return false;
+        if("JA_EM_1H_CANDIDATO".equals(result))return requests==0&&TARGET.equals(before);
+        return "MUDANCA_VISUAL_PARA_1H_OBSERVADA".equals(result)&&requests==1&&accepted&&completed&&afterReads>=2&&TARGET.equals(after)&&!TARGET.equals(before)&&!before.isEmpty();
+    }
     void ended(){if(!terminal)finish(requests>0?"ALTERACAO_NAO_CONFIRMADA":"SEM_TOQUE_VALIDADO");}
 }

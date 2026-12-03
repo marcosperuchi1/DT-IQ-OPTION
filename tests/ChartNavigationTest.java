@@ -13,6 +13,24 @@ public final class ChartNavigationTest{
         return out;
     }
     public static void main(String[] a){
+        // The lower chart scale is distinct from the candle duration.
+        ok(ChartNavigation.scaleToken("2H",null).equals("2H"));
+        ok(ChartNavigation.scaleToken("1M","").equals("1M"));
+        ok(ChartNavigation.scaleToken("1m","1m").equals("1m"));
+        ok(ChartNavigation.scaleToken("1m","1M").isEmpty());
+        ok(ChartNavigation.scaleToken("1\u202fH",null).equals("1H"));
+        ok(ChartNavigation.scaleToken("1:00",null).isEmpty());
+        ok(ChartNavigation.scaleToken("Saldo 2H",null).isEmpty());
+        ok(ChartNavigation.scaleStripBounds(1068,448,230,395,333,445,437,400,504,443));
+        ok(!ChartNavigation.scaleStripBounds(1068,448,230,395,333,445,230,400,333,443));
+        ok(!ChartNavigation.scaleStripBounds(1068,448,230,395,333,445,437,20,504,63));
+        ok(!ChartNavigation.scaleStripBounds(1068,448,230,395,333,445,1030,400,1100,443));
+        ok(!ChartNavigation.scaleStripBounds(1068,448,230,80,333,130,437,85,504,128));
+        ChartNavigation scaleOnly=new ChartNavigation("VELAS",0,60);
+        scaleOnly.recordScale(800,"ROTULOS_CANDIDATOS=2H");
+        ok(scaleOnly.scaleReadings.size()==1&&scaleOnly.attempts==0&&scaleOnly.periodRequests==0);
+        for(int i=0;i<50;i++)scaleOnly.recordScale(900+i,"SEM_ROTULOS_NATIVOS_NA_FAIXA");
+        ok(scaleOnly.scaleReadings.size()==40&&scaleOnly.attempts==0);
         // Actual 0.20.2 report: primary includes 4H at the clipped right
         // edge; mirror stops at 2H. Positions are relative to each list.
         java.util.TreeMap<Integer,Integer> longMain=centers(300,0,600,60,900,180,1800,304,3600,424,7200,544,14400,604);

@@ -321,13 +321,14 @@ public final class WindowProjectionService extends Service {
             }
             if(LiveVision.current==session&&State.active())State.stop(reason);
         }else if(!State.active()){State.status=reason;}
-        closeTechnical("SESSAO_ENCERRADA_DURANTE_INICIALIZACAO");
+        boolean released=true;
+        try{closeTechnical("SESSAO_ENCERRADA_DURANTE_INICIALIZACAO");}catch(RuntimeException e){released=false;}
         if(session!=null&&session.gateAllowedTicks==0)session.technicalEnd="NAO_INICIADA_CONTEXTO_NAO_VALIDADO";
-        detach();
-        VirtualDisplay d=display;display=null;if(d!=null)d.release();
+        try{detach();}catch(RuntimeException e){released=false;}
+        VirtualDisplay d=display;display=null;if(d!=null)try{d.release();}catch(RuntimeException e){released=false;}
         MediaProjection p=projection;projection=null;
-        if(p!=null){try{p.unregisterCallback(callback);}catch(RuntimeException ignored){}try{p.stop();}catch(RuntimeException ignored){}}
-        if(session!=null)session.projectionReleasedForPreparation=true;
+        if(p!=null){try{p.unregisterCallback(callback);}catch(RuntimeException e){released=false;}try{p.stop();}catch(RuntimeException e){released=false;}}
+        if(session!=null)session.projectionReleasedForPreparation=released;
         if(session!=null&&LiveVision.current==session){try{IqVisualStore.save(this,State.report());}catch(Exception e){State.status+=" | relatório não persistido";}}
         else if(validatedRequest&&session==null){try{IqVisualStore.saveLaunchFailure(this,requestedPackage,limitMs,reason,startupError);}catch(Exception ignored){State.status+=" | relatório não persistido";}}
         stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();

@@ -54,6 +54,11 @@ public final class IqVisualActivity extends Activity {
             startActivity(new Intent(this,ProjectionActivity.class).putExtra("scaleOnly",true));
         });
         text(p,"Modo separado: autorização exclusiva de janela e recorte inferior fixo entre os controles nativos de referência. Sem cliques ou alteração de escala. Não modifique a interface durante a leitura.",14);
+        button(p,"Testar seleção automática da escala 1H (um toque)",v->{
+            if(State.active()||!State.connected||!notices())return;
+            startActivity(new Intent(this,ProjectionActivity.class).putExtra("scaleOnly",true).putExtra("scaleTap",true));
+        });
+        text(p,"Novo teste isolado: autorização própria da janela e de um único toque visual em 1H, somente após duas leituras estáveis e contexto validado. Sem ordens; não prepara M1 neste mesmo teste. Se a capacidade de gestos não estiver ativa, reconfigure voluntariamente o serviço DT.",14);
         button(p,"Reconhecer faixa de escalas em print recortado",v->{
             if(State.active())return;
             startActivity(new Intent(this,ScaleImageActivity.class));

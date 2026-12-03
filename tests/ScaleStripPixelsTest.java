@@ -111,6 +111,24 @@ final class ScaleStripPixelsTest {
         ArrayList<ScaleStripPixels.Candidate> oldUncertain=new ArrayList<>(tenStrip);
         oldUncertain.set(2,new ScaleStripPixels.Candidate("INDEFINIDO",135,2,220));
         ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,oldUncertain)).isEmpty());
+        // 5H is a separate label from 5m and from the previously added 10H.
+        // Synthetic shapes only: measured device glyph scores must be validated separately.
+        String[] five={"111","100","111","001","111"};
+        String[] lowerM={"00000","11010","10101","10101","10101"};
+        ScaleStripPixels.Shape fiveHours=ScaleStripPixels.shape(glyph(five,H),9,5);
+        ScaleStripPixels.Shape fiveMinutes=ScaleStripPixels.shape(glyph(five,lowerM),9,5);
+        extended.add(new ScaleStripPixels.Template("5H",fiveHours));
+        extended.add(new ScaleStripPixels.Template("5m",fiveMinutes));
+        ok(ScaleStripPixels.compare(fiveHours,extended,220).label.equals("5H"));
+        ok(ScaleStripPixels.compare(fiveMinutes,extended,115).label.equals("5m"));
+        ok(ScaleStripPixels.compare(tenShape,extended,220).label.equals("10H"));
+        ok(ScaleStripPixels.compare(a,extended,115).label.equals("1H"));
+        ok(vocabulary.indexOf("6H")<vocabulary.indexOf("5H")&&vocabulary.indexOf("5H")<vocabulary.indexOf("4H"));
+        ArrayList<ScaleStripPixels.Candidate> fiveStrip=new ArrayList<>(tenStrip);
+        fiveStrip.set(2,new ScaleStripPixels.Candidate("5H",100,50,220));
+        ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,fiveStrip)).equals("5H"));
+        fiveStrip.set(2,new ScaleStripPixels.Candidate("5H",135,2,220));
+        ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,fiveStrip)).isEmpty());
         // No selected-scale confirmation or action even when contrast differs.
         System.out.println(checks+" local scale-strip checks passed");
     }

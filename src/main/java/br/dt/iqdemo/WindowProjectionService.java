@@ -23,6 +23,7 @@ public final class WindowProjectionService extends Service {
     private MediaProjection projection;private VirtualDisplay display;private ImageReader reader;
     private LiveVision.Session session;
     private boolean scaleTapRequested,prepareChartRequested;
+    private int preparationPeriod=60;
     private java.util.List<ScaleStripPixels.Template> scaleTemplates;
     private SurfaceTexture technicalTexture;private Surface technicalSurface;
     private long technicalSince;
@@ -65,7 +66,7 @@ public final class WindowProjectionService extends Service {
         Intent open=new Intent(this,IqVisualActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent view=PendingIntent.getActivity(this,385,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentTitle("DT: janela compartilhada por até "+(limitMs/1000L)+" s").setContentText(prepareChartRequested?"Preparação visual 1H e M1 — etapa de escala, não abra notificações":scaleTapRequested?"Teste de escala 1H — máximo um toque, sem ordens":"Somente diagnóstico local, sem áudio ou ordens")
+            .setContentTitle("DT: janela compartilhada por até "+((prepareChartRequested?State.PREPARATION_LIMIT_MS:limitMs)/1000L)+" s").setContentText(prepareChartRequested?"Preparação visual 1H + M"+(preparationPeriod/60)+" — não abra notificações":scaleTapRequested?"Teste de escala 1H — máximo um toque, sem ordens":"Somente diagnóstico local, sem áudio ou ordens")
             .setContentIntent(view).addAction(new Notification.Action.Builder(null,"Encerrar",off).build()).setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_SERVICE).build();
     }
@@ -78,12 +79,13 @@ public final class WindowProjectionService extends Service {
         boolean scaleOnly=i.getBooleanExtra("scaleOnly",false);
         scaleTapRequested=i.getBooleanExtra("scaleTap",false);
         prepareChartRequested=i.getBooleanExtra("prepareChart",false);
+        preparationPeriod=i.getIntExtra("preparationPeriod",60);
         limitMs=i.getLongExtra("durationMs",0L);
         Intent token=i.getParcelableExtra("permission",Intent.class);
         int result=i.getIntExtra("resultCode",Activity.RESULT_CANCELED);
         boolean cropOk=scaleOnly?period==0&&ScaleStripProjection.authorized(pkg,limitMs,crop):
             period>=1&&period<=3600&&crop!=null&&crop.length==4&&ChartPixels.validCrop(crop[0],crop[1],crop[2],crop[3])&&crop[0]>=8&&crop[1]>=14&&crop[2]<=80&&crop[3]<=85;
-        if(prepareChartRequested&&(!scaleOnly||!scaleTapRequested||!ChartNavigation.PACKAGE.equals(pkg)||!"EUR/USD".equals(asset)||!"Blitz".equals(mode))){end("AUTORIZACAO_PREPARACAO_INVALIDA");return START_NOT_STICKY;}
+        if(prepareChartRequested&&(!scaleOnly||!scaleTapRequested||!ChartNavigation.periodAllowed(preparationPeriod)||!ChartNavigation.PACKAGE.equals(pkg)||!"EUR/USD".equals(asset)||!"Blitz".equals(mode))){end("AUTORIZACAO_PREPARACAO_INVALIDA");return START_NOT_STICKY;}
         if(scaleTapRequested&&(!scaleOnly||!ObserveService.scaleTapAvailable())){end("CAPACIDADE_OU_AUTORIZACAO_GESTO_INVALIDA");return START_NOT_STICKY;}
         if(!ProjectionChecks.validSessionLimit(limitMs)||Build.VERSION.SDK_INT<37||!Labels.allowed(pkg)||asset==null||Vision.value("ATIVO",asset).isEmpty()||mode==null||Vision.value("MODALIDADE",mode).isEmpty()||!cropOk||result!=Activity.RESULT_OK||token==null||!State.connected){
             end("PARAMETROS_OU_AUTORIZACAO_INVALIDOS");return START_NOT_STICKY;
@@ -100,7 +102,12 @@ public final class WindowProjectionService extends Service {
             else LiveVision.beginProjection(asset,mode,period,crop[0],crop[1],crop[2],crop[3]);
             session=LiveVision.active();
             session.integratedPreparation=prepareChartRequested;
-            if(prepareChartRequested)session.preparationHandoff="AGUARDANDO_ESCALA";
+            if(prepareChartRequested){
+                session.preparationPeriod=preparationPeriod;
+                session.scaleTap=new ScaleTapPlan(true);session.initialScaleTap=session.scaleTap;
+                session.phaseStarted=State.began;
+                session.preparationHandoff="AGUARDANDO_ESCALA";
+            }
             begin=SystemClock.elapsedRealtime();
             session.projectionConsent=true;session.projectionLimitMs=limitMs;
             startupPhase="OBTER_MEDIA_PROJECTION";
@@ -121,8 +128,29 @@ public final class WindowProjectionService extends Service {
     }
     private void tick(){
         if(ending||session==null)return;
-        if(SystemClock.elapsedRealtime()-begin>=limitMs||LiveVision.active()!=session){end("SESSAO_ENCERRADA");return;}
-        if(session.attempts>=(session.scaleOnly?5:LiveVision.MAX_PROJECTION_ATTEMPTS)&&reader==null){end("LIMITE_DE_QUADROS");return;}
+        long now=SystemClock.elapsedRealtime();
+        if(!State.active()||session!=LiveVision.current||State.began!=session.began||
+            now-begin>=(session.integratedPreparation?State.PREPARATION_LIMIT_MS:limitMs)){end("SESSAO_ENCERRADA");return;}
+        if(session.integratedPreparation){
+            if(session.preparationPhase==1){
+                // Never capture pixels while the native menu is being used.
+                if(!session.projectionPausedForPreparation||reader!=null||technicalSurface!=null||technicalTexture!=null||
+                    display==null||display.getSurface()!=null||!visible||!resizeSeen||projection==null){
+                    end("SUPERFICIE_OU_CONTEXTO_INCOMPATIVEL_DURANTE_MENU");return;
+                }
+                ChartNavigation nav=State.chartNavigation;
+                if(nav==null){end("ETAPA_PERIODO_INCOMPATIVEL");return;}
+                if(nav.done){
+                    if(!nav.confirmedPeriod()){end(nav.result);return;}
+                    if(!State.beginFinalScale(session,now)){end("TRANSICAO_REVALIDACAO_INCOMPATIVEL");return;}
+                }else if(now-session.phaseStarted>=ChartNavigation.LIMIT_MS){end("TEMPO_LIMITE_PERIODO");return;}
+                return;
+            }
+            long stageLimit=session.preparationPhase==0?State.PREPARATION_INITIAL_MS:State.PREPARATION_FINAL_MS;
+            if(now-session.phaseStarted>=stageLimit){end("TEMPO_LIMITE_ESCALA_ETAPA_"+(session.preparationPhase+1));return;}
+        }
+        if(LiveVision.active()!=session){end("SESSAO_ENCERRADA");return;}
+        if((session.integratedPreparation?session.phaseAttempts:session.attempts)>=session.captureLimit()&&reader==null){end("LIMITE_DE_QUADROS");return;}
         session.projectionTicks++;
         if(!resizeSeen)session.waitingResizeTicks++;
         if(!visible)session.waitingVisibilityTicks++;
@@ -230,7 +258,7 @@ public final class WindowProjectionService extends Service {
                     LiveVision.recordScale(session,scale);
                     if(session.scaleTap!=null){
                         long now=SystemClock.elapsedRealtime();
-                        target=session.scaleTap.observe(scale,sample.width,sample.height,gate.window,now,now-session.began);
+                        target=session.scaleTap.observe(scale,sample.width,sample.height,gate.window,now,now-(session.integratedPreparation?session.phaseStarted:session.began));
                         tapGate=gate;
                     }
                 }else{
@@ -248,7 +276,33 @@ public final class WindowProjectionService extends Service {
         if(stop!=null){if(session!=null)LiveVision.discarded(session,stop);end(stop);return;}
         if(target!=null&&tapGate!=null&&!ending&&visible&&resizeSeen&&LiveVision.active()==session)
             ObserveService.attemptScaleTap(session,tapGate,target);
-        if(session!=null&&session.scaleTap!=null&&session.scaleTap.terminal&&!ending)end(session.scaleTap.result);
+        if(session!=null&&session.scaleTap!=null&&session.scaleTap.terminal&&!ending){
+            if(!session.integratedPreparation){end(session.scaleTap.result);return;}
+            long now=SystemClock.elapsedRealtime();
+            ObserveService.ProjectionGate fresh=ObserveService.checkProjection(session);
+            if(!fresh.ok||!visible||!resizeSeen||!ProjectionChecks.match(contentW,contentH,fresh.width,fresh.height)||
+                !session.scaleTap.readyForChart(fresh.window,now)){end(fresh.ok?session.scaleTap.result:fresh.reason);return;}
+            if(session.preparationPhase==0){
+                // Same approved display, no surface attached. No token reuse,
+                // no new virtual display, no frames while the menu is open.
+                try{
+                    if(reader!=null||technicalTexture!=null||technicalSurface!=null||display==null||projection==null)
+                        throw new IllegalStateException();
+                    display.setSurface(null);
+                    if(display.getSurface()!=null)throw new IllegalStateException();
+                    session.projectionPausedForPreparation=true;
+                    if(!State.continueChartPreparation(session,fresh.window,fresh.left,fresh.top,fresh.width,fresh.height,SystemClock.elapsedRealtime()))
+                        throw new IllegalStateException();
+                }catch(RuntimeException e){end("TRANSICAO_PERIODO_INCOMPATIVEL");}
+                return;
+            }
+            if(session.preparationPhase==2){
+                session.preparationFinalValidated=true;
+                session.preparationFinalResult=session.scaleTap.result;
+                end("PERIODO_E_ESCALA_FINAL_1H_OBSERVADOS");return;
+            }
+            end("ETAPA_ESCALA_INCOMPATIVEL");
+        }
     }
     private void detach(){
         if(display!=null)try{display.setSurface(null);}catch(RuntimeException ignored){}
@@ -259,51 +313,24 @@ public final class WindowProjectionService extends Service {
     private void end(String reason){
         if(ending)return;ending=true;h.removeCallbacks(pulse);
         if(session!=null&&session.scaleTap!=null)session.scaleTap.ended();
-        ObserveService.ProjectionGate handoff=null;
-        boolean integrated=session!=null&&session.integratedPreparation;
-        // Only the successful terminal readback, not timeout/cancellation,
-        // may lead to the separately consented chart-only stage.
-        if(integrated&&session==LiveVision.active()&&session.scaleTap!=null&&
-            reason.equals(session.scaleTap.result)&&visible&&resizeSeen&&reader==null&&
-            technicalSurface==null&&technicalTexture==null&&projection!=null&&display!=null){
-            ObserveService.ProjectionGate fresh=ObserveService.checkProjection(session);
-            if(fresh.ok&&ProjectionChecks.match(contentW,contentH,fresh.width,fresh.height)&&
-                session.scaleTap.readyForChart(fresh.window,SystemClock.elapsedRealtime()))handoff=fresh;
-        }
         if(session!=null){
             session.projectionEnd=reason;session.projectionStartupPhase=startupPhase;session.projectionStartupError=startupError;
-            if(integrated)session.preparationHandoff=handoff==null?"TRANSICAO_NAO_AUTORIZADA_OU_CONTEXTO_NAO_VALIDADO":"ENCERRANDO_PROJECAO_ANTES_M1";
-            if(handoff==null&&LiveVision.current==session)State.stop(reason);
+            if(session.integratedPreparation){
+                if(session.preparationPhase==0)session.preparationHandoff="ETAPA_PERIODO_NAO_INICIADA";
+                if(session.preparationPhase==2&&!session.preparationFinalValidated)session.preparationFinalResult=reason;
+            }
+            if(LiveVision.current==session&&State.active())State.stop(reason);
         }else if(!State.active()){State.status=reason;}
-        boolean released=true;
-        try{closeTechnical("SESSAO_ENCERRADA_DURANTE_INICIALIZACAO");}catch(RuntimeException e){released=false;}
+        closeTechnical("SESSAO_ENCERRADA_DURANTE_INICIALIZACAO");
         if(session!=null&&session.gateAllowedTicks==0)session.technicalEnd="NAO_INICIADA_CONTEXTO_NAO_VALIDADO";
-        try{detach();}catch(RuntimeException e){released=false;}
-        VirtualDisplay d=display;display=null;
-        if(d!=null)try{d.release();}catch(RuntimeException e){released=false;}
+        detach();
+        VirtualDisplay d=display;display=null;if(d!=null)d.release();
         MediaProjection p=projection;projection=null;
-        if(p!=null){
-            try{p.unregisterCallback(callback);}catch(RuntimeException e){released=false;}
-            try{p.stop();}catch(RuntimeException e){released=false;}
-        }
-        try{stopForeground(STOP_FOREGROUND_REMOVE);}catch(RuntimeException e){released=false;}
-        boolean continued=false;
-        if(handoff!=null&&session==LiveVision.current){
-            if(released){
-                session.projectionReleasedForPreparation=true;
-                try{continued=State.continueChartPreparation(session,handoff.window,handoff.left,handoff.top,handoff.width,handoff.height,SystemClock.elapsedRealtime());}
-                catch(RuntimeException ignored){continued=false;}
-            }
-            if(!continued){
-                session.preparationHandoff=released?"TRANSICAO_M1_EXPIRADA_OU_INCOMPATIVEL":"FALHA_LIBERACAO_PROJECAO";
-                State.stop(session.preparationHandoff);
-            }
-        }
-        if(!continued){
-            if(session!=null&&LiveVision.current==session){try{IqVisualStore.save(this,State.report());}catch(Exception e){State.status+=" | relatório não persistido";}}
-            else if(validatedRequest&&session==null){try{IqVisualStore.saveLaunchFailure(this,requestedPackage,limitMs,reason,startupError);}catch(Exception ignored){State.status+=" | relatório não persistido";}}
-        }
-        stopSelf();
+        if(p!=null){try{p.unregisterCallback(callback);}catch(RuntimeException ignored){}try{p.stop();}catch(RuntimeException ignored){}}
+        if(session!=null)session.projectionReleasedForPreparation=true;
+        if(session!=null&&LiveVision.current==session){try{IqVisualStore.save(this,State.report());}catch(Exception e){State.status+=" | relatório não persistido";}}
+        else if(validatedRequest&&session==null){try{IqVisualStore.saveLaunchFailure(this,requestedPackage,limitMs,reason,startupError);}catch(Exception ignored){State.status+=" | relatório não persistido";}}
+        stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
     }
     @Override public void onDestroy(){end("SERVICO_ENCERRADO");super.onDestroy();}
 }

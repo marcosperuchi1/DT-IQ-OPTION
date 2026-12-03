@@ -5,7 +5,7 @@ import java.util.*;
 /** One explicitly consented, non-financial chart display command.
  * No trading, amount, expiry, account, gestures, arbitrary target or retry path. */
 final class ChartNavigation {
-    static final String VERSION="chart-display-only-v13";
+    static final String VERSION="chart-display-only-v14";
     static final String PACKAGE="com.iqoption";
     static final long LIMIT_MS=45000,LOAD_MS=20000,PHASE_MS=7000,SCALE_WAIT_MS=16000;
     static final int STABLE=3,MAX_ACTIONS=4,MAX_PERIOD_ACTIONS=10,MAX_SCROLLS=4;
@@ -17,9 +17,13 @@ final class ChartNavigation {
     final int periodSeconds;
     boolean assistedScaleAllowed=true;
     private int[] handoffBounds;
+    static boolean periodAllowed(int period){return period==60||period==300||period==600;}
     static ChartNavigation afterValidatedScale(long now,int win,int l,int t,int w,int h){
-        if(win<0||l<0||t<0||w<=h||h<=0)throw new IllegalArgumentException("Janela incompatível");
-        ChartNavigation nav=new ChartNavigation("VELAS",now,60);
+        return afterValidatedScale(now,win,l,t,w,h,60);
+    }
+    static ChartNavigation afterValidatedScale(long now,int win,int l,int t,int w,int h,int period){
+        if(win<0||l<0||t<0||w<=h||h<=0||!periodAllowed(period))throw new IllegalArgumentException("Janela ou período incompatível");
+        ChartNavigation nav=new ChartNavigation("VELAS",now,period);
         nav.window=win;nav.assistedScaleAllowed=false;nav.handoffBounds=new int[]{l,t,w,h};
         return nav;
     }
@@ -47,10 +51,11 @@ final class ChartNavigation {
     ChartNavigation(String target,long now){this(target,now,0);}
     ChartNavigation(String target,long now,int period){
         if(!"LINHA".equals(target)&&!"VELAS".equals(target))throw new IllegalArgumentException("Tipo visual inválido");
-        if(period!=0&&(!"VELAS".equals(target)||(period!=60&&period!=300)))throw new IllegalArgumentException("Período visual inválido");
+        if(period!=0&&(!"VELAS".equals(target)||!periodAllowed(period)))throw new IllegalArgumentException("Período visual inválido");
         desired=target;periodSeconds=period;start=phaseStart=now;
         if(period>0)periodResult="AGUARDANDO_PERIODO";
     }
+    boolean confirmedPeriod(){return done&&typeConfirmed&&periodConfirmedClosed&&menuClosedConfirmed&&"PERIODO_VISUAL_CONFIRMADO_MENU_FECHADO".equals(result);}
     int maxActions(){return periodSeconds==0?MAX_ACTIONS:MAX_PERIOD_ACTIONS;}
     String timeout(){if(phase==WAIT_SCALE)return SCALE_REQUIRED;return periodSeconds>0&&typeConfirmed&&!periodConfirmed&&phase!=CLOSING?"PERIODO_NAO_CONFIRMADO_POR_TEMPO":typeConfirmed?"FECHAMENTO_NAO_CONFIRMADO_POR_TEMPO":"TEMPO_LIMITE_SEM_CONFIRMACAO";}
     private static String durationText(CharSequence raw){

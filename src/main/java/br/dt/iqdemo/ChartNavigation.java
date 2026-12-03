@@ -5,7 +5,7 @@ import java.util.*;
 /** One explicitly consented, non-financial chart display command.
  * No trading, amount, expiry, account, gestures, arbitrary target or retry path. */
 final class ChartNavigation {
-    static final String VERSION="chart-display-only-v8";
+    static final String VERSION="chart-display-only-v9";
     static final String PACKAGE="com.iqoption";
     static final long LIMIT_MS=45000,LOAD_MS=20000,PHASE_MS=7000;
     static final int STABLE=3,MAX_ACTIONS=4,MAX_PERIOD_ACTIONS=10,MAX_SCROLLS=4;
@@ -21,7 +21,7 @@ final class ChartNavigation {
     final Set<String> scrolledViewports=new HashSet<>();
     boolean periodConfirmed,periodConfirmedClosed;
     String periodResult="NAO_SOLICITADO";
-    final ArrayList<String> periodReadings=new ArrayList<>();
+    final ArrayList<String> periodReadings=new ArrayList<>(),scaleReadings=new ArrayList<>();
     final long start;
     long phaseStart;
     int phase=READY,window=-1,stable,attempts,accepted,validFrames,loadingFrames;
@@ -50,6 +50,32 @@ final class ChartNavigation {
         if(s.isEmpty())return "VAZIO";
         if(!s.matches("(?i)(?:[MH][1-9][0-9]{0,2}|[1-9][0-9]{0,2}\\s*(?:s|seg|segundos?|m|min|minutos?|h|horas?))"))return "NAO_RECONHECIDO";
         return s;
+    }
+    // Read-only candidate label on the lower scale strip. Preserve the
+    // distinction between 1M and 1m; never convert it to candle seconds.
+    private static String scaleTokenOne(CharSequence raw){
+        if(raw==null)return "";
+        if(raw.length()>24)return null;
+        String s=durationText(raw);
+        if(s.isEmpty())return "";
+        if(!s.matches("[1-9][0-9]{0,2}\\s*[sSmMhHdDwW]"))return null;
+        return s.replaceAll("\\s+","");
+    }
+    static String scaleToken(CharSequence text,CharSequence description){
+        String a=scaleTokenOne(text),b=scaleTokenOne(description);
+        if(a==null||b==null||!a.isEmpty()&&!b.isEmpty()&&!a.equals(b))return "";
+        return a.isEmpty()?b:a;
+    }
+    // Only labels to the right of the verified selector, on the same
+    // lower horizontal band. Geometry is evidence, not an action target.
+    static boolean scaleStripBounds(int w,int h,int al,int at,int ar,int ab,int l,int t,int r,int b){
+        if(w<=h||w<320||h<180||al<0||at<0||ar<=al||ab<=at||ar>w||ab>h||at*100L<65L*h)return false;
+        if(l<ar||t<0||r>w||b>h||r<=l||b<=t||r-l>2L*(ar-al)||b-t>2L*(ab-at))return false;
+        return Math.abs((long)t+b-at-ab)<=Math.max(8L,ab-at);
+    }
+    void recordScale(long now,String evidence){
+        if(periodSeconds>0&&scaleReadings.size()<40)
+            scaleReadings.add((now-start)+"ms:fase="+phase+":"+evidence);
     }
     // Do not confuse 1M (possibly month) and 1m (minute).
     static int seconds(CharSequence raw){

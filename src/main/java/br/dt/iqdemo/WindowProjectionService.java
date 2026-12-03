@@ -66,7 +66,7 @@ public final class WindowProjectionService extends Service {
         Intent open=new Intent(this,IqVisualActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent view=PendingIntent.getActivity(this,385,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentTitle("DT: janela compartilhada por até "+((prepareChartRequested?State.PREPARATION_LIMIT_MS:limitMs)/1000L)+" s").setContentText(prepareChartRequested?"Preparação visual 1H + M"+(preparationPeriod/60)+" — não abra notificações":scaleTapRequested?"Teste de escala 1H — máximo um toque, sem ordens":"Somente diagnóstico local, sem áudio ou ordens")
+            .setContentTitle("DT: janela compartilhada por até "+((prepareChartRequested?State.PREPARATION_LIMIT_MS:limitMs)/1000L)+" s").setContentText(prepareChartRequested?"Preparação visual "+ScaleTapPlan.preferredScale(preparationPeriod)+" + M"+(preparationPeriod/60)+" — não abra notificações":scaleTapRequested?"Teste de escala 1H — máximo um toque, sem ordens":"Somente diagnóstico local, sem áudio ou ordens")
             .setContentIntent(view).addAction(new Notification.Action.Builder(null,"Encerrar",off).build()).setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_SERVICE).build();
     }
@@ -104,7 +104,7 @@ public final class WindowProjectionService extends Service {
             session.integratedPreparation=prepareChartRequested;
             if(prepareChartRequested){
                 session.preparationPeriod=preparationPeriod;
-                session.scaleTap=new ScaleTapPlan(true);session.initialScaleTap=session.scaleTap;
+                session.scaleTap=new ScaleTapPlan(true,preparationPeriod,false);session.initialScaleTap=session.scaleTap;
                 session.phaseStarted=State.began;
                 session.preparationHandoff="AGUARDANDO_ESCALA";
             }
@@ -299,7 +299,7 @@ public final class WindowProjectionService extends Service {
             if(session.preparationPhase==2){
                 session.preparationFinalValidated=true;
                 session.preparationFinalResult=session.scaleTap.result;
-                end("PERIODO_E_ESCALA_FINAL_1H_OBSERVADOS");return;
+                end(session.scaleTap.finalStatus());return;
             }
             end("ETAPA_ESCALA_INCOMPATIVEL");
         }

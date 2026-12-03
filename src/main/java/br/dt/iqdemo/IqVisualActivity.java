@@ -48,6 +48,12 @@ public final class IqVisualActivity extends Activity {
         text(p,"Teste até 45 segundos. O DT tenta abrir o menu, selecionar somente Linha ou Velas, reler a seleção e tentar fechar pelo fundo identificado do próprio painel. Não altera expiração, valor, conta ou envia ordens. Voltar ao DT cancela o teste. Nenhum gesto ou coordenada de clique.",14);
         periodCommand=button(p,"Preparar gráfico de velas — M1 / M5",v->choosePeriodCommand());
         text(p,"Seleciona Velas e o período escolhido; até quatro rolagens nativas. Se a busca por períodos menores não avançar, tenta fechar o menu e pedir um ajuste manual da escala para 1H ou 2H. Pode retomar uma vez após detectar um período menor estável. Não toca a escala diretamente. Sem ordens. Até 45 s.",14);
+        text(p,"Experimento visual separado • imagem local",18);
+        button(p,"Reconhecer faixa de escalas em print recortado",v->{
+            if(State.active())return;
+            startActivity(new Intent(this,ScaleImageActivity.class));
+        });
+        text(p,"Selecione apenas o recorte da faixa das escalas, sem gráfico nem saldo. Diagnóstico de rótulos por imagem, sem captura ao vivo ou ação na corretora.",14);
         button(p,"Voltar à tela principal",v->finish());
         text(p,"Leitura estrutural alternativa (sem compartilhamento de tela)",18);
         start=button(p,"Leitura estrutural IQ Option — 45 segundos",v->startStructural(false));

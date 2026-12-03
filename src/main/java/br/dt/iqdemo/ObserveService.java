@@ -34,7 +34,8 @@ public final class ObserveService extends AccessibilityService {
         final Set<String> probeBlocks=new TreeSet<>();
         final ControlReadout.Frame controls=new ControlReadout.Frame();
         void probeBlock(String reason){probeUnsafe=true;probeBlocks.add(reason);}
-        boolean loadingBrand,loadingProgress,foreignVisible,fundsMentioned;
+        boolean loadingBrand,loadingProgress,foreignVisible,fundsMentioned,navUnsafe;
+        final Set<String> navReasons=new TreeSet<>();
         final Set<String> privateCategories=new TreeSet<>(), privacyDetails=new TreeSet<>();
         final LinkedHashMap<String,JSONObject> inventory=new LinkedHashMap<>();
         final LinkedHashMap<String,JSONObject> candidates=new LinkedHashMap<>();
@@ -45,7 +46,7 @@ public final class ObserveService extends AccessibilityService {
         AccessibilityNodeInfo root=null;
         try{
             root=getRootInActiveWindow();
-            if(root==null||!State.target.equals(str(root.getPackageName()))||!Labels.allowed(str(root.getPackageName()))){State.missing++;if(State.controlSurvey!=null)State.controlSurvey.block("JANELA_ALVO_AUSENTE");if(State.menuSurvey!=null)State.menuSurvey.reset();LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,"JANELA_ALVO_AUSENTE");ChartClickProbe p=State.chartProbe;if(p!=null&&p.step(android.os.SystemClock.elapsedRealtime(),-1,false,false,false,false,false,false,false)==ChartClickProbe.END)State.stop(p.result);return;}
+            if(root==null||!State.target.equals(str(root.getPackageName()))||!Labels.allowed(str(root.getPackageName()))){State.missing++;if(State.chartNavigation!=null&&State.chartNavigation.missing(android.os.SystemClock.elapsedRealtime())==ChartNavigation.END)State.stop(State.chartNavigation.result);if(State.controlSurvey!=null)State.controlSurvey.block("JANELA_ALVO_AUSENTE");if(State.menuSurvey!=null)State.menuSurvey.reset();LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,"JANELA_ALVO_AUSENTE");ChartClickProbe p=State.chartProbe;if(p!=null&&p.step(android.os.SystemClock.elapsedRealtime(),-1,false,false,false,false,false,false,false)==ChartClickProbe.END)State.stop(p.result);return;}
             Frame f=new Frame();f.rootWindow=root.getWindowId();root.getBoundsInScreen(f.rootBounds);walk(root,0,f);
             if(f.password){if(State.chartProbe!=null){recordProbe(State.chartProbe,f);State.chartProbe.finish("CAMPO_SENHA");}LiveVision.Session s=LiveVision.active();if(s!=null)LiveVision.blocked(s,"CAMPO_SENHA");State.privateScreens++;State.ignoredSensitive+=f.sensitive;State.stop("Tela sensível: observação interrompida");return;}
             String account=Vision.combineAccount(f.demo,f.real,f.conflict,f.unknown,f.otherReal);
@@ -75,9 +76,48 @@ public final class ObserveService extends AccessibilityService {
                     State.menuSurvey.observe(menus,android.os.SystemClock.elapsedRealtime()-State.began);
                 }else State.menuSurvey.reset();
             }
+            if(State.chartNavigation!=null&&State.active())navigateChart(root,f,account);
             if(State.chartProbe!=null&&State.active())probeChart(root,f,account);
         }catch(RuntimeException|JSONException e){State.stop("Leitura interrompida por erro de compatibilidade");}
         finally{if(root!=null)root.recycle();}
+    }
+    private void navigateChart(AccessibilityNodeInfo root,Frame f,String account){
+        ChartNavigation nav=State.chartNavigation;long now=android.os.SystemClock.elapsedRealtime();
+        if(nav==null||nav.done||!State.active())return;
+        android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
+        boolean notice=nm!=null&&nm.areNotificationsEnabled()&&(android.os.Build.VERSION.SDK_INT<33||checkSelfPermission("android.permission.POST_NOTIFICATIONS")==android.content.pm.PackageManager.PERMISSION_GRANTED);
+        boolean practice=Vision.DEMO.equals(account);
+        boolean safe=notice&&root.isVisibleToUser()&&f.rootBounds.width()>f.rootBounds.height()&&!f.password&&!f.truncated&&!f.foreignVisible&&!f.otherReal&&!f.editableVisible&&!f.fundsMentioned&&!f.navUnsafe&&LiveVision.active()==null;
+        if(!safe){for(String s:f.navReasons)nav.note(s);if(f.editableVisible)nav.note("CAMPO_EDITAVEL_VISIVEL");if(f.fundsMentioned)nav.note("ROTULO_FINANCEIRO");if(!notice)nav.note("NOTIFICACOES_INDISPONIVEIS");}
+        boolean chartMenu=f.chartMenuTitle;
+        // Never act if any unrelated menu or native expiration list is visible.
+        boolean expiryMenu=visibleKnown(root,f.rootWindow,"expirations");
+        boolean otherMenu=f.assetMenu||expiryMenu||(f.projectionMenu&&!chartMenu);
+        boolean context=f.chart&&f.up&&f.down&&f.accountSeen&&f.balanceSeen&&"EUR/USD".equals(State.lastVisibleAsset)&&"blitz".equals(Selection.mode(State.lastVisibleMode));
+        boolean selector=safe&&practice&&context&&!otherMenu&&!chartMenu&&f.chartSelectors==1&&f.selectorActions==1&&ChartDisplayAction.uniqueClickable(root,ChartNavigation.SELECTOR,f.rootWindow,f.rootBounds);
+        String selected="";boolean clickable=false;
+        if(safe&&practice&&context&&chartMenu&&!otherMenu){
+            MenuReadout.Options o=readChartTypes(root,f.rootWindow);
+            if(o.valid()&&o.options.equals(ChartNavigation.TYPES)&&o.selected.size()==1){
+                selected=o.selected.first();
+                clickable=ChartDisplayAction.uniqueClickable(root,nav.nameFor(ChartNavigation.SELECT),f.rootWindow,f.rootBounds);
+            }
+        }
+        int command=nav.step(now,f.rootWindow,practice,safe,context,chartMenu,otherMenu,selector,selected,clickable);
+        if(command==ChartNavigation.END){State.stop(nav.result);return;}
+        if(command!=ChartNavigation.WAIT){
+            // Only the exact chart selector or fixed chart-style option is eligible.
+            boolean accepted=ChartDisplayAction.execute(nav,command,root,f.rootWindow,f.rootBounds);
+            nav.acknowledge(command,accepted,android.os.SystemClock.elapsedRealtime());
+            if(nav.done){State.stop(nav.result);return;}
+        }
+        State.status="Comando visual: "+nav.desired+" | "+nav.accepted+" ações aceitas; conferindo interface";
+    }
+    private boolean visibleKnown(AccessibilityNodeInfo root,int window,String name){
+        List<AccessibilityNodeInfo> nodes=root.findAccessibilityNodeInfosByViewId(State.target+":id/"+name);
+        if(nodes==null)return false;
+        try{for(AccessibilityNodeInfo n:nodes)if(n!=null&&State.target.equals(str(n.getPackageName()))&&n.getWindowId()==window&&n.isVisibleToUser())return true;return false;}
+        finally{for(AccessibilityNodeInfo n:nodes)if(n!=null)n.recycle();}
     }
     private boolean menuNode(AccessibilityNodeInfo n,int window){
         return n!=null&&State.target.equals(str(n.getPackageName()))&&n.getWindowId()==window&&n.isVisibleToUser()&&!n.isPassword()&&!n.isEditable();
@@ -261,7 +301,7 @@ public final class ObserveService extends AccessibilityService {
             n.getChildCount()>3||(deposit&&depth>0&&n.isClickable()))return false;
         android.graphics.Rect b=new android.graphics.Rect();n.getBoundsInScreen(b);android.graphics.Rect w=f.rootBounds;
         if(!HeaderChrome.headerBounds(deposit,w.width(),w.height(),b.left-w.left,b.top-w.top,b.right-w.left,b.bottom-w.top)||
-            !VisualContext.outsideCrop(w.left,w.top,w.right,w.bottom,b.left,b.top,b.right,b.bottom,s.left,s.top,s.right,s.bottom))return false;
+            (s!=null&&!VisualContext.outsideCrop(w.left,w.top,w.right,w.bottom,b.left,b.top,b.right,b.bottom,s.left,s.top,s.right,s.bottom)))return false;
         String rawId=n.getViewIdResourceName(),id=Labels.safeId(rawId,State.target),name=id.isEmpty()?"":id.substring(id.indexOf(":id/")+4),role=Vision.role(id,State.target);
         if(rawId!=null&&!rawId.isEmpty()&&id.isEmpty())return false;
         if(!HeaderChrome.benignName(name))return false;
@@ -325,6 +365,20 @@ public final class ObserveService extends AccessibilityService {
             if(!id.isEmpty()){
                 Set<String> categories=ChartPixels.sensitiveResourceCategories(id.substring(id.indexOf(":id/")+4),n.isClickable());
                 if(!categories.isEmpty()){
+                    if(State.chartNavigation!=null){
+                        String name=id.substring(id.indexOf(":id/")+4);
+                        boolean staticDeposit=false;
+                        if(categories.size()==1&&categories.contains("DEPOSITO_CLICAVEL")){
+                            ChromeShape shape=new ChromeShape();
+                            staticDeposit=HeaderChrome.depositName(name)&&HeaderChrome.depositAccepted(name,inspectChrome(n,f,null,true,0,shape),shape.labels,shape.nodes);
+                            if(staticDeposit){
+                                f.sensitive+=shape.nodes;f.visited+=shape.nodes-1;f.visible+=shape.nodes-1;
+                                if(f.visited>600)f.truncated=true;
+                                return; // Ignore compact verified deposit header. Never click or export it.
+                            }
+                        }
+                        f.navUnsafe=true;f.navReasons.add("RECURSO_SENSIVEL_FORA_CABECALHO_VALIDADO");
+                    }
                     if(State.chartProbe!=null||!(categories.size()==1&&categories.contains("DEPOSITO_CLICAVEL")))for(String category:categories)f.probeBlock("CATEGORIA_"+category);
                     f.privateSurface=true;f.privateResource=true;f.privateCategories.addAll(categories);
                     if(categories.size()==1&&categories.contains("DEPOSITO_CLICAVEL")){
@@ -369,6 +423,12 @@ public final class ObserveService extends AccessibilityService {
                         }
                     }else{f.privateOther=true;f.privacyDetails.add("OUTRO_RECURSO_PRIVADO");}
                 }else if(Vision.OMIT.equals(role)){
+                    if(State.chartNavigation!=null){
+                        String name=id.substring(id.indexOf(":id/")+4);
+                        ChromeShape shape=new ChromeShape();
+                        boolean header=HeaderChrome.accountName(name)&&HeaderChrome.accountAccepted(name,inspectChrome(n,f,null,false,0,shape),shape.nodes,shape.balance,shape.practice,shape.selector,n.isClickable());
+                        if(!header){f.navUnsafe=true;f.navReasons.add("RECURSO_PRIVADO_NAO_CLASSIFICADO");}
+                    }
                     LiveVision.Session live=LiveVision.active();
                     boolean standard=false;
                     String name=id.substring(id.indexOf(":id/")+4);

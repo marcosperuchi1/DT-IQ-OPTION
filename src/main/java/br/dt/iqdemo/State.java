@@ -7,6 +7,7 @@ import java.util.*;
 final class State {
     static boolean connected;
     static ChartClickProbe chartProbe;
+    static ChartNavigation chartNavigation;
     static ControlReadout controlSurvey;
     static MenuReadout menuSurvey;
     static long until, began, ended;
@@ -32,6 +33,11 @@ final class State {
     static synchronized void startStructural(String pkg,String selectedMode){
         startBounded(pkg,selectedMode,DiagnosticMode.STRUCTURAL_MS);LiveVision.clear();structuralOnly=true;
     }
+    static synchronized void startChartNavigation(String desired){
+        startBounded(ChartNavigation.PACKAGE,"Blitz",ChartNavigation.LIMIT_MS);LiveVision.clear();structuralOnly=true;
+        chartNavigation=new ChartNavigation(desired,began);
+        status="Comando visual autorizado: "+desired;
+    }
     static synchronized void startControls(String pkg,String selectedMode){
         startBounded(pkg,selectedMode,ControlReadout.LIMIT_MS);LiveVision.clear();structuralOnly=true;controlSurvey=new ControlReadout();menuSurvey=new MenuReadout();
     }
@@ -49,17 +55,17 @@ final class State {
     }
     private static void reset(){
         structuralOnly=structuralPersistAttempted=false;sessionStartedUtc="";
-        chartProbe=null;controlSurvey=null;menuSurvey=null;sessionLimitMs=SESSION_MS;until=began=ended=0;lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";selectionMatch=selectionMismatch=selectionUnknown=menuFrames=marketBlocked=0;target="";modality="Não informada";lastAccount=Vision.UNKNOWN;
+        chartProbe=null;chartNavigation=null;controlSurvey=null;menuSurvey=null;sessionLimitMs=SESSION_MS;until=began=ended=0;lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";selectionMatch=selectionMismatch=selectionUnknown=menuFrames=marketBlocked=0;target="";modality="Não informada";lastAccount=Vision.UNKNOWN;
         lastVisibleAsset=lastVisibleMode="";uniqueVisiblePairs=0;
         snapshots=missing=visibleNodes=ignoredSensitive=privateScreens=limitedFrames=0;
         demoFrames=realFrames=ambiguousFrames=unknownFrames=discardedInventory=discardedSamples=0;
         inventory.clear();found.clear();samples=new JSONArray();valueCounts.clear();
     }
     static synchronized boolean active(){
-        if(until>0&&SystemClock.elapsedRealtime()>=until){ended=until;until=0;status="Janela de observação encerrada";if(chartProbe!=null){chartProbe.finish(chartProbe.expiryReason());status=chartProbe.result;}}
+        if(until>0&&SystemClock.elapsedRealtime()>=until){ended=until;until=0;status="Janela de observação encerrada";if(chartNavigation!=null){chartNavigation.finish("TEMPO_LIMITE_SEM_CONFIRMACAO");status=chartNavigation.result;}if(chartProbe!=null){chartProbe.finish(chartProbe.expiryReason());status=chartProbe.result;}}
         return connected&&until>0;
     }
-    static synchronized void stop(String why){if(until>0)ended=Math.min(until,SystemClock.elapsedRealtime());until=0;status=why;if(chartProbe!=null&&!chartProbe.done)chartProbe.finish("ENCERRADO_SEM_CONFIRMACAO");}
+    static synchronized void stop(String why){if(until>0)ended=Math.min(until,SystemClock.elapsedRealtime());until=0;status=why;if(chartNavigation!=null&&!chartNavigation.done)chartNavigation.finish("ENCERRADO_SEM_CONFIRMACAO");if(chartProbe!=null&&!chartProbe.done)chartProbe.finish("ENCERRADO_SEM_CONFIRMACAO");}
     static synchronized long remainingMs(){return active()?Math.max(0,until-SystemClock.elapsedRealtime()):0;}
     static synchronized long elapsedMs(){active();return began==0?0:Math.max(0,Math.min(sessionLimitMs,(until>0?SystemClock.elapsedRealtime():ended)-began));}
     static synchronized void stopIfActive(String why){if(active())stop(why);}
@@ -129,15 +135,15 @@ final class State {
                 +"\nIndicação de prática: "+demoFrames+" | indefinidas: "+unknownFrames
                 +"\nCampos de mercado reconhecidos: "+valueCounts.size()
                 +"\nValidação de modalidade: "+lastSelection+" | ativo: "+(lastAsset.isEmpty()?"indefinido":lastAsset)
-                +"\nConta demo confirmada: NÃO | Ordens: 0"+(menuSurvey==null?"":"\nMenus com opções estáveis candidatas: "+menuSurvey.recognized()+" / "+MenuReadout.FAMILIES.length)+(controlSurvey==null?"":"\nControles: "+controlSurvey.stableFields()+" / "+ControlReadout.FIELDS.length+" campos com leitura estável candidata; "+controlSurvey.eligible+" quadros compatíveis")+(chartProbe==null?"":"\nCarregamento: "+chartProbe.loadingFrames+" leituras reconhecidas\nDiagnóstico: "+chartProbe.result+" • cliques externos 0")+(structuralOnly?"\nLeitura estrutural independente • sem projeção de tela":LiveVision.summary());
+                +"\nConta demo confirmada: NÃO | Ordens: 0"+(chartNavigation==null?"":"\nComando visual: "+chartNavigation.desired+" | "+chartNavigation.result+" | ações aceitas pelo Android: "+chartNavigation.accepted)+(menuSurvey==null?"":"\nMenus com opções estáveis candidatas: "+menuSurvey.recognized()+" / "+MenuReadout.FAMILIES.length)+(controlSurvey==null?"":"\nControles: "+controlSurvey.stableFields()+" / "+ControlReadout.FIELDS.length+" campos com leitura estável candidata; "+controlSurvey.eligible+" quadros compatíveis")+(chartProbe==null?"":"\nCarregamento: "+chartProbe.loadingFrames+" leituras reconhecidas\nDiagnóstico: "+chartProbe.result+" • cliques externos 0")+(structuralOnly?"\nLeitura estrutural independente • sem projeção de tela":LiveVision.summary());
     }
     static synchronized String report(){
         active();
         JSONObject j=new JSONObject();
         try{
-            j.put("app","DT "+AppVersion.name()+" - IQ Option diagnóstico somente leitura");
+            j.put("app","DT "+AppVersion.name()+(chartNavigation==null?" - IQ Option diagnóstico somente leitura":" - IQ Option comando visual"));
             j.put("versao_instalada",AppVersion.name());j.put("codigo_versao_instalada",AppVersion.code());
-            j.put("origem",DiagnosticMode.origin(structuralOnly));j.put("modo_diagnostico",structuralOnly?"ESTRUTURAL":"VISUAL_EXPERIMENTAL");j.put("inicio_sessao_utc",sessionStartedUtc);j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
+            j.put("origem",DiagnosticMode.origin(structuralOnly));j.put("modo_diagnostico",chartNavigation!=null?"NAVEGACAO_VISUAL_LIMITADA":structuralOnly?"ESTRUTURAL":"VISUAL_EXPERIMENTAL");j.put("inicio_sessao_utc",sessionStartedUtc);j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status);j.put("servico_conectado",connected);
             j.put("modalidade_declarada_usuario",modality);
             j.put("duracao_ms",elapsedMs());j.put("limite_ms",chartProbe==null?sessionLimitMs:ChartClickProbe.MAX_MS);
@@ -161,7 +167,11 @@ final class State {
             a.put("ambigua",ambiguousFrames);a.put("nao_identificada",unknownFrames);
             a.put("nota","Heurística de rótulo visível, não autenticação. Nenhuma autorização de ordens.");
             j.put("evidencia_tipo_conta",a);
-            j.put("nota",structuralOnly?"Leitura estrutural voluntária independente, sem projeção, pixels, saldo, credenciais, texto bruto ou ações externas. Rótulos candidatos não são preços confirmados.":"Diagnóstico estrutural somente leitura, sem saldo, credenciais, texto bruto ou cliques externos. O teste visual voluntário processa pixels de uma região em memória; não salva ou exporta imagens. Formas normalizadas não são preços.");
+            j.put("nota",chartNavigation!=null?"Comando autorizado exclusivamente para tipo visual do gráfico. Ações restritas a três identificadores fixos, no máximo três solicitações, sem gestos, ordens, leitura de saldo ou modificação de parâmetros financeiros. Conta de prática indicada por rótulo, não autenticada.":structuralOnly?"Leitura estrutural voluntária independente, sem projeção, pixels, saldo, credenciais, texto bruto ou ações externas. Rótulos candidatos não são preços confirmados.":"Diagnóstico estrutural somente leitura, sem saldo, credenciais, texto bruto ou cliques externos. O teste visual voluntário processa pixels de uma região em memória; não salva ou exporta imagens. Formas normalizadas não são preços.");
+            if(chartNavigation!=null){
+                ChartNavigation n=chartNavigation;
+                j.put("comando_visual",new JSONObject().put("schema",ChartNavigation.VERSION).put("tipo_solicitado",n.desired).put("tipo_inicial_candidato",n.initial).put("tipo_observado_candidato",n.observed).put("resultado",n.result).put("quadros_compativeis",n.validFrames).put("solicitacoes_acao",n.attempts).put("acoes_aceitas_android",n.accepted).put("eventos",new JSONArray(n.events)).put("motivos",new JSONObject(n.reasons)).put("limite_acoes",ChartNavigation.MAX_ACTIONS).put("ordens_enviadas",0).put("nota","Somente seleção de tipo de gráfico; não altera período, escala, vencimento, valor ou conta intencionalmente. Aceitação Android não confirma alteração; confirmação exige releitura do tipo selecionado. A verificação pode deixar o menu aberto. Não há clique de compra/venda nem repetição de comando recusado."));
+            }
             if(menuSurvey!=null){
                 JSONArray menus=new JSONArray();
                 for(int i=0;i<MenuReadout.FAMILIES.length;i++){

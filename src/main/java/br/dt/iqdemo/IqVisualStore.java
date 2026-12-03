@@ -32,7 +32,7 @@ final class IqVisualStore {
     }
     static String describe(String report){
         if(report.isEmpty())return "Sem diagnóstico persistido.";
-        try{JSONObject j=new JSONObject(report);String mode=DiagnosticMode.STRUCTURAL_ORIGIN.equals(j.optString("origem"))?"estrutural":"visual experimental";
+        try{JSONObject j=new JSONObject(report);String mode=j.has("comando_visual")?"comando visual de gráfico":DiagnosticMode.STRUCTURAL_ORIGIN.equals(j.optString("origem"))?"estrutural":"visual experimental";
             return "Último relatório salvo: "+mode+" • DT "+j.optString("versao_instalada","versão anterior")+" • "+j.optLong("duracao_ms")/1000.0+" s • "+j.optInt("capturas_validas")+" leituras"+
                 "\nInício UTC: "+j.optString("inicio_sessao_utc","não registrado")+"\nEstado: "+j.optString("estado");
         }catch(Exception e){return "Relatório salvo não identificado.";}

@@ -88,6 +88,8 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.DemoTicketTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ChartClickProbe.java" "$project/tests/ChartClickProbeTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ChartClickProbeTest
+          javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/ChartNavigation.java" "$project/tests/ChartNavigationTest.java"
+          java -cp "$work/tests" br.dt.iqdemo.ChartNavigationTest
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/RecentM1.java" "$project/tests/RecentM1Test.java"
           java -cp "$work/tests" br.dt.iqdemo.RecentM1Test
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/M1Research.java" "$main/java/br/dt/iqdemo/M1Ledger.java" "$project/tests/M1LedgerTest.java" "$project/tests/M1ResearchTest.java"
@@ -104,14 +106,18 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.FrameStudyTest
           java -cp "$work/tests" br.dt.iqdemo.SessionBootstrapTest
           java -cp "$work/tests" br.dt.iqdemo.CheckpointStorageTest
-          # Enforce the action boundary: only the local simulator has an action path.
+          # Enforce the narrow chart-display-only external action boundary.
           python3 - <<'PY'
           from pathlib import Path
           root=Path("src/main/java")
           for p in root.rglob("*.java"):
               s=p.read_text()
               assert "dispatchGesture(" not in s and "performGlobalAction(" not in s, p
-              assert ".performAction(" not in s, p
+              if p.name == "ChartDisplayAction.java":
+                  assert s.count(".performAction(") == 1 and "return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);" in s, p
+                  assert "ACTION_SET_TEXT" not in s and "ACTION_SCROLL" not in s, p
+              else:
+                  assert ".performAction(" not in s, p
           PY
           "$bt/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
           mkdir -p "$work/generated"

@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versao 0.19.0 - Comando visual limitado
+
+Teste voluntario separado dos diagnosticos de leitura: exclusivamente com.iqoption, EUR/USD Blitz, janela horizontal, rotulo de pratica candidato, menus inicialmente fechados. Usuario escolhe Linha ou Velas e autoriza explicitamente. Maquina de estados com tres leituras consecutivas e janela de ate 45 s: abre o menu, altera somente o tipo visual e, se necessario, reabre uma vez para releitura. Maximo de tres pedidos, sem repeticao de recusas; aborta em alteracao de janela/contexto, menu alheio, campo editavel ou recurso privado nao reconhecido. A unica chamada de acessibilidade aceita identificadores fixos buttonChartType, linerChart, candleChart, no mesmo pacote/janela, nos unicos e habilitados. Sem gestos, cliques por coordenada, mudanca intencional de periodo, escala, expiracao, valor, conta ou ordens. A verificacao de selecao nao autentica a conta. A UI pode ficar com o menu aberto ao terminar; usuario fecha manualmente. Nao ha integracao com os laboratorios de estrategia. O limite anterior sem nenhuma acao externa foi substituido apenas por essa excecao auditavel de exibicao, sem alterar permissoes Android.
+
 ## Versao 0.18.1 - Leitura dirigida de menus
 
 Evolui o reconhecimento da interface a partir de identificadores observados no diagnostico 0.18.0: chartTypeTitle, zoneChart, linerChart, candleChart, barChart, timerIntervalListWhite, timerIntervalList, name, expirations e itemExpirationTitle. Diagnostico separado dos menus, somente leitura, tres observacoes consecutivas, opcoes normalizadas, selecao explicita e estado desabilitado separados. Nao infere valor efetivo, nao le textos de campos editaveis, nao envia ordens nem usa coordenadas. Sessao ate 90 segundos, pode encerrar assim que observar os dois menus. Memorias dos laboratorios e bancada preservadas.

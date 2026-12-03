@@ -85,7 +85,7 @@ public final class WindowProjectionService extends Service {
         int result=i.getIntExtra("resultCode",Activity.RESULT_CANCELED);
         boolean cropOk=scaleOnly?period==0&&ScaleStripProjection.authorized(pkg,limitMs,crop):
             period>=1&&period<=3600&&crop!=null&&crop.length==4&&ChartPixels.validCrop(crop[0],crop[1],crop[2],crop[3])&&crop[0]>=8&&crop[1]>=14&&crop[2]<=80&&crop[3]<=85;
-        if(prepareChartRequested&&(!scaleOnly||!scaleTapRequested||!ChartNavigation.periodAllowed(preparationPeriod)||!ChartNavigation.PACKAGE.equals(pkg)||!"EUR/USD".equals(asset)||!"Blitz".equals(mode))){end("AUTORIZACAO_PREPARACAO_INVALIDA");return START_NOT_STICKY;}
+        if(prepareChartRequested&&(!scaleOnly||!scaleTapRequested||!ChartNavigation.periodAllowed(preparationPeriod)||!ChartNavigation.PACKAGE.equals(pkg)||!ChartNavigation.preparationAssetAllowed(asset)||!"Blitz".equals(mode))){end("AUTORIZACAO_PREPARACAO_INVALIDA");return START_NOT_STICKY;}
         if(scaleTapRequested&&(!scaleOnly||!ObserveService.scaleTapAvailable())){end("CAPACIDADE_OU_AUTORIZACAO_GESTO_INVALIDA");return START_NOT_STICKY;}
         if(!ProjectionChecks.validSessionLimit(limitMs)||Build.VERSION.SDK_INT<37||!Labels.allowed(pkg)||asset==null||Vision.value("ATIVO",asset).isEmpty()||mode==null||Vision.value("MODALIDADE",mode).isEmpty()||!cropOk||result!=Activity.RESULT_OK||token==null||!State.connected){
             end("PARAMETROS_OU_AUTORIZACAO_INVALIDOS");return START_NOT_STICKY;

@@ -3,6 +3,7 @@ package br.dt.iqdemo;
 import android.graphics.Rect;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
@@ -133,6 +134,7 @@ final class ChartDisplayAction {
         int selected;
         final TreeMap<Integer,Boolean> options=new TreeMap<>(),labelsEnabled=new TreeMap<>();
         final TreeMap<Integer,Integer> centers=new TreeMap<>();
+        final ArrayList<String> durationLabels=new ArrayList<>();
         AccessibilityNodeInfo row;
         void release(){if(row!=null){row.recycle();row=null;}}
     }
@@ -165,6 +167,17 @@ final class ChartDisplayAction {
             if(labels==null||labels.isEmpty()||labels.size()>48){out.valid=false;return out;}
             for(AccessibilityNodeInfo n:labels){
                 if(n==null){out.valid=false;break;}
+                // Inspect only fixed duration-label nodes, also report those
+                // the accessibility tree marks invisible. No invisible node
+                // can contribute to options, selection or action eligibility.
+                if(sameWindow(n,win)&&!n.isEditable()&&!n.isPassword()&&
+                    "android.widget.TextView".equals(String.valueOf(n.getClassName()))&&
+                    (PREFIX+"name").equals(n.getViewIdResourceName())&&out.durationLabels.size()<48){
+                    CharSequence text=n.getText(),description=n.getContentDescription();
+                    out.durationLabels.add((n.isVisibleToUser()?"V":"I")+":t="+
+                        ChartNavigation.durationToken(text)+":d="+ChartNavigation.durationToken(description)+
+                        ":s="+ChartNavigation.consistentSeconds(text,description));
+                }
                 if(!n.isVisibleToUser())continue;
                 if(!sameWindow(n,win)||n.isEditable()||n.isPassword()||n.isClickable()||n.getChildCount()!=0||
                     !"android.widget.TextView".equals(String.valueOf(n.getClassName()))){out.valid=false;break;}
@@ -177,7 +190,7 @@ final class ChartDisplayAction {
                         !bounds(row).contains(bounds(n))){out.valid=false;break;}
                     boolean enabled=list.isEnabled()&&row.isEnabled();
                     boolean selected=n.isSelected()||row.isSelected()||n.isCheckable()&&n.isChecked()||row.isCheckable()&&row.isChecked();
-                    out.options.put(v,enabled);out.labelsEnabled.put(v,n.isEnabled());out.centers.put(v,bounds(n).centerX());
+                    out.options.put(v,enabled);out.labelsEnabled.put(v,n.isEnabled());out.centers.put(v,bounds(n).centerX()-bounds(list).left);
                     if(selected){if(out.selected!=0){out.valid=false;break;}out.selected=v;}
                     if(actionList&&enabled&&!selected&&v==target&&bounds(list).contains(bounds(row))&&exactRow(row,n,win,target)){
                         if(out.row!=null){out.valid=false;break;}
@@ -199,6 +212,14 @@ final class ChartDisplayAction {
     }
     // Native scrolling only on a known horizontal duration list in the
     // already validated chart popup. Never dispatch a screen gesture.
+    // Relative centers in four-pixel bins, to distinguish a partial
+    // horizontal movement from an unchanged set of duration labels.
+    // Geometry is readback only; never used as a click coordinate.
+    private static TreeMap<Integer,Integer> positionSignature(IntervalScan scan){
+        TreeMap<Integer,Integer> result=new TreeMap<>();
+        for(Integer v:scan.centers.keySet())result.put(v,Math.floorDiv(scan.centers.get(v),4));
+        return result;
+    }
     private static boolean horizontalAscending(IntervalScan scan){
         if(!scan.valid||scan.centers.size()<2)return false;
         int last=Integer.MIN_VALUE;
@@ -238,7 +259,7 @@ final class ChartDisplayAction {
             boolean headerListed=main.options.containsKey(header)&&white.options.containsKey(header);
             boolean targetListed=main.options.containsKey(target)||white.options.containsKey(target);
             boolean row=valid&&main.row!=null&&Boolean.TRUE.equals(main.options.get(target))&&white.options.containsKey(target);
-            String viewport=main.options.keySet()+"|"+white.options.keySet();
+            String viewport=main.options.keySet()+"|"+white.options.keySet()+"|x4="+positionSignature(main)+"|"+positionSignature(white);
             int direction=ChartNavigation.WAIT;
             String list="";
             if(valid&&!targetListed&&main.options.keySet().equals(white.options.keySet())&&horizontalAscending(main)&&horizontalAscending(white)){
@@ -250,7 +271,9 @@ final class ChartDisplayAction {
                     else direction=ChartNavigation.WAIT;
                 }
             }
-            String detail="principal_pais="+main.options+";principal_rotulos="+main.labelsEnabled+";espelho_pais="+white.options+";espelho_rotulos="+white.labelsEnabled;
+            String detail="principal_pais="+main.options+";principal_rotulos="+main.labelsEnabled+";espelho_pais="+white.options+";espelho_rotulos="+white.labelsEnabled+
+                ";principal_x4="+positionSignature(main)+";espelho_x4="+positionSignature(white)+
+                ";principal_duracoes="+main.durationLabels+";espelho_duracoes="+white.durationLabels;
             ChartNavigation.IntervalView view=new ChartNavigation.IntervalView(header,main.selected,white.selected,valid,row,detail,headerListed,targetListed,direction,viewport,list);
             AccessibilityNodeInfo chosen=row?main.row:null;if(row)main.row=null;
             return new IntervalCheck(view,chosen);
@@ -290,6 +313,7 @@ final class ChartDisplayAction {
                             scrollAction!=AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.getId()&&
                             scrollAction!=AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD.getId()&&
                             scrollAction!=AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD.getId())return false;
+                        nav.note("ROLAGEM_NATIVA_ID_"+scrollAction);
                         return n.performAction(scrollAction);
                     }finally{n.recycle();}
                 }finally{panel.recycle();}

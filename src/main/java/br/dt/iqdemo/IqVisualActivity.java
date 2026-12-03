@@ -59,11 +59,11 @@ public final class IqVisualActivity extends Activity {
             startActivity(new Intent(this,ProjectionActivity.class).putExtra("scaleOnly",true).putExtra("scaleTap",true));
         });
         text(p,"Novo teste isolado: autorização própria da janela e de um único toque visual em 1H, somente após duas leituras estáveis e contexto validado. Sem ordens; não prepara M1 neste mesmo teste. Se a capacidade de gestos não estiver ativa, reconfigure voluntariamente o serviço DT.",14);
-        button(p,"Preparar gráfico automaticamente — 1H + M1 / M5 / M10",v->{
+        button(p,"Preparar gráfico automaticamente — M1 / M5 / M10 (escala adaptável)",v->{
             if(State.active()||!State.connected||!notices())return;
             startActivity(new Intent(this,ProjectionActivity.class).putExtra("scaleOnly",true).putExtra("scaleTap",true).putExtra("prepareChart",true));
         });
-        text(p,"Teste integrado: verifica escala 1H, prepara velas no período escolhido sem captura durante o menu, e reconfere escala e período. Permite uma correção final de escala. Até 90 s. Não abra notificações nem toque na tela. Nenhuma ordem.",14);
+        text(p,"Teste integrado: 1H preferencial para M1/M5, 3H ou escala horária superior reconhecida para M10. Prepara velas sem captura durante o menu e reconfere escala e período. Pode manter alternativa estável ou corrigir a escala uma vez no final. Até 90 s. Não abra notificações nem toque na tela. Nenhuma ordem.",14);
         button(p,"Reconhecer faixa de escalas em print recortado",v->{
             if(State.active())return;
             startActivity(new Intent(this,ScaleImageActivity.class));

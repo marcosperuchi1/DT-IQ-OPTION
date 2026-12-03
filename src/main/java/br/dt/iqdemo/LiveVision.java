@@ -17,6 +17,7 @@ final class LiveVision {
         int attempts,received,accepted,discarded,blocked,secureErrors,errors,contextRequests;
         final boolean contextConsent;
         boolean scaleOnly;int scaleStableReads;String lastScaleHighlight="";
+        ScaleTapPlan scaleTap;
         boolean projection,projectionConsent,projectionStarted,projectionResize,projectionVisible,projectionVisibilitySeen,projectionVisibleNow;
         int resizeCallbacks,visibilityCallbacks,projectionTicks,waitingResizeTicks,waitingVisibilityTicks;
         int gateAllowedTicks,technicalStarts,technicalBufferSignals,displayPaused,displayResumed,displayStopped;
@@ -53,10 +54,10 @@ final class LiveVision {
     static void beginProjection(String asset,String mode,int seconds,int l,int t,int r,int b){
         begin(asset,mode,seconds,l,t,r,b,true);current.projection=true;
     }
-    static void beginScaleProjection(String pkg,String asset,String mode,long limit,int[] crop){
+    static void beginScaleProjection(String pkg,String asset,String mode,long limit,int[] crop,boolean tap){
         if(!room()||!State.active()||!ScaleStripProjection.authorized(pkg,limit,crop))throw new IllegalStateException("Sessão de escala indisponível");
         current=new Session(State.began,asset,mode,0,crop[0],crop[1],crop[2],crop[3],true);
-        current.scaleOnly=true;current.projection=true;sessions.add(current);
+        current.scaleOnly=true;current.projection=true;if(tap)current.scaleTap=new ScaleTapPlan();sessions.add(current);
     }
     static void recordScale(Session s,ScaleStripPixels.Result r)throws JSONException{
         if(s!=active()||!s.scaleOnly)return;
@@ -82,10 +83,10 @@ final class LiveVision {
         return s==active()&&s.attempts<(s.scaleOnly?5:s.projection?MAX_PROJECTION_ATTEMPTS:MAX_ATTEMPTS)&&(s.lastAttempt<0||SystemClock.elapsedRealtime()-s.lastAttempt>=(s.projection?PROJECTION_INTERVAL:INTERVAL));
     }
     static void attempted(Session s){s.attempts++;s.lastAttempt=SystemClock.elapsedRealtime();s.last="CAPTURA_SOLICITADA";}
-    static void blocked(Session s,String reason){s.blocked++;s.last=reason;s.scaleStableReads=0;s.lastScaleHighlight="";s.previous=null;s.sequence.breakContinuity();s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
+    static void blocked(Session s,String reason){s.blocked++;s.last=reason;if(s.scaleTap!=null)s.scaleTap.resetReadback();s.scaleStableReads=0;s.lastScaleHighlight="";s.previous=null;s.sequence.breakContinuity();s.blockReasons.put(reason,s.blockReasons.getOrDefault(reason,0)+1);}
     static void resourceDetails(Session s,Set<String> categories){for(String c:categories)s.resourceCategories.put(c,s.resourceCategories.getOrDefault(c,0)+1);}
     static void privacyDetails(Session s,Set<String> categories){for(String c:categories)s.privacyChecks.put(c,s.privacyChecks.getOrDefault(c,0)+1);}
-    static void discarded(Session s,String reason){s.discarded++;s.last=reason;s.scaleStableReads=0;s.lastScaleHighlight="";s.previous=null;s.sequence.breakContinuity();}
+    static void discarded(Session s,String reason){s.discarded++;s.last=reason;if(s.scaleTap!=null)s.scaleTap.resetReadback();s.scaleStableReads=0;s.lastScaleHighlight="";s.previous=null;s.sequence.breakContinuity();}
     static void failure(Session s,int error){
         s.errors++;if(error==6)s.secureErrors++;
         s.last=error==6?"JANELA_PROTEGIDA":"ERRO_ANDROID_"+error;
@@ -155,7 +156,7 @@ final class LiveVision {
         return "\nSessões visuais: "+sessions.size()+"/"+MAX_SESSIONS+" | quadros analisados: "+frames+" | padrões candidatos: "+patterns;
     }
     static JSONObject report()throws JSONException{
-        JSONObject result=new JSONObject();result.put("metodo","MediaProjection app-only API >=37; diagnóstico somente leitura");
+        JSONObject result=new JSONObject();result.put("metodo","MediaProjection app-only API >=37; leitura ou teste isolado de escala autorizado");
         result.put("nota","Diagnóstico visual experimental. Processamento local de cores e componentes de candles ou, no modo separado, comparação de formas de rótulos da escala em faixa autorizada. Formas e destaques são candidatos. Coordenadas relativas à região (0–1000, y cresce para baixo), não preços nem horários dos candles. Nenhuma imagem salva ou exportada. Não confirma conta, ativo, modalidade, escala, candle encerrado ou OHLC. Não alimenta estratégias.");
         result.put("precos_confirmados",false);result.put("ohlc_confirmados",false);result.put("imagens_exportadas",0);result.put("ordens_enviadas",0);
         JSONArray a=new JSONArray();
@@ -163,11 +164,21 @@ final class LiveVision {
             JSONObject j=new JSONObject();
             j.put("inicio_sessao_utc",s.started);j.put("ativo_declarado",s.asset);j.put("modalidade_declarada",s.mode);j.put("intervalo_declarado_segundos",s.interval);
             j.put("declaracao_verificada",false);j.put("regiao_percentual_ltrb",new JSONArray(new int[]{s.left,s.top,s.right,s.bottom}));
-            j.put("tipo_diagnostico",s.scaleOnly?"FAIXA_ESCALA_SOMENTE_LEITURA":"GEOMETRIA_CANDLES");
+            j.put("tipo_diagnostico",s.scaleTap!=null?"TESTE_TOQUE_ESCALA_1H":s.scaleOnly?"FAIXA_ESCALA_SOMENTE_LEITURA":"GEOMETRIA_CANDLES");
+            if(s.scaleTap!=null){
+                ScaleTapPlan t=s.scaleTap;
+                j.put("teste_toque_escala",new JSONObject().put("alvo","1H").put("resultado",t.result)
+                    .put("destaque_anterior_candidato",t.before).put("destaque_posterior_candidato",t.after)
+                    .put("leituras_estaveis_antes",t.stableBefore).put("leituras_1h_apos_toque",t.afterReads)
+                    .put("solicitacoes_gesto",t.requests).put("gesto_aceito_android",t.accepted)
+                    .put("callback_concluido_android",t.completed).put("mudanca_visual_observada","MUDANCA_VISUAL_PARA_1H_OBSERVADA".equals(t.result))
+                    .put("limite_gestos",1).put("ordens_enviadas",0)
+                    .put("nota","Toque especifico por sessao, somente no rotulo 1H com faixa e contexto validados. Contraste e callback nao autenticam selecao nem conta. Sem repeticao ou parametros financeiros."));
+            }
             if(s.scaleOnly){
                 j.put("escala_selecionada_confirmada",false);j.put("ultimo_destaque_visual_candidato",s.lastScaleHighlight);
                 j.put("leituras_consecutivas_mesmo_destaque",s.scaleStableReads);
-                j.put("nota_escala","Contraste e distancia de formas sao evidencia experimental; nao confirmam selecao, nao sao probabilidades e nao autorizam toque. A faixa pode estar parcial.");
+                j.put("nota_escala",s.scaleTap==null?"Contraste e distancia de formas sao evidencia experimental; nao confirmam selecao, nao sao probabilidades e nao autorizam toque. A faixa pode estar parcial.":"Leituras sao candidatas; gesto unico exige autorizacao separada, duas leituras consistentes, geometria, janela e contexto. Releitura nao confirma selecao por si so.");
             }
             j.put("solicitacoes_captura",s.attempts);j.put("quadros_analisados",s.received);j.put("quadros_com_padrao_candidato",s.accepted);
             j.put("quadros_descartados",s.discarded);j.put("bloqueios_pre_captura",s.blocked);j.put("erros_android",s.errors);j.put("janelas_protegidas",s.secureErrors);j.put("ultimo_estado",s.last);

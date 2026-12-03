@@ -24,6 +24,12 @@ public final class ProjectionChecksTest{
         Set<String> a=new HashSet<>(Collections.singletonList("EUR/USD")),m=new HashSet<>(Collections.singletonList("forex"));
         ok(ProjectionChecks.oneMarket(a,m,"EUR/USD","forex"));ok(!ProjectionChecks.oneMarket(a,m,"EUR/JPY","forex"));ok(!ProjectionChecks.oneMarket(a,m,"EUR/USD","digital"));
         a.add("XAU");ok(!ProjectionChecks.oneMarket(a,m,"EUR/USD","forex"));a.remove("XAU");m.add("digital");ok(!ProjectionChecks.oneMarket(a,m,"EUR/USD","forex"));
+        Set<String> ethAssets=new HashSet<>(Collections.singletonList("ETH")),blitzModes=new HashSet<>(Collections.singletonList("blitz"));
+        ok(ProjectionChecks.oneMarket(ethAssets,blitzModes,"ETH","blitz"));
+        ok(!ProjectionChecks.oneMarket(ethAssets,blitzModes,"EUR/USD","blitz"));
+        ok(!ProjectionChecks.oneMarket(ethAssets,blitzModes,"ETH OTC","blitz"));
+        ethAssets.add("EUR/USD");ok(!ProjectionChecks.oneMarket(ethAssets,blitzModes,"ETH","blitz"));
+        ethAssets.remove("EUR/USD");blitzModes.add("forex");ok(!ProjectionChecks.oneMarket(ethAssets,blitzModes,"ETH","blitz"));
         ok(ProjectionChecks.navigationContainer("left_panel_deposit","leftPanelList","android.widget.LinearLayout",1,true));
         ok(!ProjectionChecks.navigationContainer("depositForm","leftPanelList","android.widget.LinearLayout",1,true));
         ok(!ProjectionChecks.navigationContainer("left_panel_deposit","other","android.widget.LinearLayout",1,true));

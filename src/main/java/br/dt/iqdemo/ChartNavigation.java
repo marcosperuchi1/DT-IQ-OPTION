@@ -5,7 +5,7 @@ import java.util.*;
 /** One explicitly consented, non-financial chart display command.
  * No trading, amount, expiry, account, gestures, arbitrary target or retry path. */
 final class ChartNavigation {
-    static final String VERSION="chart-display-only-v12";
+    static final String VERSION="chart-display-only-v13";
     static final String PACKAGE="com.iqoption";
     static final long LIMIT_MS=45000,LOAD_MS=20000,PHASE_MS=7000,SCALE_WAIT_MS=16000;
     static final int STABLE=3,MAX_ACTIONS=4,MAX_PERIOD_ACTIONS=10,MAX_SCROLLS=4;
@@ -15,6 +15,17 @@ final class ChartNavigation {
     static final Set<String> TYPES=Collections.unmodifiableSet(new TreeSet<>(Arrays.asList("AREA","BARRAS","LINHA","VELAS")));
     final String desired;
     final int periodSeconds;
+    boolean assistedScaleAllowed=true;
+    private int[] handoffBounds;
+    static ChartNavigation afterValidatedScale(long now,int win,int l,int t,int w,int h){
+        if(win<0||l<0||t<0||w<=h||h<=0)throw new IllegalArgumentException("Janela incompatível");
+        ChartNavigation nav=new ChartNavigation("VELAS",now,60);
+        nav.window=win;nav.assistedScaleAllowed=false;nav.handoffBounds=new int[]{l,t,w,h};
+        return nav;
+    }
+    boolean sameHandoffBounds(int l,int t,int w,int h){
+        return handoffBounds==null||Arrays.equals(handoffBounds,new int[]{l,t,w,h});
+    }
     int periodFrom,periodObserved,periodClosedObserved,periodRequests,scrollRequests,scrollAccepted;
     boolean periodAnchor,periodExplicitSelection,scaleAdjustmentSuggested,scaleRecoveryUsed;
     int scaleWaitFrom,scaleWaitObserved,scaleHintHeader;
@@ -299,7 +310,7 @@ final class ChartNavigation {
                 periodClosedObserved=header;
                 periodConfirmedClosed=periodConfirmed&&header==periodSeconds;
                 if(!periodConfirmed&&scaleAdjustmentSuggested&&periodRequests==0){
-                    if(recoveryAvailable()&&header==scaleHintHeader&&header>periodSeconds&&LIMIT_MS-(now-start)>SCALE_WAIT_MS){
+                    if(assistedScaleAllowed&&recoveryAvailable()&&header==scaleHintHeader&&header>periodSeconds&&LIMIT_MS-(now-start)>SCALE_WAIT_MS){
                         scaleWaitFrom=header;note("AGUARDANDO_AJUSTE_MANUAL_ESCALA");
                         next(WAIT_SCALE,now);return WAIT;
                     }
@@ -387,7 +398,7 @@ final class ChartNavigation {
                 return reanchorAndReopen(now);
             }
             suggestScale(header);
-            if(LIMIT_MS-(now-start)>SCALE_WAIT_MS){
+            if(assistedScaleAllowed&&LIMIT_MS-(now-start)>SCALE_WAIT_MS){
                 scaleWaitFrom=header;note("AGUARDANDO_AJUSTE_MANUAL_ESCALA");
                 next(WAIT_SCALE,now);return WAIT;
             }

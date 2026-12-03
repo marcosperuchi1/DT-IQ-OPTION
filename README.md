@@ -1,5 +1,9 @@
 # DT-IQ-OPTION
 
+## Versao 0.20.4 - Diagnostico somente leitura da escala grafica
+
+Teste em aparelho da 0.20.3 confirmou selecao de 30s para 1m e tres leituras apos fechamento, sem rolagem, com escala reduzida manualmente antes do teste. A escala e o periodo das velas sao campos distintos; a escala efetiva nao foi registrada nesse relatorio. Novo diagnostico candidato registra somente rotulos de duracao estritos e flags de nos nativos na faixa inferior a direita do seletor validado, antes/depois da configuracao visual, com contexto e janela ja validados. Preserva diferenca de maiusculas/minusculas, sem inferir escala selecionada, sem imagens ou outros textos, sem novo clique ou alteracao da escala. Ausencia de rotulos candidatos pode indicar interface desenhada sem nos nativos. Mantem o fluxo M1/M5 que funcionou. Teste em aparelho ainda necessario.
+
 ## Versao 0.20.3 - Rolagem com recorte de borda nas listas
 
 No diagnostico 0.20.2, o seletor indicou 30m. A lista principal continha 5m, 10m, 15m, 30m, 1H, 2H, 4H e o espelho os mesmos periodos ate 2H. A igualdade estrita das listas impedia qualquer rolagem. A nova regra permite no maximo um item nao compartilhado de borda por lista, quando ambas estao ordenadas, ha pelo menos dois periodos comuns, sem lacunas internas, e as posicoes relativas dos itens comuns diferem em ate oito pixels. So procura um alvo fora da faixa de ambas e usa a acao nativa anunciada por uma lista fixa do painel validado. Registra a direcao candidata e IDs das acoes nativas. Nenhuma flexibilizacao de clique, confirmacao, permissao, conta, valor, expiracao ou ordens. Novos testes reproduzem o caso observado e rejeitam divergencias incompatíveis. Validacao em aparelho ainda necessaria.

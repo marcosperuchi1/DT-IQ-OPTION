@@ -7,6 +7,11 @@ import java.util.*;
 final class ScaleTapPlan {
     static final String TARGET="1H";
     static final long LAST_TAP_MS=22000L,MIN_READ_GAP_MS=9000L;
+    static final long FAST_INTERVAL_MS=3000L,FAST_READ_GAP_MS=2500L;
+    private final boolean integrated;
+    ScaleTapPlan(){this(false);}
+    ScaleTapPlan(boolean integrated){this.integrated=integrated;}
+    private long readGap(){return integrated?FAST_READ_GAP_MS:MIN_READ_GAP_MS;}
     static final class Target {
         final int x,y,w,h,window;
         final long observedAt;
@@ -76,23 +81,24 @@ final class ScaleTapPlan {
         if(requests>0){
             if(!completed){finish("TOQUE_SEM_CALLBACK_CONFIRMADO");return null;}
             after=highlight;
-            if(TARGET.equals(highlight)&&window==priorWindow&&r!=null&&r.candidates.size()>=3){
-                if(priorMs>=0&&now-priorMs>=MIN_READ_GAP_MS)afterReads++;
+            if(TARGET.equals(highlight)&&window==priorWindow&&r!=null&&r.candidates.size()>=3&&(!integrated||profile(r,w,h))){
+                if(priorMs>=0&&now-priorMs>=readGap())afterReads++;
                 priorMs=now;
                 if(afterReads>=2)finish("MUDANCA_VISUAL_PARA_1H_OBSERVADA");
             }else{afterReads=0;priorMs=now;result="AGUARDANDO_CONFIRMACAO_1H";}
             return null;
         }
-        if(elapsed>LAST_TAP_MS){finish("TEMPO_INSUFICIENTE_PARA_RELER");return null;}
+        if(elapsed>(integrated?12000L:LAST_TAP_MS)){finish("TEMPO_INSUFICIENTE_PARA_RELER");return null;}
         if(window<0||!profile(r,w,h)){resetReadback();result="FAIXA_OU_ALVO_NAO_VALIDADO";return null;}
         String k=key(r);int[] g=geometry(r,w,h);
         boolean matches=k.equals(priorKey)&&window==priorWindow&&near(g,priorGeometry);
         if(!matches){stableBefore=1;priorKey=k;priorGeometry=g;priorWindow=window;priorMs=now;result="PRIMEIRA_LEITURA_VALIDA";return null;}
-        if(now-priorMs<MIN_READ_GAP_MS)return null;
+        if(now-priorMs<readGap())return null;
         stableBefore++;
         priorMs=now;before=highlight;
         if(TARGET.equals(highlight)){finish("JA_EM_1H_CANDIDATO");return null;}
-        if(!highlight.equals(r.candidates.get(0).label)&&!highlight.equals(r.candidates.get(1).label)&&!highlight.equals(r.candidates.get(2).label)){
+        if(!highlight.equals(r.candidates.get(0).label)&&!highlight.equals(r.candidates.get(1).label)&&!highlight.equals(r.candidates.get(2).label)&&
+            !(integrated&&("30m".equals(highlight)||"15m".equals(highlight)||"5m".equals(highlight)))){
             finish("ESCALA_ATUAL_NAO_MAIOR_QUE_1H");return null;
         }
         ScaleStripPixels.Candidate c=r.candidates.get(3);

@@ -355,10 +355,10 @@ public final class ChartNavigationTest{
         ok(ChartNavigation.preparationAssetAllowed("EUR/USD")&&ChartNavigation.preparationAssetAllowed("ETH"));
         for(String invalid:new String[]{"","ETH OTC","ETH/USD","EUR/USD OTC","BTC","Ethereum"}){
             ok(!ChartNavigation.preparationAssetAllowed(invalid));
-            boolean refused=false;
+            boolean assetRejected=false;
             try{ChartNavigation.afterValidatedScale(0,7,0,0,2400,1080,60,invalid);}
-            catch(IllegalArgumentException expected){refused=true;}
-            ok(refused);
+            catch(IllegalArgumentException expected){assetRejected=true;}
+            ok(assetRejected);
         }
         ChartNavigation eth=ChartNavigation.afterValidatedScale(0,7,0,0,2400,1080,300,"ETH");
         ok("ETH".equals(eth.asset)&&eth.matchesMarket("ETH","blitz"));

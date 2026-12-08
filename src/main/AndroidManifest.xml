@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.dt.iqdemo" android:versionCode="75" android:versionName="0.21.8">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.dt.iqdemo" android:versionCode="76" android:versionName="0.22.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -13,6 +13,7 @@
         <activity android:name=".RecentM1Activity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".FocusedM1Activity" android:exported="false"/>
         <activity android:name=".ProspectiveActivity" android:exported="false"/>
         <activity android:name=".FrameStudyActivity" android:exported="false"/>
         <activity android:name=".DemoTicketActivity" android:exported="false"/>

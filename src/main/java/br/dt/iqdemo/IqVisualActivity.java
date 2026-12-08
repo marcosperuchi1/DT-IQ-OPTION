@@ -48,6 +48,12 @@ public final class IqVisualActivity extends Activity {
         text(p,"Teste até 45 segundos. O DT tenta abrir o menu, selecionar somente Linha ou Velas, reler a seleção e tentar fechar pelo fundo identificado do próprio painel. Não altera expiração, valor, conta ou envia ordens. Voltar ao DT cancela o teste. Nenhum gesto ou coordenada de clique.",14);
         periodCommand=button(p,"Preparar gráfico de velas — M1 / M5 / M10",v->choosePeriodCommand());
         text(p,"Seleciona Velas e o período escolhido; até quatro rolagens nativas. Se a busca por períodos menores não avançar, tenta fechar o menu e pedir um ajuste manual da escala para 1H ou 2H. Pode retomar uma vez após detectar um período menor estável. Não toca a escala diretamente. Sem ordens. Até 45 s.",14);
+        text(p,"Prioridade • Ethereum Blitz M1/1H",18);
+        button(p,"Ler candles da IQ Option — M1/1H (180 s)",v->{
+            if(State.active()||!State.connected||!notices())return;
+            startActivity(new Intent(this,ProjectionActivity.class).putExtra("iqM1Study",true));
+        });
+        text(p,"Prepare M1/1H primeiro e deixe o gráfico aberto. A nova leitura verifica o período nativo e a escala visual, acompanha formas dos candles e registra continuidade. Sem dados externos, sem cliques de operação. Exporte o JSON após encerrar.",14);
         text(p,"Experimento visual separado • escala",18);
         button(p,"Reconhecer escala ao vivo — somente leitura (45 s)",v->{
             if(State.active()||!State.connected||!notices())return;

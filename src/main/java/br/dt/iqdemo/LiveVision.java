@@ -78,12 +78,17 @@ final class LiveVision {
         JSONArray labels=new JSONArray();
         for(ScaleStripPixels.Candidate c:r.candidates){
             labels.put(new JSONObject().put("rotulo_candidato",c.label).put("distancia_forma_0_1000",c.score)
-                .put("margem_segundo_rotulo_0_1000",c.margin).put("contraste_pico",c.brightness));
+                .put("margem_segundo_rotulo_0_1000",c.margin).put("contraste_pico",c.brightness)
+                        .put("metodo_comparacao",c.method()).put("melhor_rotulo_integral",c.wholeBest)
+                        .put("segundo_rotulo_integral",c.wholeSecond).put("distancia_integral_0_1000",c.wholeScore)
+                        .put("margem_integral_0_1000",c.wholeMargin).put("melhor_rotulo_por_partes",c.partBest)
+                        .put("distancia_por_partes_0_1000",c.partScore).put("margem_por_partes_0_1000",c.partMargin)
+                        .put("reconhecimento_por_partes_experimental",c.refined));
         }
         if("ROTULOS_VISUAIS_CANDIDATOS".equals(r.state))s.accepted++;
         s.samples.put(new JSONObject().put("ms_desde_inicio",SystemClock.elapsedRealtime()-s.began)
             .put("etapa_preparacao",s.integratedPreparation?s.preparationPhase+1:0)
-            .put("resultado",r.state).put("rotulos_da_esquerda_para_direita",labels)
+            .put("schema_reconhecimento",ScaleStripPixels.VERSION).put("resultado",r.state).put("rotulos_da_esquerda_para_direita",labels)
             .put("destaque_visual_candidato",candidate).put("leituras_consecutivas_mesmo_destaque",s.scaleStableReads)
             .put("destaque_estavel_candidato",s.scaleStableReads>=2).put("escala_selecionada_confirmada",false));
     }

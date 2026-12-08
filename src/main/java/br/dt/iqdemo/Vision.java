@@ -85,6 +85,16 @@ final class Vision {
         if(otc)s=s.replaceFirst("(?: \\(OTC\\)| OTC|-OTC)$","").trim();
         if(s.equals("BITCOIN"))s="BTC";
         if(s.equals("ETHEREUM"))s="ETH";
+        if(s.equals("SOLANA"))s="SOL";
+        if(s.equals("CARDANO"))s="ADA";
+        if(s.equals("RIPPLE"))s="XRP";
+        if(s.equals("DOGECOIN"))s="DOGE";
+        if(s.equals("LITECOIN"))s="LTC";
+        if(s.equals("POLKADOT"))s="DOT";
+        if(s.equals("AVALANCHE"))s="AVAX";
+        if(s.equals("CHAINLINK"))s="LINK";
+        if(s.equals("BITCOIN CASH"))s="BCH";
+        if(s.equals("TRON"))s="TRX";
         if(s.equals("GOLD")||s.equals("OURO"))s="XAU";
         if(s.equals("SILVER")||s.equals("PRATA"))s="XAG";
         if(ASSETS.contains(s))return s+(otc?" OTC":"");

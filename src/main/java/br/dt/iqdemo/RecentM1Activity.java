@@ -48,6 +48,9 @@ public final class RecentM1Activity extends Activity{
         text(p,"DT "+AppVersion.display(),28);
         text(p,"Versão lida diretamente do Android • "+getPackageName(),13);
         updates=button(p,"Baixar versão mais recente (navegador)",v->openRelease());
+        text(p,"Prioridade M1 • Ethereum",20);
+        button(p,"Simulação M1 ETH — carteira local automática",v->{if(worker==null&&auto==null){State.stopIfActive("Simulacao M1 local");startActivity(new Intent(this,FocusedM1Activity.class));}});
+        text(p,"Teste prospectivo somente no DT, com candles públicos ETH/USDT. Não opera na IQ Option. Para o gráfico da IQ Option, priorize M1/1H no diagnóstico integrado.",14);
         text(p,"Robô multiativo • prospectivo",20);
         button(p,"Pesquisa Contextual M1 (6 ativos / 8 vencimentos)",v->{if(worker==null&&auto==null)startActivity(new Intent(this,ProspectiveActivity.class));});
         button(p,"Pesquisa multitemporal (M5 / M15 / M30)",v->{if(worker==null&&auto==null)startActivity(new Intent(this,FrameStudyActivity.class));});

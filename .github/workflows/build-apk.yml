@@ -96,6 +96,8 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.ScaleStripPixelsTest
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/IqM1Readback.java" "$project/tests/IqM1ReadbackTest.java"
           java -cp "$work/tests" br.dt.iqdemo.IqM1ReadbackTest
+          javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/IqMarketInventory.java" "$project/tests/IqMarketInventoryTest.java"
+          java -cp "$work/tests" br.dt.iqdemo.IqMarketInventoryTest
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/ScaleTapPlan.java" "$project/tests/ScaleTapPlanTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ScaleTapPlanTest
           javac -encoding UTF-8 -classpath "$work/tests" -d "$work/tests" "$main/java/br/dt/iqdemo/RecentM1.java" "$project/tests/RecentM1Test.java"

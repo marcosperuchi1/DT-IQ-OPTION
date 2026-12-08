@@ -83,6 +83,8 @@ jobs:
           java -cp "$work/tests" br.dt.iqdemo.ProjectionHandoffTest
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/CandleCsv.java" "$main/java/br/dt/iqdemo/ShortDemo.java" "$project/tests/ShortDemoTest.java"
           java -cp "$work/tests" br.dt.iqdemo.ShortDemoTest
+          javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/FocusedM1.java" "$project/tests/FocusedM1Test.java"
+          java -cp "$work/tests" br.dt.iqdemo.FocusedM1Test
           javac -encoding UTF-8 -d "$work/tests" "$main/java/br/dt/iqdemo/DemoJournal.java" "$main/java/br/dt/iqdemo/DemoTicket.java" "$project/tests/DemoJournalTest.java" "$project/tests/DemoTicketTest.java"
           java -cp "$work/tests" br.dt.iqdemo.DemoJournalTest
           java -cp "$work/tests" br.dt.iqdemo.DemoTicketTest

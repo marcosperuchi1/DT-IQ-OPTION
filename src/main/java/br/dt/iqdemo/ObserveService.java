@@ -31,7 +31,8 @@ public final class ObserveService extends AccessibilityService {
         boolean password,truncated,otherReal,assetMenu,privateSurface,editableVisible,privateResource,probeUnsafe,chartMenuTitle;
         int chartSelectors,selectorActions,upLabels,downLabels,upActions,downActions;
         int rootWindow=-1;
-        final Set<String> menuAssets=new TreeSet<>(),menuModes=new TreeSet<>();
+        final Set<String> menuAssets=new TreeSet<>(),menuModes=new TreeSet<>(),
+            menuOrdinaryRows=new TreeSet<>(),menuClosedRows=new TreeSet<>(),menuCategories=new TreeSet<>();
         boolean unknownMenuAsset;
         final Set<String> probeBlocks=new TreeSet<>();
         final ControlReadout.Frame controls=new ControlReadout.Frame();
@@ -62,7 +63,8 @@ public final class ObserveService extends AccessibilityService {
                 boolean compatible=root.isVisibleToUser()&&Vision.DEMO.equals(account)&&!f.truncated&&!f.foreignVisible&&
                     !f.otherReal&&!f.password&&!f.editableVisible&&!f.fundsMentioned&&!f.projectionMenu;
                 State.marketInventory.observe(android.os.SystemClock.elapsedRealtime()-State.began,
-                    compatible,f.assetMenu,f.menuAssets,f.menuModes,f.unknownMenuAsset);
+                    compatible,f.assetMenu,f.menuAssets,f.menuModes,f.unknownMenuAsset,
+                    f.menuOrdinaryRows,f.menuClosedRows,f.menuCategories);
             }
             if(State.controlSurvey!=null&&State.active()){
                 ControlReadout survey=State.controlSurvey;
@@ -456,11 +458,11 @@ public final class ObserveService extends AccessibilityService {
         else{f.standardAccount=f.accountChrome.size();f.privacyDetails.add("SELETOR_CONTA_PADRAO_FORA_RECORTE");}
     }
     private void walk(AccessibilityNodeInfo n,int depth,Frame f) throws JSONException{
-        walk(n,depth,f,false);
+        walk(n,depth,f,false,false);
     }
-    private void walk(AccessibilityNodeInfo n,int depth,Frame f,boolean insideAssets) throws JSONException{
+    private void walk(AccessibilityNodeInfo n,int depth,Frame f,boolean insideAssets,boolean insideCategories) throws JSONException{
         if(f.password||!State.active())return;
-        boolean withinAssets=insideAssets;
+        boolean withinAssets=insideAssets,withinCategories=insideCategories;
         if(depth>35||f.visited>=600){f.truncated=true;return;}
         f.visited++;
         if(!State.target.equals(str(n.getPackageName()))){if(n.isVisibleToUser()){f.privateOther=true;f.privacyDetails.add("NO_VISIVEL_OUTRO_PACOTE");f.probeBlock("NO_VISIVEL_OUTRO_PACOTE");f.foreignVisible=true;}return;}
@@ -570,10 +572,10 @@ public final class ObserveService extends AccessibilityService {
             }
             if("LISTA_ATIVOS".equals(role)){
                 f.assetMenu=true;
-                if(State.marketInventory!=null&&
-                    ("assetslist".equals(id.substring(id.indexOf(":id/")+4).replace("_","").toLowerCase(Locale.ROOT))||
-                     "contentassets".equals(id.substring(id.indexOf(":id/")+4).replace("_","").toLowerCase(Locale.ROOT))))
-                    withinAssets=true;
+                if(State.marketInventory!=null){
+                    if((IqMarketInventory.PREFIX+"assetsList").equals(id))withinAssets=true;
+                    if((IqMarketInventory.PREFIX+"categoriesList").equals(id))withinCategories=true;
+                }
             }
             if(ChartClickProbe.BUTTON.equals(id)){f.chartSelectors++;if(ChartClickProbe.exactControl(str(n.getPackageName()),id,f.rootWindow,n.getWindowId(),true,n.isEnabled(),n.isClickable(),n.isSelected(),n.isEditable(),n.isPassword(),n.isCheckable(),n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)))f.selectorActions++;}
             if(ChartClickProbe.TITLE.equals(id))f.chartMenuTitle=true;
@@ -631,6 +633,22 @@ public final class ObserveService extends AccessibilityService {
                         JSONObject c=new JSONObject(item.toString());
                         c.put("rotulos",new JSONArray(tags));f.candidates.put(c.toString(),c);
                     }
+                    if(State.marketInventory!=null&&n.getWindowId()==f.rootWindow){
+                        String category=IqMarketInventory.selectedCategory(id,withinCategories,n.isSelected());
+                        if(!category.isEmpty())f.menuCategories.add(category);
+                        int nameField=IqMarketInventory.nameField(id,withinAssets,
+                            "TEXTO".equals(kind)&&n.getChildCount()==0&&!n.isClickable());
+                        if(nameField!=IqMarketInventory.NONE){
+                            String label=Vision.consistentValue("ATIVO",t,d);
+                            if(label.isEmpty())f.unknownMenuAsset=true;
+                            else{
+                                f.menuAssets.add(label);
+                                if(nameField==IqMarketInventory.ORDINARY_ROW)f.menuOrdinaryRows.add(label);
+                                else f.menuClosedRows.add(label);
+                            }
+                        }else if(withinAssets&&((IqMarketInventory.PREFIX+"optionItemName").equals(id)||
+                            (IqMarketInventory.PREFIX+"optionClosedItemName").equals(id)))f.unknownMenuAsset=true;
+                    }
                     if(Vision.valueRole(role)){
                         String value=Vision.consistentValue(role,t,d);
                         if(State.marketInventory!=null&&withinAssets){
@@ -653,7 +671,7 @@ public final class ObserveService extends AccessibilityService {
             if(f.password||!State.active())break;
             if(f.visited>=600){f.truncated=true;break;}
             AccessibilityNodeInfo child=n.getChild(k);if(child==null)continue;
-            try{walk(child,depth+1,f,withinAssets);}finally{child.recycle();}
+            try{walk(child,depth+1,f,withinAssets,withinCategories);}finally{child.recycle();}
         }
     }
 }

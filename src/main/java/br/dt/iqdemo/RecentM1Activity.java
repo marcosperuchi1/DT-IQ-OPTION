@@ -48,9 +48,9 @@ public final class RecentM1Activity extends Activity{
         text(p,"DT "+AppVersion.display(),28);
         text(p,"Versão lida diretamente do Android • "+getPackageName(),13);
         updates=button(p,"Baixar versão mais recente (navegador)",v->openRelease());
-        text(p,"Prioridade IQ Option • Ethereum Blitz • M1 / 1H",20);
-        button(p,"IQ Option — leitura M1/1H",v->{if(worker==null&&auto==null)startActivity(new Intent(this,IqVisualActivity.class));});
-        text(p,"Preparar M1/1H na conta de prática e observar somente o gráfico da IQ Option. Sem preços de outra fonte nesse fluxo.",14);
+        text(p,"Prioridade IQ Option • multiativo • M1 / 1H",20);
+        button(p,"IQ Option — inventário e leitura M1/1H",v->{if(worker==null&&auto==null)startActivity(new Intent(this,IqVisualActivity.class));});
+        text(p,"Mapear os ativos visíveis na conta de prática e observar o gráfico do mercado escolhido em M1/1H. Sem preços de outra fonte nesse fluxo.",14);
         text(p,"Robô multiativo • prospectivo",20);
         button(p,"Pesquisa Contextual M1 (6 ativos / 8 vencimentos)",v->{if(worker==null&&auto==null)startActivity(new Intent(this,ProspectiveActivity.class));});
         button(p,"Pesquisa multitemporal (M5 / M15 / M30)",v->{if(worker==null&&auto==null)startActivity(new Intent(this,FrameStudyActivity.class));});

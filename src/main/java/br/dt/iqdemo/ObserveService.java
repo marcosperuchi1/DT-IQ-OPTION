@@ -332,6 +332,17 @@ public final class ObserveService extends AccessibilityService {
                     !ScaleStripProjection.anchors(w.width(),w.height(),scaleAnchor(root,w,f.rootWindow,ChartNavigation.SELECTOR,true),scaleAnchor(root,w,f.rootWindow,"currentTime",false)))
                     return ProjectionGate.block("LIMITES_FAIXA_ESCALA_NAO_VALIDADOS",false);
             }
+            if(s.iqStudy!=null){
+                if(!IqM1Readback.authorized(State.target,s.asset,s.mode,s.interval,s.projectionLimitMs,new int[]{s.left,s.top,s.right,s.bottom})||
+                    f.foreignVisible||f.fundsMentioned||f.chartMenuTitle||f.chartSelectors!=1||f.selectorActions!=1||
+                    visibleKnown(root,f.rootWindow,"expirations")||
+                    !ScaleStripProjection.anchors(w.width(),w.height(),scaleAnchor(root,w,f.rootWindow,ChartNavigation.SELECTOR,true),scaleAnchor(root,w,f.rootWindow,"currentTime",false)))
+                    return ProjectionGate.block("CONTEXTO_IQ_M1_NAO_VALIDADO",false);
+                ChartNavigation.IntervalView interval=ChartDisplayAction.intervalView(root,f.rootWindow,w,60,false);
+                if(interval==null||interval.header!=60)return ProjectionGate.block("PERIODO_NATIVO_M1_NAO_VALIDADO",false);
+                if(s.iqStudy.window>=0&&(s.iqStudy.window!=f.rootWindow||s.iqStudy.width!=w.width()||s.iqStudy.height!=w.height()))
+                    return ProjectionGate.block("JANELA_IQ_M1_ALTERADA",true);
+            }
             if(s.integratedPreparation&&s.preparationPhase==2){
                 ChartNavigation nav=State.chartNavigation;
                 if(nav==null||!nav.confirmedPeriod()||!nav.asset.equals(s.asset)||nav.window!=f.rootWindow||!nav.sameHandoffBounds(w.left,w.top,w.width(),w.height())||f.navUnsafe||f.chartMenuTitle)
@@ -376,6 +387,10 @@ public final class ObserveService extends AccessibilityService {
             return ProjectionChecks.navigationContainer(name,pn,str(n.getClassName()),n.getChildCount(),safeChild);
         }finally{if(child!=null)child.recycle();if(parent!=null)parent.recycle();}
     }
+    private static boolean outsideVisualCrops(LiveVision.Session s,android.graphics.Rect w,android.graphics.Rect b){
+        return s!=null&&VisualContext.outsideCrop(w.left,w.top,w.right,w.bottom,b.left,b.top,b.right,b.bottom,s.left,s.top,s.right,s.bottom)&&
+            (s.iqStudy==null||VisualContext.outsideCrop(w.left,w.top,w.right,w.bottom,b.left,b.top,b.right,b.bottom,31,93,83,100));
+    }
     private static final class ChromeShape{
         int nodes,labels,balance,practice,selector;
     }
@@ -385,7 +400,7 @@ public final class ObserveService extends AccessibilityService {
             n.getChildCount()>3||(deposit&&depth>0&&n.isClickable()))return false;
         android.graphics.Rect b=new android.graphics.Rect();n.getBoundsInScreen(b);android.graphics.Rect w=f.rootBounds;
         if(!HeaderChrome.headerBounds(deposit,w.width(),w.height(),b.left-w.left,b.top-w.top,b.right-w.left,b.bottom-w.top)||
-            (s!=null&&!VisualContext.outsideCrop(w.left,w.top,w.right,w.bottom,b.left,b.top,b.right,b.bottom,s.left,s.top,s.right,s.bottom)))return false;
+            (s!=null&&!outsideVisualCrops(s,w,b)))return false;
         String rawId=n.getViewIdResourceName(),id=Labels.safeId(rawId,State.target),name=id.isEmpty()?"":id.substring(id.indexOf(":id/")+4),role=Vision.role(id,State.target);
         if(rawId!=null&&!rawId.isEmpty()&&id.isEmpty())return false;
         if(!HeaderChrome.benignName(name))return false;
@@ -478,7 +493,7 @@ public final class ObserveService extends AccessibilityService {
                         boolean consent=s!=null&&s.projection&&s.contextConsent;
                         boolean recognized=staticNavigation||header;
                         boolean stateSafe=n.isEnabled()&&!n.isSelected()&&!n.isCheckable()&&!n.isLongClickable();
-                        boolean outside=s!=null&&VisualContext.outsideCrop(window.left,window.top,window.right,window.bottom,bounds.left,bounds.top,bounds.right,bounds.bottom,s.left,s.top,s.right,s.bottom);
+                        boolean outside=outsideVisualCrops(s,window,bounds);
                         boolean safe=consent&&recognized&&stateSafe&&outside;
                         // Semantic fallback for a version-specific deposit resource name:
                         // exact deposit label, compact upper-right geometry, and an entirely static subtree.
@@ -551,7 +566,7 @@ public final class ObserveService extends AccessibilityService {
                 if(s!=null){
                     android.graphics.Rect b=new android.graphics.Rect();n.getBoundsInScreen(b);android.graphics.Rect w=f.rootBounds;
                     f.knownAccountHeader.union(b);
-                    if(!VisualContext.outsideCrop(w.left,w.top,w.right,w.bottom,b.left,b.top,b.right,b.bottom,s.left,s.top,s.right,s.bottom))f.accountBounds=false;
+                    if(!outsideVisualCrops(s,w,b))f.accountBounds=false;
                 }
             }
             String kind=Vision.classKind(n.getClassName());

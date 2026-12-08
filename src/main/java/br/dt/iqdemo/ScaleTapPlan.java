@@ -86,7 +86,9 @@ final class ScaleTapPlan {
         return true;
     }
     private static boolean confidentTarget(ScaleStripPixels.Candidate c){
-        return c.score<=160&&c.margin>=75;
+        // Segment-assisted observations remain experimental. Do not use
+        // their margin as authorization to touch that label.
+        return !c.refined&&c.score<=160&&c.margin>=75;
     }
     private boolean profile(ScaleStripPixels.Result r,int w,int h){
         return stripProfile(r,w,h)&&(fallbackAllowed()||confidentTarget(r.candidates.get(3)));

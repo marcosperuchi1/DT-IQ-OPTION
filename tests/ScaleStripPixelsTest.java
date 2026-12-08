@@ -147,6 +147,46 @@ final class ScaleStripPixelsTest {
         ArrayList<ScaleStripPixels.Candidate> twentyStrip=new ArrayList<>(tenStrip);
         twentyStrip.set(2,new ScaleStripPixels.Candidate("20H",100,50,220));
         ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,twentyStrip)).equals("20H"));
+        // User-observed 3H, 4H and 5H are all present. Check separate
+        // digit/suffix shapes; these synthetic glyphs are not device samples.
+        String[] threeDigits={"111","001","111","001","111"};
+        String[] fourDigits={"101","101","111","001","001"};
+        ScaleStripPixels.Shape threeH=ScaleStripPixels.shape(glyph(threeDigits,H),9,5);
+        ScaleStripPixels.Shape fourH=ScaleStripPixels.shape(glyph(fourDigits,H),9,5);
+        ok(threeH.parts!=null&&fourH.parts!=null&&fiveHours.parts!=null);
+        List<ScaleStripPixels.Template> focus=Arrays.asList(new ScaleStripPixels.Template("3H",threeH),
+            new ScaleStripPixels.Template("4H",fourH),new ScaleStripPixels.Template("5H",fiveHours));
+        ok(ScaleStripPixels.compare(threeH,focus,220).label.equals("3H"));
+        ok(ScaleStripPixels.compare(fourH,focus,220).label.equals("4H"));
+        ok(ScaleStripPixels.compare(fiveHours,focus,220).label.equals("5H"));
+        // Deliberately controlled whole-label ambiguity: the synthetic
+        // whole maps differ by .012 while separate parts remain distinct.
+        float[] uniform=new float[ScaleStripPixels.NW*ScaleStripPixels.NH];
+        float[] nearMap=uniform.clone(),farMap=uniform.clone();
+        Arrays.fill(nearMap,.012f);Arrays.fill(farMap,.15f);
+        ScaleStripPixels.Shape ambiguousQuery=new ScaleStripPixels.Shape(uniform,1.8,threeH.parts);
+        List<ScaleStripPixels.Template> focusAmbiguous=Arrays.asList(
+            new ScaleStripPixels.Template("3H",new ScaleStripPixels.Shape(uniform,1.8,threeH.parts)),
+            new ScaleStripPixels.Template("5H",new ScaleStripPixels.Shape(nearMap,1.8,fiveHours.parts)),
+            new ScaleStripPixels.Template("4H",new ScaleStripPixels.Shape(farMap,1.8,fourH.parts)));
+        ScaleStripPixels.Candidate resolved=ScaleStripPixels.compare(ambiguousQuery,focusAmbiguous,220);
+        ok(resolved.label.equals("3H")&&resolved.refined&&resolved.wholeMargin==12&&resolved.partMargin>=75);
+        ok(resolved.wholeBest.equals("3H")&&resolved.wholeSecond.equals("5H")&&resolved.partBest.equals("3H"));
+        ok(resolved.withBounds(5,5,23,15).refined&&resolved.withBounds(5,5,23,15).wholeMargin==12);
+        ScaleStripPixels.Shape disagreement=new ScaleStripPixels.Shape(uniform,1.8,fiveHours.parts);
+        ok(ScaleStripPixels.compare(disagreement,focusAmbiguous,220).label.equals("INDEFINIDO"));
+        ok(ScaleStripPixels.compare(new ScaleStripPixels.Shape(uniform,1.8),focusAmbiguous,220).label.equals("INDEFINIDO"));
+        List<ScaleStripPixels.Template> incomplete=new ArrayList<>(focusAmbiguous);
+        incomplete.add(new ScaleStripPixels.Template("10H",new ScaleStripPixels.Shape(nearMap,1.8)));
+        ok(ScaleStripPixels.compare(ambiguousQuery,incomplete,220).label.equals("INDEFINIDO"));
+        // Preserve the exact competing names for the next real report.
+        ScaleStripPixels.Candidate unresolved=ScaleStripPixels.compare(disagreement,focusAmbiguous,220);
+        ok(unresolved.wholeBest.equals("3H")&&unresolved.wholeSecond.equals("5H")&&unresolved.partBest.equals("5H"));
+        for(String hour:new String[]{"3H","4H","5H"}){
+            ArrayList<ScaleStripPixels.Candidate> recognizedHours=new ArrayList<>(tenStrip);
+            recognizedHours.set(2,new ScaleStripPixels.Candidate(hour,100,50,220));
+            ok(ScaleStripPixels.highlightCandidate(new ScaleStripPixels.Result(state,recognizedHours)).equals(hour));
+        }
         // No selected-scale confirmation or action even when contrast differs.
         System.out.println(checks+" local scale-strip checks passed");
     }

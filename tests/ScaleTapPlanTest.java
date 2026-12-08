@@ -107,7 +107,7 @@ final class ScaleTapPlanTest {
             "FAIXA_OU_ALVO_NAO_VALIDADO_NO_PRAZO".equals(p.result)&&!p.readyForChart(7,14201));
         // M10 never taps 1H, preserves a stable 3H or observed higher hour
         // scale, and only taps a uniquely recognized eligible hour glyph.
-        for(String hour:new String[]{"3H","5H","10H","20H"}){
+        for(String hour:new String[]{"3H","4H","5H","10H","20H"}){
             for(boolean finalPhase:new boolean[]{false,true}){
                 p=new ScaleTapPlan(true,600,finalPhase);
                 ScaleStripPixels.Result compatible=hourFrame(hour,hour,33,114);
@@ -172,6 +172,21 @@ final class ScaleTapPlanTest {
         ok(p.observe(afterAlternate,1232,81,7,7100,7100)==null&&!p.terminal);
         ok(p.observe(afterAlternate,1232,81,7,10100,10100)==null&&p.readyForChart(7,10101)&&p.requests==1&&p.observedScale.equals("10H"));
         ok(p.finalStatus().equals("PERIODO_E_ESCALA_ALTERNATIVA_OBSERVADOS"));
+        // A newly refined hour can be observed but must never be a direct
+        // target of a gesture, even when its component margin is high.
+        for(String hour:new String[]{"3H","4H","5H"}){
+            for(String activeHour:new String[]{hour,"1H"}){
+                p=new ScaleTapPlan(true,600,false);
+                List<ScaleStripPixels.Candidate> refinedStrip=new ArrayList<>(hourFrame(hour,activeHour,90,114).candidates);
+                ScaleStripPixels.Candidate refinedHour=refinedStrip.get(2);
+                refinedStrip.set(2,new ScaleStripPixels.Candidate(hour,124,90,refinedHour.brightness,
+                    refinedHour.left,refinedHour.top,refinedHour.right,refinedHour.bottom,hour,"6H",124,10,hour,100,90,true));
+                ScaleStripPixels.Result refinedFrame=new ScaleStripPixels.Result("ROTULOS_VISUAIS_CANDIDATOS",refinedStrip);
+                ok(p.observe(refinedFrame,1232,81,7,1000,1000)==null);
+                ok(p.observe(refinedFrame,1232,81,7,4000,4000)==null&&p.requests==0&&p.terminal);
+                ok(p.readyForChart(7,4001)==hour.equals(activeHour));
+            }
+        }
         System.out.println(n+" isolated and integrated scale tap checks passed");
     }
 }

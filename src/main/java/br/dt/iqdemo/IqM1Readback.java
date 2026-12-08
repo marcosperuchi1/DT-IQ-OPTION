@@ -4,11 +4,15 @@ import java.util.*;
 // Local observations only. Neither geometry nor the native period selector
 // establishes a candle's exchange time, exact OHLC, or a settled trade.
 final class IqM1Readback {
-    static final String VERSION="iq-m1-1h-readback-v1";
+    static final String VERSION="iq-m1-1h-readback-v2";
+    static final String[] MODES={"Blitz","Digital","Forex","Commodities","Perpétuo","Binária","CFD"};
+    static boolean assetAllowed(String asset){
+        return asset!=null&&!asset.isEmpty()&&asset.equals(Vision.value("ATIVO",asset));
+    }
     static final long LIMIT=180000L, INTERVAL=5000L;
     static final int MAX_FRAMES=36;
     static boolean authorized(String pkg,String asset,String mode,int period,long limit,int[] crop){
-        return "com.iqoption".equals(pkg)&&"ETH".equals(asset)&&"Blitz".equals(mode)&&period==60&&limit==LIMIT&&
+        return "com.iqoption".equals(pkg)&&assetAllowed(asset)&&Arrays.asList(MODES).contains(mode)&&period==60&&limit==LIMIT&&
             Arrays.equals(crop,new int[]{8,16,68,85});
     }
     static boolean scale1h(ScaleStripPixels.Result result){

@@ -22,7 +22,7 @@ public final class WindowProjectionService extends Service {
     private final Handler h=new Handler(Looper.getMainLooper());
     private MediaProjection projection;private VirtualDisplay display;private ImageReader reader;
     private LiveVision.Session session;
-    private boolean scaleTapRequested,prepareChartRequested;
+    private boolean scaleTapRequested,prepareChartRequested,iqM1StudyRequested;
     private int preparationPeriod=60;
     private java.util.List<ScaleStripPixels.Template> scaleTemplates;
     private SurfaceTexture technicalTexture;private Surface technicalSurface;
@@ -79,12 +79,14 @@ public final class WindowProjectionService extends Service {
         boolean scaleOnly=i.getBooleanExtra("scaleOnly",false);
         scaleTapRequested=i.getBooleanExtra("scaleTap",false);
         prepareChartRequested=i.getBooleanExtra("prepareChart",false);
+        iqM1StudyRequested=i.getBooleanExtra("iqM1Study",false);
         preparationPeriod=i.getIntExtra("preparationPeriod",60);
         limitMs=i.getLongExtra("durationMs",0L);
         Intent token=i.getParcelableExtra("permission",Intent.class);
         int result=i.getIntExtra("resultCode",Activity.RESULT_CANCELED);
         boolean cropOk=scaleOnly?period==0&&ScaleStripProjection.authorized(pkg,limitMs,crop):
             period>=1&&period<=3600&&crop!=null&&crop.length==4&&ChartPixels.validCrop(crop[0],crop[1],crop[2],crop[3])&&crop[0]>=8&&crop[1]>=14&&crop[2]<=80&&crop[3]<=85;
+        if(iqM1StudyRequested&&(scaleOnly||scaleTapRequested||prepareChartRequested||!IqM1Readback.authorized(pkg,asset,mode,period,limitMs,crop))){end("AUTORIZACAO_IQ_M1_INVALIDA");return START_NOT_STICKY;}
         if(prepareChartRequested&&(!scaleOnly||!scaleTapRequested||!ChartNavigation.periodAllowed(preparationPeriod)||!ChartNavigation.PACKAGE.equals(pkg)||!ChartNavigation.preparationAssetAllowed(asset)||!"Blitz".equals(mode))){end("AUTORIZACAO_PREPARACAO_INVALIDA");return START_NOT_STICKY;}
         if(scaleTapRequested&&(!scaleOnly||!ObserveService.scaleTapAvailable())){end("CAPACIDADE_OU_AUTORIZACAO_GESTO_INVALIDA");return START_NOT_STICKY;}
         if(!ProjectionChecks.validSessionLimit(limitMs)||Build.VERSION.SDK_INT<37||!Labels.allowed(pkg)||asset==null||Vision.value("ATIVO",asset).isEmpty()||mode==null||Vision.value("MODALIDADE",mode).isEmpty()||!cropOk||result!=Activity.RESULT_OK||token==null||!State.connected){
@@ -102,6 +104,7 @@ public final class WindowProjectionService extends Service {
             else LiveVision.beginProjection(asset,mode,period,crop[0],crop[1],crop[2],crop[3]);
             session=LiveVision.active();
             session.integratedPreparation=prepareChartRequested;
+            if(iqM1StudyRequested)session.iqStudy=new IqM1Readback();
             if(prepareChartRequested){
                 session.preparationPeriod=preparationPeriod;
                 session.scaleTap=new ScaleTapPlan(true,preparationPeriod,false);session.initialScaleTap=session.scaleTap;
@@ -231,7 +234,7 @@ public final class WindowProjectionService extends Service {
     }
     private void receive(ImageReader source){
         if(ending||source!=reader)return;
-        String stop=null;Image frame=null;int[] pixels=null;byte[] pooled=null;
+        String stop=null;Image frame=null;int[] pixels=null,scalePixels=null;byte[] pooled=null;
         ScaleTapPlan.Target target=null;ObserveService.ProjectionGate tapGate=null;
         try{
             ObserveService.ProjectionGate before=ObserveService.checkProjection(session);
@@ -247,6 +250,19 @@ public final class WindowProjectionService extends Service {
                 stop="FORMATO_QUADRO_INCOMPATIVEL";
             }else{
                 Image.Plane plane=frame.getPlanes()[0];
+                boolean readChart=true;
+                if(session.iqStudy!=null){
+                    if(!session.iqStudy.sameWindow(gate.window,contentW,contentH)){stop="JANELA_IQ_M1_ALTERADA";readChart=false;}
+                    else{
+                        ProjectionChecks.Sample strip=ScaleStripProjection.sample(plane.getBuffer(),contentW,contentH,plane.getRowStride(),plane.getPixelStride());
+                        scalePixels=strip.pixels;
+                        if(scaleTemplates==null)scaleTemplates=ScaleImageActivity.templates();
+                        ScaleStripPixels.Result scale=strip.dark?null:ScaleStripPixels.analyze(scalePixels,strip.width,strip.height,scaleTemplates);
+                        readChart=LiveVision.recordStudyScale(session,scale);
+                        if(!readChart&&!"AGUARDANDO_SEGUNDA_LEITURA_1H".equals(session.iqStudy.scaleState))stop="ESCALA_1H_NAO_VALIDADA";
+                    }
+                }
+                if(readChart){
                 ProjectionChecks.Sample sample=session.scaleOnly?
                     ScaleStripProjection.sample(plane.getBuffer(),contentW,contentH,plane.getRowStride(),plane.getPixelStride()):
                     ProjectionChecks.sample(plane.getBuffer(),contentW,contentH,plane.getRowStride(),plane.getPixelStride(),session.left,session.top,session.right,session.bottom);
@@ -266,10 +282,12 @@ public final class WindowProjectionService extends Service {
                     LiveVision.record(session,geometry,Vision.DEMO,"ROTULO_UNICO_COMPATIVEL_NAO_VERIFICADO",java.time.Instant.now().toString(),WickRefinement.refine(geometry,pooled));
                     if(!geometry.pattern)stop="SEM_PADRAO_GEOMETRICO";
                 }
+                }
             }
         }catch(Exception|OutOfMemoryError e){stop="ERRO_PROCESSAMENTO_QUADRO";}
         finally{
             if(pixels!=null)Arrays.fill(pixels,0);
+            if(scalePixels!=null)Arrays.fill(scalePixels,0);
             if(pooled!=null)Arrays.fill(pooled,(byte)0);
             if(frame!=null){frame.close();detach();}
         }

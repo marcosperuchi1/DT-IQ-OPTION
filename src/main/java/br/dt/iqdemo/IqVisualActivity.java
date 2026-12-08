@@ -48,12 +48,14 @@ public final class IqVisualActivity extends Activity {
         text(p,"Teste até 45 segundos. O DT tenta abrir o menu, selecionar somente Linha ou Velas, reler a seleção e tentar fechar pelo fundo identificado do próprio painel. Não altera expiração, valor, conta ou envia ordens. Voltar ao DT cancela o teste. Nenhum gesto ou coordenada de clique.",14);
         periodCommand=button(p,"Preparar gráfico de velas — M1 / M5 / M10",v->choosePeriodCommand());
         text(p,"Seleciona Velas e o período escolhido; até quatro rolagens nativas. Se a busca por períodos menores não avançar, tenta fechar o menu e pedir um ajuste manual da escala para 1H ou 2H. Pode retomar uma vez após detectar um período menor estável. Não toca a escala diretamente. Sem ordens. Até 45 s.",14);
-        text(p,"Prioridade • Ethereum Blitz M1/1H",18);
+        text(p,"Prioridade • IQ Option multiativo M1/1H",18);
+        button(p,"Mapear ativos visíveis da IQ Option — 90 s",v->confirmMarketInventory());
+        text(p,"Abra manualmente a lista de ativos da IQ Option e percorra as categorias e a lista. O DT reúne rótulos conhecidos em um inventário único, sem cliques automáticos. Rótulo visível não confirma disponibilidade, e categorias e ativos não serão associados por suposição. Exporte o JSON antes de iniciar outra sessão.",14);
         button(p,"Ler candles da IQ Option — M1/1H (180 s)",v->{
             if(State.active()||!State.connected||!notices())return;
             startActivity(new Intent(this,ProjectionActivity.class).putExtra("iqM1Study",true));
         });
-        text(p,"Prepare M1/1H primeiro e deixe o gráfico aberto. A nova leitura verifica o período nativo e a escala visual, acompanha formas dos candles e registra continuidade. Sem dados externos, sem cliques de operação. Exporte o JSON após encerrar.",14);
+        text(p,"Escolha o ativo e a modalidade, prepare M1/1H primeiro e deixe o gráfico aberto. A leitura verifica o período nativo e a escala visual, acompanha formas dos candles e registra continuidade. Sem dados externos, sem cliques de operação. Exporte o JSON após encerrar.",14);
         text(p,"Experimento visual separado • escala",18);
         button(p,"Reconhecer escala ao vivo — somente leitura (45 s)",v->{
             if(State.active()||!State.connected||!notices())return;
@@ -110,6 +112,18 @@ public final class IqVisualActivity extends Activity {
         if(launch==null){status.setText("IQ Option principal não instalada.");return;}
         try{stopService(new Intent(this,WindowProjectionService.class));State.clear();State.startChartNavigation(desired,period);startActivity(launch);}
         catch(RuntimeException e){State.stopIfActive("FALHA_ABERTURA_IQ_OPTION");State.persistStructuralIfEnded(this);status.setText("Não foi possível abrir IQ Option.");}
+    }
+    private void confirmMarketInventory(){
+        if(State.active()||!State.connected||!notices())return;
+        new AlertDialog.Builder(this).setTitle("Inventário local de ativos")
+            .setMessage("Confirme a conta de prática da IQ Option principal. Por 90 segundos, abra e role manualmente a lista de ativos; percorra as categorias, mantendo cada grupo visível por pelo menos 3 segundos. Não abra campos de edição, saldo, depósito, conta real ou outras telas privadas. O DT registra somente rótulos de mercado reconhecidos, sem alterar ativos, clicar ou enviar ordens. Não confirma que a lista esteja completa ou o mercado aberto.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Autorizar somente leitura",(d,w)->{
+                if(State.active()||!State.connected||!notices())return;
+                Intent launch=getPackageManager().getLaunchIntentForPackage(ChartNavigation.PACKAGE);
+                if(launch==null){status.setText("IQ Option principal não instalada.");return;}
+                try{State.clear();State.startMarketInventory();startActivity(launch);}
+                catch(RuntimeException e){State.stopIfActive("FALHA_ABERTURA_IQ_OPTION");State.persistStructuralIfEnded(this);status.setText("Não foi possível iniciar inventário.");}
+            }).show();
     }
     private void startStructural(boolean controlTest){
         if(State.active()||!State.connected||!notices())return;

@@ -4,12 +4,14 @@ import java.util.*;
 // Read-only recognition inside a local image or an authorized live crop.
 // Bounds are relative to the crop; this class cannot perform actions.
 final class ScaleStripPixels {
-    static final String VERSION="scale-strip-local-v1";
+    static final String VERSION="scale-strip-local-v2";
     static final String[] LABELS={"1M","1W","7D","3D","2D","1D","20H","18H","12H","10H","8H","6H","5H","4H","3H","2H","1H","30m","15m","10m","5m","2m","1m"};
     static final int NW=20,NH=12;
     static final class Shape{
         final float[] map;final double aspect;
-        Shape(float[] m,double a){map=m;aspect=a;}
+        final Shape[] parts;
+        Shape(float[] m,double a){this(m,a,null);}
+        Shape(float[] m,double a,Shape[] parts){map=m;aspect=a;this.parts=parts;}
     }
     static final class Template{
         final String label;final Shape shape;
@@ -17,11 +19,24 @@ final class ScaleStripPixels {
     }
     static final class Candidate{
         final String label;final int score,margin,brightness,left,top,right,bottom;
+        final String wholeBest,wholeSecond,partBest;
+        final int wholeScore,wholeMargin,partScore,partMargin;
+        final boolean refined;
         Candidate(String l,int s,int m,int b){this(l,s,m,b,-1,-1,-1,-1);}
         Candidate(String l,int s,int m,int b,int x1,int y1,int x2,int y2){
-            label=l;score=s;margin=m;brightness=b;left=x1;top=y1;right=x2;bottom=y2;
+            this(l,s,m,b,x1,y1,x2,y2,l,"",s,m,"",-1,-1,false);
         }
-        Candidate withBounds(int l,int t,int r,int b){return new Candidate(label,score,margin,brightness,l,t,r,b);}
+        Candidate(String l,int s,int m,int b,int x1,int y1,int x2,int y2,
+                  String first,String second,int ws,int wm,String pb,int ps,int pm,boolean refined){
+            label=l;score=s;margin=m;brightness=b;left=x1;top=y1;right=x2;bottom=y2;
+            wholeBest=first;wholeSecond=second;wholeScore=ws;wholeMargin=wm;
+            partBest=pb;partScore=ps;partMargin=pm;this.refined=refined;
+        }
+        Candidate withBounds(int l,int t,int r,int b){
+            return new Candidate(label,score,margin,brightness,l,t,r,b,wholeBest,wholeSecond,wholeScore,wholeMargin,
+                partBest,partScore,partMargin,refined);
+        }
+        String method(){return refined?"FORMA_INTEGRAL_E_PARTES":"FORMA_INTEGRAL";}
     }
     static final class Result{
         final String state;final List<Candidate> candidates;
@@ -51,7 +66,8 @@ final class ScaleStripPixels {
         double fx=x-l,fy=y-t;
         return (float)((1-fy)*((1-fx)*a[t*w+l]+fx*a[t*w+r])+fy*((1-fx)*a[b*w+l]+fx*a[b*w+r]));
     }
-    static Shape shape(float[] a,int w,int h){
+    static Shape shape(float[] a,int w,int h){return shape(a,w,h,true);}
+    private static Shape shape(float[] a,int w,int h,boolean split){
         if(w<1||h<1||a.length!=w*h)return null;
         float max=0;for(float v:a)max=Math.max(max,v);
         if(max<1)return null;
@@ -66,7 +82,28 @@ final class ScaleStripPixels {
         float[] normalized=new float[NW*NH];
         for(int y=0;y<NH;y++)for(int x=0;x<NW;x++)
             normalized[y*NW+x]=at(cropped,sw,sh,(x+.5)*sw/NW-.5,(y+.5)*sh/NH-.5);
-        return new Shape(normalized,(double)sw/sh);
+        Shape[] parts=split?separatedParts(cropped,sw,sh):null;
+        Arrays.fill(cropped,0);
+        return new Shape(normalized,(double)sw/sh,parts);
+    }
+    // Use only a clearly separated pair of glyphs, never guess a cut.
+    // Raw pixel data stays inside the authorized crop and is not exported.
+    private static Shape[] separatedParts(float[] ink,int w,int h){
+        boolean[] occupied=new boolean[w];
+        for(int x=0;x<w;x++)for(int y=0;y<h;y++)if(ink[y*w+x]>.18f){occupied[x]=true;break;}
+        List<int[]> columns=runs(occupied,0);
+        if(columns.size()!=2)return null;
+        int gap=columns.get(1)[0]-columns.get(0)[1]-1;
+        if(gap<1||gap>Math.max(2,(int)Math.ceil(h*.6)))return null;
+        Shape[] parts=new Shape[2];
+        for(int i=0;i<2;i++){
+            int[] r=columns.get(i);int width=r[1]-r[0]+1;
+            float[] glyph=new float[width*h];
+            for(int y=0;y<h;y++)System.arraycopy(ink,y*w+r[0],glyph,y*width,width);
+            parts[i]=shape(glyph,width,h,false);Arrays.fill(glyph,0);
+            if(parts[i]==null)return null;
+        }
+        return parts;
     }
     private static List<int[]> runs(boolean[] a,int gap){
         ArrayList<int[]> out=new ArrayList<>();
@@ -80,24 +117,68 @@ final class ScaleStripPixels {
         for(String l:LABELS)if(l.equals(label))return true;
         return false;
     }
+    private static double distance(Shape q,Shape t){
+        double sum=0;for(int i=0;i<q.map.length;i++)sum+=Math.abs(q.map[i]-t.map[i]);
+        return sum/q.map.length+.10*Math.abs(Math.log(q.aspect/t.aspect));
+    }
+    private static int scaled(double d){return (int)Math.round(d*1000);}
+    private static final class Ranking{
+        String best="",second="";
+        double firstScore=Double.POSITIVE_INFINITY,secondScore=Double.POSITIVE_INFINITY;
+        Ranking(Map<String,Double> scores){
+            for(Map.Entry<String,Double> e:scores.entrySet()){
+                double v=e.getValue();
+                if(v<firstScore){secondScore=firstScore;second=best;firstScore=v;best=e.getKey();}
+                else if(v<secondScore){secondScore=v;second=e.getKey();}
+            }
+        }
+        boolean complete(){return Double.isFinite(firstScore)&&Double.isFinite(secondScore);}
+    }
+    private static void keepBest(Map<String,Double> scores,String label,double score){
+        if(!scores.containsKey(label)||score<scores.get(label))scores.put(label,score);
+    }
+    private static boolean focusHour(String label){
+        return "3H".equals(label)||"4H".equals(label)||"5H".equals(label);
+    }
     static Candidate compare(Shape q,List<Template> templates,int brightness){
-        TreeMap<String,Double> scores=new TreeMap<>();
         if(q==null)return new Candidate("INDEFINIDO",1000,0,brightness);
-        for(Template t:templates)if(t!=null&&t.shape!=null&&known(t.label)){
-            double sum=0;for(int i=0;i<q.map.length;i++)sum+=Math.abs(q.map[i]-t.shape.map[i]);
-            double score=sum/q.map.length+.10*Math.abs(Math.log(q.aspect/t.shape.aspect));
-            if(!scores.containsKey(t.label)||score<scores.get(t.label))scores.put(t.label,score);
+        TreeMap<String,Double> scores=new TreeMap<>();
+        for(Template t:templates)if(t!=null&&t.shape!=null&&known(t.label))
+            keepBest(scores,t.label,distance(q,t.shape));
+        Ranking whole=new Ranking(scores);
+        if(!whole.complete())return new Candidate("INDEFINIDO",1000,0,brightness);
+        int ws=scaled(whole.firstScore),wm=scaled(whole.secondScore-whole.firstScore);
+        String label=ws<=240&&wm>=28?whole.best:"INDEFINIDO";
+        int score=ws,margin=wm,ps=-1,pm=-1;String pb="";
+        boolean refined=false;
+        // Only reconsider an otherwise ambiguous 3H/4H/5H. The entire
+        // label must agree with the separate digit+suffix comparison.
+        // A clear ordinary result is unchanged. No guessed durations.
+        if("INDEFINIDO".equals(label)&&focusHour(whole.best)&&ws<=160&&wm>0&&q.parts!=null){
+            TreeMap<String,Double> parts=new TreeMap<>();
+            TreeMap<String,Double> worstPart=new TreeMap<>();
+            for(Template t:templates)if(t!=null&&t.shape!=null&&known(t.label)&&
+                    t.label.length()==2&&t.shape.parts!=null){
+                double digit=distance(q.parts[0],t.shape.parts[0]),suffix=distance(q.parts[1],t.shape.parts[1]);
+                double value=.75*digit+.25*suffix;
+                if(!parts.containsKey(t.label)||value<parts.get(t.label)){
+                    parts.put(t.label,value);worstPart.put(t.label,Math.max(digit,suffix));
+                }
+            }
+            Ranking segmented=new Ranking(parts);
+            if(segmented.complete()){
+                pb=segmented.best;ps=scaled(segmented.firstScore);pm=scaled(segmented.secondScore-segmented.firstScore);
+                // A nearby competitor without a usable split cannot be
+                // silently excluded. All three focus labels need templates.
+                boolean covered=parts.keySet().containsAll(Arrays.asList("3H","4H","5H"));
+                for(Map.Entry<String,Double> e:scores.entrySet())
+                    if(scaled(e.getValue()-whole.firstScore)<28&&!parts.containsKey(e.getKey()))covered=false;
+                if(covered&&whole.best.equals(pb)&&ps<=160&&pm>=75&&scaled(worstPart.get(pb))<=160){
+                    label=pb;score=Math.max(ws,ps);margin=pm;refined=true;
+                }
+            }
         }
-        String best="INDEFINIDO";double first=Double.POSITIVE_INFINITY,second=Double.POSITIVE_INFINITY;
-        for(Map.Entry<String,Double> e:scores.entrySet()){
-            if(e.getValue()<first){second=first;first=e.getValue();best=e.getKey();}
-            else if(e.getValue()<second)second=e.getValue();
-        }
-        if(!Double.isFinite(first)||!Double.isFinite(second))return new Candidate("INDEFINIDO",1000,0,brightness);
-        int score=(int)Math.round(first*1000),margin=(int)Math.round((second-first)*1000);
-        // Fixed candidate vocabulary, uncertainty must remain explicit.
-        if(score>240||margin<28)best="INDEFINIDO";
-        return new Candidate(best,score,margin,brightness);
+        return new Candidate(label,score,margin,brightness,-1,-1,-1,-1,whole.best,whole.second,ws,wm,pb,ps,pm,refined);
     }
     static Result analyze(int[] pixels,int w,int h,List<Template> templates){
         if(!cropSize(w,h)||pixels==null||pixels.length!=w*h||templates==null||templates.size()>2048)

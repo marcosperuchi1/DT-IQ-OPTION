@@ -10,6 +10,7 @@ final class State {
     static ChartNavigation chartNavigation;
     static ControlReadout controlSurvey;
     static MenuReadout menuSurvey;
+    static IqMarketInventory marketInventory;
     static long until, began, ended;
     static long sessionLimitMs=45000L;
     static boolean structuralOnly,structuralPersistAttempted;
@@ -72,6 +73,11 @@ final class State {
         until=Math.min(began+PREPARATION_LIMIT_MS,now+PREPARATION_FINAL_MS);
         status="Período confirmado • verificando escala final (preferência "+ScaleTapPlan.preferredScale(s.preparationPeriod)+")";return true;
     }
+    static synchronized void startMarketInventory(){
+        startBounded(ChartNavigation.PACKAGE,"Não informada",IqMarketInventory.LIMIT_MS);
+        LiveVision.clear();structuralOnly=true;marketInventory=new IqMarketInventory();
+        status="Inventário de ativos visíveis autorizado: 90 segundos, somente leitura";
+    }
     static synchronized void startControls(String pkg,String selectedMode){
         startBounded(pkg,selectedMode,ControlReadout.LIMIT_MS);LiveVision.clear();structuralOnly=true;controlSurvey=new ControlReadout();menuSurvey=new MenuReadout();
     }
@@ -89,7 +95,7 @@ final class State {
     }
     private static void reset(){
         structuralOnly=structuralPersistAttempted=false;sessionStartedUtc="";
-        chartProbe=null;chartNavigation=null;controlSurvey=null;menuSurvey=null;sessionLimitMs=SESSION_MS;until=began=ended=0;lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";selectionMatch=selectionMismatch=selectionUnknown=menuFrames=marketBlocked=0;target="";modality="Não informada";lastAccount=Vision.UNKNOWN;
+        chartProbe=null;chartNavigation=null;controlSurvey=null;menuSurvey=null;marketInventory=null;sessionLimitMs=SESSION_MS;until=began=ended=0;lastSelection="NAO_IDENTIFICADA";lastAsset=lastMode="";selectionMatch=selectionMismatch=selectionUnknown=menuFrames=marketBlocked=0;target="";modality="Não informada";lastAccount=Vision.UNKNOWN;
         lastVisibleAsset=lastVisibleMode="";uniqueVisiblePairs=0;
         snapshots=missing=visibleNodes=ignoredSensitive=privateScreens=limitedFrames=0;
         demoFrames=realFrames=ambiguousFrames=unknownFrames=discardedInventory=discardedSamples=0;
@@ -169,7 +175,7 @@ final class State {
                 +"\nIndicação de prática: "+demoFrames+" | indefinidas: "+unknownFrames
                 +"\nCampos de mercado reconhecidos: "+valueCounts.size()
                 +"\nValidação de modalidade: "+lastSelection+" | ativo: "+(lastAsset.isEmpty()?"indefinido":lastAsset)
-                +"\nConta demo confirmada: NÃO | Ordens: 0"+(chartNavigation==null?"":"\nComando visual: "+chartNavigation.desired+" | "+chartNavigation.result+" | ações aceitas pelo Android: "+chartNavigation.accepted)+(menuSurvey==null?"":"\nMenus com opções estáveis candidatas: "+menuSurvey.recognized()+" / "+MenuReadout.FAMILIES.length)+(controlSurvey==null?"":"\nControles: "+controlSurvey.stableFields()+" / "+ControlReadout.FIELDS.length+" campos com leitura estável candidata; "+controlSurvey.eligible+" quadros compatíveis")+(chartProbe==null?"":"\nCarregamento: "+chartProbe.loadingFrames+" leituras reconhecidas\nDiagnóstico: "+chartProbe.result+" • cliques externos 0")+(structuralOnly?"\nLeitura estrutural independente • sem projeção de tela":LiveVision.summary());
+                +"\nConta demo confirmada: NÃO | Ordens: 0"+(marketInventory==null?"":"\nInventário: "+marketInventory.assets.size()+" rótulos de ativos; "+marketInventory.stableAssets()+" observados em leituras consecutivas")+(chartNavigation==null?"":"\nComando visual: "+chartNavigation.desired+" | "+chartNavigation.result+" | ações aceitas pelo Android: "+chartNavigation.accepted)+(menuSurvey==null?"":"\nMenus com opções estáveis candidatas: "+menuSurvey.recognized()+" / "+MenuReadout.FAMILIES.length)+(controlSurvey==null?"":"\nControles: "+controlSurvey.stableFields()+" / "+ControlReadout.FIELDS.length+" campos com leitura estável candidata; "+controlSurvey.eligible+" quadros compatíveis")+(chartProbe==null?"":"\nCarregamento: "+chartProbe.loadingFrames+" leituras reconhecidas\nDiagnóstico: "+chartProbe.result+" • cliques externos 0")+(structuralOnly?"\nLeitura estrutural independente • sem projeção de tela":LiveVision.summary());
     }
     static synchronized String report(){
         active();
@@ -179,7 +185,7 @@ final class State {
             boolean integrated=scaleTap&&LiveVision.current.integratedPreparation;
             j.put("app","DT "+AppVersion.name()+(integrated?" - IQ Option preparação visual "+ScaleTapPlan.preferredScale(LiveVision.current.preparationPeriod)+" e M"+(LiveVision.current.preparationPeriod/60):scaleTap?" - IQ Option teste isolado de escala":chartNavigation==null?" - IQ Option diagnóstico somente leitura":" - IQ Option comando visual"));
             j.put("versao_instalada",AppVersion.name());j.put("codigo_versao_instalada",AppVersion.code());
-            j.put("origem",DiagnosticMode.origin(structuralOnly&&!integrated));j.put("modo_diagnostico",integrated?"PREPARACAO_VISUAL_ESCALA_PERIODO":scaleTap?"TESTE_ESCALA_1H":chartNavigation!=null?"NAVEGACAO_VISUAL_LIMITADA":structuralOnly?"ESTRUTURAL":"VISUAL_EXPERIMENTAL");j.put("inicio_sessao_utc",sessionStartedUtc);j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
+            j.put("origem",DiagnosticMode.origin(structuralOnly&&!integrated));j.put("modo_diagnostico",marketInventory!=null?"INVENTARIO_ATIVOS_IQ_OPTION":integrated?"PREPARACAO_VISUAL_ESCALA_PERIODO":scaleTap?"TESTE_ESCALA_1H":chartNavigation!=null?"NAVEGACAO_VISUAL_LIMITADA":structuralOnly?"ESTRUTURAL":"VISUAL_EXPERIMENTAL");j.put("inicio_sessao_utc",sessionStartedUtc);j.put("pacote_alvo",target);j.put("android_api",android.os.Build.VERSION.SDK_INT);
             j.put("estado",status);j.put("servico_conectado",connected);
             j.put("modalidade_declarada_usuario",modality);
             j.put("duracao_ms",elapsedMs());j.put("limite_ms",integrated?PREPARATION_LIMIT_MS:chartProbe==null?sessionLimitMs:ChartClickProbe.MAX_MS);
@@ -274,6 +280,22 @@ final class State {
             JSONArray inv=new JSONArray();for(JSONObject n:inventory.values())inv.put(n);j.put("inventario_estrutura",inv);
             JSONObject counts=new JSONObject();for(Map.Entry<String,Integer> e:valueCounts.entrySet())counts.put(e.getKey(),e.getValue());
             j.put("contagem_valores_candidatos",counts);
+            if(marketInventory!=null){
+                JSONArray assets=new JSONArray(),modes=new JSONArray();
+                for(IqMarketInventory.Entry e:marketInventory.assets.values())assets.put(new JSONObject()
+                    .put("ativo_candidato",e.label).put("primeira_leitura_ms",e.first).put("ultima_leitura_ms",e.last)
+                    .put("quadros",e.frames).put("maior_sequencia",e.maxRun)
+                    .put("rotulo_estavel_candidato",e.maxRun>=2).put("disponibilidade_confirmada",false));
+                for(IqMarketInventory.Entry e:marketInventory.modes.values())modes.put(new JSONObject()
+                    .put("modalidade_candidata",e.label).put("quadros",e.frames).put("maior_sequencia",e.maxRun));
+                j.put("inventario_ativos",new JSONObject().put("schema",IqMarketInventory.VERSION)
+                    .put("origem","LISTA_IQ_OPTION_NATIVA_SOMENTE_LEITURA").put("quadros_aceitos",marketInventory.acceptedFrames)
+                    .put("quadros_com_rotulo_nao_reconhecido",marketInventory.unknownAssetLabelFrames)
+                    .put("rotulos_descartados_por_limite",marketInventory.dropped).put("limite_atingido",marketInventory.truncated)
+                    .put("bloqueios",new JSONObject(marketInventory.blocks)).put("ativos",assets).put("modalidades_sem_vinculo",modes)
+                    .put("lista_completa_confirmada",false).put("mercados_abertos_confirmados",false).put("ordens_enviadas",0)
+                    .put("nota","Somente rotulos normalizados descendentes de lista conhecida; modalidade e ativo nao vinculados por proximidade. Visibilidade nao confirma mercado aberto nem rentabilidade. Rolagem e selecao exclusivamente manuais. Nenhum saldo, imagem, texto livre ou cotacao externa."));
+            }
             j.put("amostras_mercado",samples);
             j.put("candles_ohlc_confirmados",false);
             j.put("nota_ohlc","Campos OHLC isolados não confirmam um candle completo. Horários de expiração podem ser contagem ou hora exibida.");

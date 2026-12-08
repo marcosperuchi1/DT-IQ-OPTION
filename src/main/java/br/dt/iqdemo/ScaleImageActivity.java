@@ -76,7 +76,12 @@ public final class ScaleImageActivity extends Activity {
                 JSONArray labels=new JSONArray();StringBuilder summary=new StringBuilder(r.state);
                 for(ScaleStripPixels.Candidate c:r.candidates){
                     labels.put(new JSONObject().put("rotulo_candidato",c.label).put("distancia_forma_0_1000",c.score)
-                        .put("margem_segundo_rotulo_0_1000",c.margin).put("contraste_pico",c.brightness));
+                        .put("margem_segundo_rotulo_0_1000",c.margin).put("contraste_pico",c.brightness)
+                        .put("metodo_comparacao",c.method()).put("melhor_rotulo_integral",c.wholeBest)
+                        .put("segundo_rotulo_integral",c.wholeSecond).put("distancia_integral_0_1000",c.wholeScore)
+                        .put("margem_integral_0_1000",c.wholeMargin).put("melhor_rotulo_por_partes",c.partBest)
+                        .put("distancia_por_partes_0_1000",c.partScore).put("margem_por_partes_0_1000",c.partMargin)
+                        .put("reconhecimento_por_partes_experimental",c.refined));
                     summary.append("\n").append(c.label).append(" | distância ").append(c.score).append(" | margem ").append(c.margin);
                 }
                 String highlighted=ScaleStripPixels.highlightCandidate(r);
@@ -86,7 +91,7 @@ public final class ScaleImageActivity extends Activity {
                     .put("largura_recorte_px",b.getWidth()).put("altura_recorte_px",b.getHeight())
                     .put("rotulos_da_esquerda_para_direita",labels).put("destaque_visual_candidato",highlighted).put("escala_selecionada_confirmada",false)
                     .put("imagens_exportadas",0).put("ordens_enviadas",0)
-                    .put("nota","Comparacao experimental com fontes Android; distancia menor e margem maior sao melhores, nao probabilidades. Nenhuma coordenada de toque, imagem ou selecao confirmada.");
+                    .put("nota","Comparacao experimental com fontes Android. Para 3H/4H/5H ambiguos, compara tambem algarismo e letra quando separados; as duas classificacoes devem concordar. Registra os candidatos integrais mesmo se indefinidos. Distancias e margens nao sao probabilidades. Nenhuma coordenada de toque, imagem ou selecao confirmada.");
                 output=j.toString(2);message=summary.toString();
             }catch(Exception e){message="Imagem incompatível. Recorte somente a faixa horizontal escura das escalas (120–4096 px de largura; 16–240 px de altura).";}
             finally{if(pixels!=null)Arrays.fill(pixels,0);if(b!=null){if(b.isMutable())b.eraseColor(Color.BLACK);b.recycle();}}

@@ -199,9 +199,9 @@ final class LiveVision {
             JSONObject j=new JSONObject();
             j.put("inicio_sessao_utc",s.started);j.put("ativo_declarado",s.asset);j.put("modalidade_declarada",s.mode);j.put("intervalo_declarado_segundos",s.interval);
             j.put("declaracao_verificada",false);j.put("regiao_percentual_ltrb",new JSONArray(new int[]{s.left,s.top,s.right,s.bottom}));
-            j.put("tipo_diagnostico",s.iqStudy!=null?"LEITURA_IQ_OPTION_ETH_M1_1H":s.integratedPreparation?"PREPARACAO_ESCALA_PERIODO_REVALIDACAO":s.scaleTap!=null?"TESTE_TOQUE_ESCALA_1H":s.scaleOnly?"FAIXA_ESCALA_SOMENTE_LEITURA":"GEOMETRIA_CANDLES");
+            j.put("tipo_diagnostico",s.iqStudy!=null?"LEITURA_IQ_OPTION_M1_1H":s.integratedPreparation?"PREPARACAO_ESCALA_PERIODO_REVALIDACAO":s.scaleTap!=null?"TESTE_TOQUE_ESCALA_1H":s.scaleOnly?"FAIXA_ESCALA_SOMENTE_LEITURA":"GEOMETRIA_CANDLES");
             if(s.iqStudy!=null)j.put("estudo_iq_m1",new JSONObject().put("schema",IqM1Readback.VERSION)
-                .put("fonte","IQ_OPTION_JANELA_LOCAL").put("ativo","ETH").put("escala_requerida","1H")
+                .put("fonte","IQ_OPTION_JANELA_LOCAL").put("ativo",s.asset).put("modalidade",s.mode).put("escala_requerida","1H")
                 .put("periodo_requerido_segundos",60).put("leituras_escala",s.iqStudy.scaleReads)
                 .put("quadros_geometria",s.iqStudy.geometryFrames).put("posicoes_estaveis_observadas",s.iqStudy.stablePositions)
                 .put("recorte_escala_percentual",new JSONArray(new int[]{31,93,83,100}))

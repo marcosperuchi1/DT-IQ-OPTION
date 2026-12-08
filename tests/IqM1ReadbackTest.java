@@ -12,8 +12,14 @@ final class IqM1ReadbackTest {
     public static void main(String[] args){
         int[] crop={8,16,68,85};
         ok(IqM1Readback.authorized("com.iqoption","ETH","Blitz",60,180000L,crop));
-        ok(!IqM1Readback.authorized("com.iqoption","ETH OTC","Blitz",60,180000L,crop));
-        ok(!IqM1Readback.authorized("com.iqoption","EUR/USD","Blitz",60,180000L,crop));
+        for(String symbol:new String[]{"ETH OTC","EUR/USD","BTC","SOL","XAU","GBP/JPY OTC"})
+            ok(IqM1Readback.authorized("com.iqoption",symbol,"Blitz",60,180000L,crop));
+        for(String mode:IqM1Readback.MODES)
+            ok(IqM1Readback.authorized("com.iqoption","ETH",mode,60,180000L,crop));
+        for(String symbol:new String[]{"","Ethereum","UNKNOWN","ETH/ETH",null})
+            ok(!IqM1Readback.authorized("com.iqoption",symbol,"Blitz",60,180000L,crop));
+        ok(!IqM1Readback.authorized("com.iqoption.twa","ETH","Blitz",60,180000L,crop));
+        ok(!IqM1Readback.authorized("com.iqoption","ETH","Não informada",60,180000L,crop));
         ok(!IqM1Readback.authorized("com.iqoption","ETH","Blitz",300,180000L,crop));
         ok(!IqM1Readback.authorized("com.iqoption","ETH","Blitz",60,45000L,crop));
         ok(!IqM1Readback.authorized("com.iqoption","ETH","Blitz",60,180000L,new int[]{8,16,80,85}));

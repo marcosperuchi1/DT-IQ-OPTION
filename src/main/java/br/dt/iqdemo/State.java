@@ -285,16 +285,22 @@ final class State {
                 for(IqMarketInventory.Entry e:marketInventory.assets.values())assets.put(new JSONObject()
                     .put("ativo_candidato",e.label).put("primeira_leitura_ms",e.first).put("ultima_leitura_ms",e.last)
                     .put("quadros",e.frames).put("maior_sequencia",e.maxRun)
-                    .put("rotulo_estavel_candidato",e.maxRun>=2).put("disponibilidade_confirmada",false));
+                    .put("rotulo_estavel_candidato",e.maxRun>=2)
+                    .put("quadros_linha_comum",e.ordinaryRowFrames).put("quadros_linha_fechada",e.closedRowFrames)
+                    .put("disponibilidade_confirmada",false));
                 for(IqMarketInventory.Entry e:marketInventory.modes.values())modes.put(new JSONObject()
                     .put("modalidade_candidata",e.label).put("quadros",e.frames).put("maior_sequencia",e.maxRun));
                 j.put("inventario_ativos",new JSONObject().put("schema",IqMarketInventory.VERSION)
                     .put("origem","LISTA_IQ_OPTION_NATIVA_SOMENTE_LEITURA").put("quadros_aceitos",marketInventory.acceptedFrames)
                     .put("quadros_com_rotulo_nao_reconhecido",marketInventory.unknownAssetLabelFrames)
+                    .put("quadros_com_nome_em_linha_comum",marketInventory.framesOrdinary)
+                    .put("quadros_com_nome_em_linha_fechada",marketInventory.framesClosed)
+                    .put("categorias_selecionadas_observadas",new JSONObject(marketInventory.categories))
+                    .put("quadros_categorias_ambiguas",marketInventory.ambiguousCategoryFrames)
                     .put("rotulos_descartados_por_limite",marketInventory.dropped).put("limite_atingido",marketInventory.truncated)
                     .put("bloqueios",new JSONObject(marketInventory.blocks)).put("ativos",assets).put("modalidades_sem_vinculo",modes)
                     .put("lista_completa_confirmada",false).put("mercados_abertos_confirmados",false).put("ordens_enviadas",0)
-                    .put("nota","Somente rotulos normalizados descendentes de lista conhecida; modalidade e ativo nao vinculados por proximidade. Visibilidade nao confirma mercado aberto nem rentabilidade. Rolagem e selecao exclusivamente manuais. Nenhum saldo, imagem, texto livre ou cotacao externa."));
+                    .put("nota","Somente rotulos normalizados dentro da lista conhecida assetsList. Distingue os campos optionItemName e optionClosedItemName; seus contadores registram tipos de linha observados, nao disponibilidade atual. Categorias selecionadas sao observadas separadamente, sem vinculo por proximidade. Visibilidade nao confirma mercado aberto nem rentabilidade. Rolagem e selecao exclusivamente manuais. Nenhum saldo, imagem, texto livre ou cotacao externa."));
             }
             j.put("amostras_mercado",samples);
             j.put("candles_ohlc_confirmados",false);
